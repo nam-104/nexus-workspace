@@ -1,0 +1,206 @@
+-- =============================================================================
+-- NEXUS WORKSPACE - CORE & IDENTITY DATABASE SCHEMA (PostgreSQL)
+-- Multi-Tenant SaaS with Row-Level Security (RLS) & RBAC Data Scope
+--
+-- Conventions
+--   * Tenant-owned tables use `id UUID PRIMARY KEY` (Eloquent friendly) plus
+--     `UNIQUE (tenant_id, id)` so child tables can use composite foreign keys
+--     (tenant_id, x_id) and can never point at another tenant's row.
+--   * Soft-deleted tables carry `deleted_at`; business-key uniqueness is a
+--     partial unique index `WHERE deleted_at IS NULL`.
+-- =============================================================================
+
+CREATE EXTENSION IF NOT EXISTS "uuid-ossp";
+
+-- 1. TENANTS TABLE
+CREATE TABLE tenants (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    name VARCHAR(255) NOT NULL,
+    slug VARCHAR(100) NOT NULL UNIQUE,
+    status VARCHAR(50) NOT NULL DEFAULT 'ACTIVE' CHECK (status IN ('ACTIVE', 'SUSPENDED', 'PENDING', 'EXPIRED')),
+    plan_code VARCHAR(50) NOT NULL DEFAULT 'STARTER',
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+);
+
+-- 2. USERS TABLE (Global System Identity)
+CREATE TABLE users (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    email VARCHAR(255) NOT NULL UNIQUE,
+    password_hash VARCHAR(255) NOT NULL,
+    full_name VARCHAR(255) NOT NULL,
+    avatar_url TEXT,
+    status VARCHAR(50) NOT NULL DEFAULT 'ACTIVE' CHECK (status IN ('ACTIVE', 'INACTIVE', 'BLOCKED')),
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+);
+
+-- 3. DEPARTMENTS TABLE (Tenant-Scoped Tree Structure)
+CREATE TABLE departments (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    tenant_id UUID NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+    parent_id UUID,
+    name VARCHAR(255) NOT NULL,
+    code VARCHAR(50) NOT NULL,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    deleted_at TIMESTAMP WITH TIME ZONE,
+    CONSTRAINT uq_departments_tenant_id_id UNIQUE (tenant_id, id),
+    CONSTRAINT fk_departments_parent FOREIGN KEY (tenant_id, parent_id) REFERENCES departments(tenant_id, id)
+);
+CREATE UNIQUE INDEX uq_departments_code ON departments (tenant_id, code) WHERE deleted_at IS NULL;
+
+-- 4. EMPLOYEES TABLE (Tenant-Scoped HR Profile)
+CREATE TABLE employees (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    tenant_id UUID NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+    user_id UUID REFERENCES users(id) ON DELETE SET NULL, -- back-reference only; source of truth is tenant_users.employee_id
+    department_id UUID,
+    employee_code VARCHAR(50) NOT NULL,
+    full_name VARCHAR(255) NOT NULL,
+    email VARCHAR(255) NOT NULL,
+    phone VARCHAR(50),
+    status VARCHAR(50) NOT NULL DEFAULT 'ACTIVE' CHECK (status IN ('ACTIVE', 'LEAVE', 'TERMINATED')),
+    joined_date DATE,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    deleted_at TIMESTAMP WITH TIME ZONE,
+    CONSTRAINT uq_employees_tenant_id_id UNIQUE (tenant_id, id),
+    CONSTRAINT fk_employees_department FOREIGN KEY (tenant_id, department_id) REFERENCES departments(tenant_id, id)
+);
+CREATE UNIQUE INDEX uq_employees_code ON employees (tenant_id, employee_code) WHERE deleted_at IS NULL;
+
+-- 5. TENANT_USERS TABLE (Membership Link & Lifecycle)
+CREATE TABLE tenant_users (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    tenant_id UUID NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+    user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    employee_id UUID,
+    status VARCHAR(50) NOT NULL DEFAULT 'INVITED' CHECK (status IN ('INVITED', 'ACTIVE', 'SUSPENDED')),
+    is_owner BOOLEAN NOT NULL DEFAULT FALSE,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    deleted_at TIMESTAMP WITH TIME ZONE,
+    CONSTRAINT uq_tenant_users_tenant_id_id UNIQUE (tenant_id, id),
+    CONSTRAINT fk_tenant_users_employee FOREIGN KEY (tenant_id, employee_id) REFERENCES employees(tenant_id, id)
+);
+CREATE UNIQUE INDEX uq_tenant_user ON tenant_users (tenant_id, user_id) WHERE deleted_at IS NULL;
+CREATE INDEX idx_tenant_users_user ON tenant_users (user_id);
+
+-- 6. ROLES TABLE
+CREATE TABLE roles (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    tenant_id UUID NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+    name VARCHAR(100) NOT NULL,
+    code VARCHAR(100) NOT NULL,
+    is_system BOOLEAN NOT NULL DEFAULT FALSE,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT uq_roles_tenant_id_id UNIQUE (tenant_id, id),
+    CONSTRAINT uq_roles_code UNIQUE (tenant_id, code)
+);
+
+-- 7. PERMISSIONS TABLE (Global Master List)
+CREATE TABLE permissions (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    module VARCHAR(50) NOT NULL, -- employee, project, task, etc.
+    action VARCHAR(100) NOT NULL UNIQUE, -- employee.view, task.create, etc.
+    description TEXT,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+);
+
+-- 8. ROLE_PERMISSIONS TABLE (Binding Role + Permission + Data Scope)
+CREATE TABLE role_permissions (
+    tenant_id UUID NOT NULL,
+    role_id UUID NOT NULL,
+    permission_id UUID NOT NULL REFERENCES permissions(id) ON DELETE CASCADE,
+    data_scope VARCHAR(50) NOT NULL DEFAULT 'OWN' CHECK (data_scope IN ('OWN', 'PARTICIPANT', 'TEAM', 'DEPARTMENT', 'TENANT')),
+    PRIMARY KEY (tenant_id, role_id, permission_id),
+    CONSTRAINT fk_role_permissions_role FOREIGN KEY (tenant_id, role_id) REFERENCES roles(tenant_id, id) ON DELETE CASCADE
+);
+
+-- 9. USER_ROLES TABLE
+CREATE TABLE user_roles (
+    tenant_id UUID NOT NULL,
+    user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    role_id UUID NOT NULL,
+    PRIMARY KEY (tenant_id, user_id, role_id),
+    CONSTRAINT fk_user_roles_role FOREIGN KEY (tenant_id, role_id) REFERENCES roles(tenant_id, id) ON DELETE CASCADE
+);
+
+-- =============================================================================
+-- POSTGRESQL ROW-LEVEL SECURITY (RLS) POLICIES
+-- =============================================================================
+
+-- Enable RLS on Tenant-Aware Tables
+ALTER TABLE departments ENABLE ROW LEVEL SECURITY;
+ALTER TABLE departments FORCE ROW LEVEL SECURITY;
+
+ALTER TABLE employees ENABLE ROW LEVEL SECURITY;
+ALTER TABLE employees FORCE ROW LEVEL SECURITY;
+
+ALTER TABLE tenant_users ENABLE ROW LEVEL SECURITY;
+ALTER TABLE tenant_users FORCE ROW LEVEL SECURITY;
+
+ALTER TABLE roles ENABLE ROW LEVEL SECURITY;
+ALTER TABLE roles FORCE ROW LEVEL SECURITY;
+
+ALTER TABLE role_permissions ENABLE ROW LEVEL SECURITY;
+ALTER TABLE role_permissions FORCE ROW LEVEL SECURITY;
+
+ALTER TABLE user_roles ENABLE ROW LEVEL SECURITY;
+ALTER TABLE user_roles FORCE ROW LEVEL SECURITY;
+
+-- Create RLS Policies using Session Variable
+CREATE POLICY tenant_isolation_departments ON departments
+    USING (tenant_id = NULLIF(current_setting('app.current_tenant_id', true), '')::uuid);
+
+CREATE POLICY tenant_isolation_employees ON employees
+    USING (tenant_id = NULLIF(current_setting('app.current_tenant_id', true), '')::uuid);
+
+CREATE POLICY tenant_isolation_tenant_users ON tenant_users
+    USING (tenant_id = NULLIF(current_setting('app.current_tenant_id', true), '')::uuid);
+
+CREATE POLICY tenant_isolation_roles ON roles
+    USING (tenant_id = NULLIF(current_setting('app.current_tenant_id', true), '')::uuid);
+
+CREATE POLICY tenant_isolation_role_permissions ON role_permissions
+    USING (tenant_id = NULLIF(current_setting('app.current_tenant_id', true), '')::uuid);
+
+CREATE POLICY tenant_isolation_user_roles ON user_roles
+    USING (tenant_id = NULLIF(current_setting('app.current_tenant_id', true), '')::uuid);
+
+-- =============================================================================
+-- LOGIN HELPER: list the tenants a user belongs to (before any tenant context)
+--
+-- tenant_users is under FORCE RLS, so without app.current_tenant_id a plain
+-- SELECT returns nothing. This function exposes only the minimum columns.
+-- IMPORTANT: FORCE RLS also applies to the table owner, so the function MUST be
+-- owned by a role with BYPASSRLS (e.g. nexus_rls_bypass), otherwise it returns
+-- no rows. The application role only gets EXECUTE on it.
+-- =============================================================================
+CREATE OR REPLACE FUNCTION list_user_tenants(p_user_id UUID)
+RETURNS TABLE (
+    tenant_id UUID,
+    name VARCHAR,
+    slug VARCHAR,
+    tenant_status VARCHAR,
+    membership_status VARCHAR,
+    is_owner BOOLEAN
+)
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $$
+    SELECT t.id, t.name, t.slug, t.status, tu.status, tu.is_owner
+    FROM tenant_users tu
+    JOIN tenants t ON t.id = tu.tenant_id
+    WHERE tu.user_id = p_user_id
+      AND tu.deleted_at IS NULL
+      AND tu.status IN ('INVITED', 'ACTIVE');
+$$;
+
+REVOKE ALL ON FUNCTION list_user_tenants(UUID) FROM PUBLIC;
+-- ALTER FUNCTION list_user_tenants(UUID) OWNER TO nexus_rls_bypass;
+-- GRANT EXECUTE ON FUNCTION list_user_tenants(UUID) TO nexus_app;

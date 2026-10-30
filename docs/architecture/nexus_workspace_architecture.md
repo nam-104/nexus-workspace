@@ -1,0 +1,150 @@
+# Nexus Workspace - Technical Architecture & System Specification
+
+## 1. Product Overview
+**Nexus Workspace** is an enterprise-grade, Multi-tenant Software-as-a-Service (SaaS) Business Management Platform combining Human Resource Management (HRM), Work & Project Management, and SaaS Platform Administration.
+
+---
+
+## 2. Architectural Paradigm: Modular Monolith
+To combine high development velocity with clear domain boundaries, Nexus Workspace is structured as a **Modular Monolith** using **PHP (Laravel Framework)** and **PostgreSQL**.
+
+### Modular Directory Structure
+```text
+app/
+├── Core/                               # Shared Multi-tenancy & Kernel
+│   ├── MultiTenancy/
+│   │   ├── Scopes/TenantScope.php      # Global Eloquent Query Scope
+│   │   ├── Middleware/IdentifyTenant.php # Tenant Resolver Middleware
+│   │   └── TenantContext.php           # Holds current tenant context
+│   ├── Traits/
+│   │   └── BelongsToTenant.php         # Automatic tenant_id binding
+│   └── Permissions/
+│       └── DataScopeEvaluator.php      # OWN / PARTICIPANT / TEAM / DEPARTMENT / TENANT logic
+│
+├── Modules/                            # Isolated Business Modules
+│   ├── Identity/                       # Authentication, TenantUser Membership & Access Control
+│   ├── SaaSAdmin/                      # Platform Tenants, Plans, Subscriptions & Audit Logs
+│   ├── Organization/                   # Departments, Positions & Employee Profiles
+│   └── WorkManagement/                 # Workspaces, Projects, Tasks & Sprint Management
+```
+
+---
+
+## 3. Database Architecture & Multi-Tenancy Isolation
+Data isolation is enforced at two distinct system levels:
+
+1. **Application Layer Isolation (Laravel Global Scopes)**:
+   - Every tenant-owned database table contains a mandatory `tenant_id` column.
+   - All Eloquent models use the `BelongsToTenant` trait, which automatically injects `WHERE tenant_id = :current_tenant_id` into queries and populates `tenant_id` on model creation.
+
+2. **Database Engine Isolation (PostgreSQL Row-Level Security - RLS)**:
+   - Row-Level Security (RLS) is enabled on **ALL** tables containing a `tenant_id` column with `FORCE ROW LEVEL SECURITY`.
+   - Policy definition: `USING (tenant_id = NULLIF(current_setting('app.current_tenant_id', true), '')::uuid)` (chưa set context thì không trả dòng nào, không lỗi).
+  - Bảng `tenants`, `users`, `permissions` là bảng global, không bật RLS.
+   - The application connects using a **non-owner, non-superuser** database role to prevent accidental RLS bypass.
+   - Tenant context is set via `SELECT set_config('app.current_tenant_id', ?, true)` (parameter-bound, `is_local = true` == `SET LOCAL`) inside a transaction that wraps the whole request, ensuring compatibility with connection poolers (PgBouncer, Laravel Octane). Never use a session-level setting.
+   - Tenant-owned tables use `id UUID PRIMARY KEY` plus `UNIQUE (tenant_id, id)`, so Eloquent keeps a single-column key while composite foreign keys `(tenant_id, x_id)` still block cross-tenant references.
+
+### Đăng nhập & liệt kê tenant của user (trước khi có tenant context)
+- `tenant_users` có RLS nên khi chưa set `app.current_tenant_id`, truy vấn "user thuộc những tenant nào" trả về rỗng.
+- Giải pháp: hàm PostgreSQL `list_user_tenants(user_id)` (`SECURITY DEFINER`, đã có trong schema) chỉ trả `tenant_id`, `name`, `slug`, trạng thái tenant/membership, `is_owner`. Không nới policy RLS.
+- Vì `FORCE ROW LEVEL SECURITY` áp dụng cả cho owner, hàm này **phải thuộc sở hữu của một role có `BYPASSRLS`**, role ứng dụng chỉ được `EXECUTE`.
+- `IdentifyTenant` chạy sau bước xác thực: kiểm tra tenant `ACTIVE`, kiểm tra user là thành viên `ACTIVE` của tenant (trong transaction đã set context), sai thì trả `403`. Không tin `X-Tenant-ID` một mình.
+
+### Tenant Resolution & Context Propagation
+- **HTTP Requests**: `IdentifyTenant` middleware resolves the tenant from Subdomain or `X-Tenant` header and validates against user authorization.
+- **Background Jobs & Events**: Queue payloads store `tenant_id` and restore `TenantContext` & PostgreSQL session variable before execution.
+- **Cache & Storage Namespacing**: Keys and paths always lead with `t:{tenant_id}:...`.
+- **Composite Indexes & Foreign Keys**: Unique constraints and foreign keys incorporate `tenant_id` (e.g. `UNIQUE (tenant_id, employee_code)`, `FK (tenant_id, department_id)`).
+
+---
+
+## 4. Core Entity Separation & Lifecycle: User, TenantUser & Employee
+
+- **`User`**: System authentication identity (email, password hash). Global across all tenants.
+- **`Employee`**: Internal HR profile (full name, position, department, contract, payroll data). Tenant-specific.
+- **`TenantUser`**: Membership record linking a `User` to a `Tenant` with:
+  - `status`: `invited`, `active`, `suspended`
+  - `employee_id` (nullable link to HR profile)
+  - Assigned roles within the tenant.
+
+> **Quy ước trạng thái**: giá trị lưu DB viết HOA (`INVITED`, `ACTIVE`, `SUSPENDED`, `TERMINATED`); tên chữ thường trong tài liệu chỉ để đọc.
+> **Nguồn liên kết User–Employee**: `tenant_users.employee_id` là nguồn chính. `employees.user_id` chỉ là cột tham chiếu ngược, phải được đồng bộ trong cùng transaction khi gán/gỡ liên kết.
+
+### Member Lifecycle Rules
+- **Authentication**: User logs in globally, receives a token bound to a specific selected tenant. Switching tenant issues a new token.
+- **Invitation**: Creates a `TenantUser` in `invited` state. User accepts invitation to transition to `active`.
+- **Offboarding**: Setting an Employee to `terminated` automatically sets `TenantUser` status to `suspended` and revokes active API tokens for that tenant.
+
+---
+
+## 5. Fine-Grained Authorization: RBAC + Data Scope
+
+Permissions are atomic (e.g., `task.view`, `employee.update`) combined with **5 Data Scopes**:
+
+| Data Scope | Scope Description |
+| :--- | :--- |
+| **`OWN`** | Access records created by or directly assigned to the user (`created_by` / `assignee_id`). |
+| **`PARTICIPANT`** | Access records within projects/workspaces where the user is an explicit member. |
+| **`TEAM`** | Access records belonging to members of the user's assigned team(s). |
+| **`DEPARTMENT`** | Access records belonging to the user's department **and its child departments**. |
+| **`TENANT`** | Access workspace-wide records across the entire tenant. |
+
+### Scope Evaluation Engine
+- `DataScopeEvaluator` builds **Eloquent Query Constraints** dynamically rather than running post-query memory checks. This ensures correct pagination, accurate `COUNT()` queries, and zero N+1 overhead.
+- When a user possesses multiple roles with differing scopes for a single permission, the **UNION (broadest scope)** is applied.
+
+---
+
+## 6. Platform Administration & Security
+- **Super-Admin Access**: Uses a dedicated database connection with a role that has `BYPASSRLS` (bắt buộc, vì `FORCE ROW LEVEL SECURITY` áp dụng cả cho owner). Super-admin endpoints are segregated from tenant routes.
+- **Immutable Audit Logging**: Captures actor, action, tenant, IP address, and payload for all sensitive actions and impersonation sessions.
+- **Data Encryption**: Sensitive HR attributes (salary, national ID, contract details) encrypted at rest using AES-256.
+
+---
+
+## 7. Roadmap & Phase Alignment
+- **Phase 1 (Core)**: Tenant Resolver, Auth, RBAC + Data Scope (`PARTICIPANT` included), RLS setup, Tenant-aware Cache/Queue.
+- **Phase 2 (Org)**: Department tree, Employee profiles, TenantUser lifecycle.
+- **Phase 3 (MVP Target)**: Project, Workspace, Task, Kanban, Discussion & Activity logs.
+- **Lưu ý scope**: `TEAM` (cần bảng teams/team_members) và `PARTICIPANT` (cần project/workspace members) chưa có bảng trong schema core; bổ sung ở Phase 2/3.
+- **Phase 4 - 7**: Attendance, Subscriptions & Billing, Payroll, Deployment Optimization.
+
+---
+
+## 8. Bổ sung (gộp từ bản v1)
+
+### Quan hệ thực thể
+```text
+User 1 ──< TenantUser >── 1 Tenant
+                │
+                └── 0..1 Employee (tenant-specific HR record)
+TenantUser >──< Role (per tenant) ──< Permission (+ Data Scope)
+```
+Lợi ích tách User / Employee / TenantUser: tạo hồ sơ HR trước khi có tài khoản, tài khoản hệ thống không cần hồ sơ HR, một user thuộc nhiều tenant.
+
+### Quy tắc bổ sung về tenant & phiên
+- `IdentifyTenant`: tenant lấy từ subdomain/header phải khớp tenant mà token được phép truy cập, sai thì trả `403`.
+- Scheduled command và event listener không đi qua middleware: lặp qua từng tenant một cách tường minh, set context trước khi chạy.
+- `SET LOCAL` trong transaction (hoặc reset khi trả connection về pool) để không rò tenant sang request sau.
+- Offboarding chỉ suspend `TenantUser` của tenant đó; `User` và các membership khác giữ nguyên.
+- Cache, storage, broadcast channel đều có prefix tenant ngay từ đầu.
+
+### Ngữ nghĩa Data Scope
+- Thứ tự rộng dần: `OWN` < `PARTICIPANT` < `TEAM` < `DEPARTMENT` < `TENANT`; nhiều role cùng permission thì lấy hợp (rộng nhất).
+- Một team thuộc đúng một department; department là cây (có parent). User có thể thuộc nhiều team/department, scope được tính trên tất cả.
+- Chủ sở hữu bản ghi được xác định qua employee: `TEAM`/`DEPARTMENT` so team/department của chủ bản ghi với của user hiện tại.
+- Ví dụ: Team Leader có `task.view` (TEAM) và `employee.view` (DEPARTMENT).
+
+### SaaSAdmin
+- Super-admin là tài khoản cấp nền tảng, tách khỏi role của tenant; kết nối riêng không bao giờ truy cập được từ route tenant.
+- Plan, subscription, giới hạn (user, storage) định nghĩa sớm trong schema để middleware enforce sau.
+
+### Cross-cutting
+- Audit log và soft delete cho dữ liệu HR/công việc (`deleted_at` trên `departments`, `employees`, `tenant_users`; unique theo mã nghiệp vụ là partial index `WHERE deleted_at IS NULL`).
+- **Giữ transaction ngắn:** `IdentifyTenant` bọc cả request trong một transaction, nên mọi I/O ngoài (gửi mail, webhook, thanh toán, upload S3, gọi API bên thứ ba) phải đẩy qua queue job (job mang theo `tenant_id`), không gọi đồng bộ trong request để tránh giữ connection quá lâu.
+- **Test cách ly tenant:** test RLS phải chạy bằng role ứng dụng (non-owner, không `BYPASSRLS`); chạy bằng role owner thì test luôn pass nhưng không chứng minh gì. Cần thêm test: user ngoài tenant gửi `X-Tenant-ID` của tenant khác phải nhận `403`.
+- `TenantScope` fail-closed (thiếu tenant context thì ném `TenantContextNotFoundException`); `BelongsToTenant` ném cùng exception khi tạo bản ghi mà không có tenant context và cấm sửa `tenant_id` sau khi tạo. Command, seeder, queue job phải set context tường minh.
+- Module chỉ giao tiếp qua interface/event, không import model của module khác (kiểm bằng CI, vd. Deptrac).
+- Test cách ly tenant: tenant A không đọc/ghi được dữ liệu tenant B ở cả mức Eloquent và SQL thô (RLS).
+- Realtime (WebSocket) và file storage namespace theo tenant; xuất/xoá dữ liệu theo tenant.
