@@ -1,6 +1,6 @@
 <?php
 
-namespace App\Core\MultiTenancy\Middleware;
+namespace App\Shared\MultiTenancy\Middleware;
 
 use Closure;
 use Illuminate\Http\Request;

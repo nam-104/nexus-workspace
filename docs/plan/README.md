@@ -1,0 +1,69 @@
+# Nexus Workspace - Kế hoạch xây dựng
+
+Đây là **mục lục và bảng theo dõi tiến độ**. Quy tắc chung, chiến lược test, quy trình ảnh chụp giao diện nằm ở [00-nguyen-tac-va-kiem-thu.md](00-nguyen-tac-va-kiem-thu.md). Mỗi phase có file riêng, mỗi task có đủ: phụ thuộc, việc làm, kiểm tra task, kiểm tra chéo, tiêu chí xong.
+
+Tài liệu liên quan: [Architecture Blueprint](../architecture/architecture-blueprint.md) (cấu trúc module, quy tắc phụ thuộc, quy ước đặt tên), [UI/UX guidelines](../ui-ux/ui-guidelines.md) (quy chuẩn giao diện và code frontend) và [AGENTS.md](../../AGENTS.md) (quy tắc cho AI agent, đọc trước khi làm).
+
+**Cách dùng:** làm theo thứ tự task trong phase (trừ khi cột phụ thuộc cho phép song song). Xong task thì đổi trạng thái ở bảng dưới và ở đầu task, ghi đường dẫn bằng chứng. Task chỉ được coi là xong khi **cả hai** phần "Kiểm tra task" và "Kiểm tra chéo" đều đạt.
+
+Trạng thái: `Chưa làm` / `Đang làm` / `Chờ kiểm tra` / `Xong` / `Bị chặn`.
+
+## Tổng quan 7 phase
+
+| Phase | Nội dung | Số task | File | Trạng thái |
+| :-: | :--- | :-: | :--- | :-: |
+| 1 | Core: môi trường, DB + RLS, tenant kernel, xác thực, RBAC, Data Scope, SaaSAdmin tối thiểu, nền giao diện và màn hình lõi | 17 | [phase-1-core.md](phase-1-core.md) | Chưa làm |
+| 2 | Organization: phòng ban, vị trí, nhân viên, team, vòng đời thành viên | 12 | [phase-2-organization.md](phase-2-organization.md) | Chưa làm |
+| 3 | Work Management (MVP): workspace, project, task, Kanban, sprint, thảo luận, realtime | 15 | [phase-3-work-management.md](phase-3-work-management.md) | Chưa làm |
+| 4 | Attendance: ca làm, chấm công, nghỉ phép, phê duyệt | 10 | [phase-4-attendance.md](phase-4-attendance.md) | Chưa làm |
+| 5 | Subscriptions & Billing: gói, giới hạn, feature flag, thanh toán, console super-admin | 10 | [phase-5-billing.md](phase-5-billing.md) | Chưa làm |
+| 6 | Payroll, Recruitment, Analytics | 10 | [phase-6-payroll-recruitment-analytics.md](phase-6-payroll-recruitment-analytics.md) | Chưa làm |
+| 7 | Triển khai & vận hành: hạ tầng, CI/CD, giám sát, backup, bảo mật, tải | 10 | [phase-7-deployment.md](phase-7-deployment.md) | Chưa làm |
+
+Mỗi phase kết thúc bằng một **task Gate** (kiểm tra toàn phase, chạy lại toàn bộ test các phase trước, gắn tag phát hành). Chưa qua Gate thì không bắt đầu phase sau.
+
+## Bảng tiến độ Phase 1 (cập nhật khi làm)
+
+| Task | Tên | Phụ thuộc | Trạng thái | Bằng chứng |
+| :-: | :--- | :--- | :-: | :--- |
+| P1-00 | Chuẩn bị môi trường | - | Chưa làm | |
+| P1-01 | Khởi tạo Laravel, công cụ chất lượng, CI | P1-00 | Chưa làm | |
+| P1-02 | Provisioning role và quyền CSDL | P1-00 | Chưa làm | |
+| P1-03 | Migration, constraint, RLS (kèm test CSDL) | P1-01, P1-02 | Chưa làm | |
+| P1-04 | Model, factory, trait | P1-03 | Chưa làm | |
+| P1-05 | Tenant kernel (context, IdentifyTenant) | P1-04 | Chưa làm | |
+| P1-06 | Cache, queue, storage theo tenant | P1-05 | Chưa làm | |
+| P1-07 | Xác thực Web (Sanctum SPA) | P1-05 | Chưa làm | |
+| P1-08 | Xác thực Mobile và danh sách workspace | P1-07 | Chưa làm | |
+| P1-09 | Token tích hợp gắn tenant (External API) | P1-08 | Chưa làm | |
+| P1-10 | RBAC | P1-08 | Chưa làm | |
+| P1-11 | DataScopeEvaluator | P1-10 | Chưa làm | |
+| P1-12 | Tạo tenant, super-admin tối thiểu, audit log (module Tenant) | P1-10 | Chưa làm | |
+| P1-13 | Nền tảng giao diện (design system, khung app) | P1-01 | Chưa làm | |
+| P1-14 | Màn hình đăng nhập và workspace | P1-07, P1-08, P1-13 | Chưa làm | |
+| P1-15 | Màn hình vai trò, thành viên, cài đặt, token, trang lỗi | P1-09, P1-10, P1-12, P1-14 | Chưa làm | |
+| P1-16 | Gate Phase 1 | tất cả | Chưa làm | |
+
+Bảng tiến độ các phase sau nằm ở đầu file của từng phase.
+
+## Sơ đồ phụ thuộc giữa các phase
+
+```text
+Phase 1 (Core) ──> Phase 2 (Organization) ──> Phase 3 (Work, mở khoá scope TEAM/PARTICIPANT)
+                         │                          │
+                         └──────────┬───────────────┘
+                                    v
+              Phase 4 (Attendance, dùng Employee + luồng phê duyệt)
+                                    │
+              Phase 5 (Billing, enforce giới hạn lên mọi module trước đó)
+                                    │
+              Phase 6 (Payroll dùng Attendance + Employee; Analytics dùng mọi module)
+                                    │
+              Phase 7 (Triển khai, tối ưu, vận hành)
+```
+
+Các điểm giao nhau dễ vỡ (mỗi điểm đều có task kiểm tra chéo tương ứng trong phase đó):
+- Mọi bảng mới có `tenant_id` phải có RLS, composite FK, `BelongsToTenant` và test cách ly (Phase 2 trở đi).
+- Mọi endpoint mới phải có permission và `data_scope` (Phase 2 trở đi).
+- Mọi tác vụ nền mới phải mang `tenant_id` (Phase 3 trở đi).
+- Giới hạn gói ở Phase 5 chặn thao tác ở Phase 2 đến 4, nên Phase 5 phải chạy lại test các phase đó.

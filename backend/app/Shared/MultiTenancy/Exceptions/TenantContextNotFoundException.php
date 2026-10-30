@@ -1,6 +1,6 @@
 <?php
 
-namespace App\Core\MultiTenancy\Exceptions;
+namespace App\Shared\MultiTenancy\Exceptions;
 
 use RuntimeException;
 

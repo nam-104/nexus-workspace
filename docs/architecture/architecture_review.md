@@ -1,67 +1,181 @@
-# Nexus Workspace - Architecture & Schema Review
+# Nexus Workspace - Architecture Review (cập nhật 30/10/2026)
 
-**Phạm vi:** tài liệu kiến trúc, database schema, migration và code nguyên mẫu (middleware, scope, trait).  
-**Hệ thống:** Nexus Workspace (Multi-Tenant SaaS, Laravel + PostgreSQL).  
-**Ngày:** 30/10/2026. Trạng thái bên dưới phản ánh code sau khi đã xử lý các phát hiện.
-
----
-
-## 1. Điểm mạnh giữ nguyên
-
-- **Tách `User` - `TenantUser` - `Employee`:** một tài khoản vào nhiều tenant, tạo hồ sơ HR trước khi có tài khoản, cho nghỉ việc chỉ suspend membership của tenant đó.
-- **Cách ly hai lớp:** Eloquent global scope + PostgreSQL RLS với `FORCE ROW LEVEL SECURITY`; policy dùng `NULLIF(current_setting('app.current_tenant_id', true), '')::uuid` nên thiếu context thì không trả dòng nào.
-- **RBAC + 5 Data Scope** (`OWN` < `PARTICIPANT` < `TEAM` < `DEPARTMENT` < `TENANT`), đánh giá bằng query constraint thay vì lọc trong bộ nhớ.
-- **Modular Monolith** phù hợp giai đoạn MVP đến scale.
+**Phạm vi:** Toàn bộ workspace hiện tại — tài liệu kiến trúc, blueprint, kế hoạch phase, guidelines UI/UX, schema, migration và 4 file code Shared.  
+**Hiện trạng:** Code nguyên mẫu đã được tích hợp vào cấu trúc dự án thật (`backend/`); chưa có Laravel skeleton, chưa chạy migration, chưa có test. Tất cả code dưới đây là **đã viết, chưa chạy thử**.
 
 ---
 
-## 2. Phát hiện và cách xử lý
+## 1. Bức tranh tổng thể
 
-| # | Mức | Phát hiện | Xử lý | Trạng thái |
-| :-: | :-: | :--- | :--- | :-: |
-| 1 | Cao | `PRIMARY KEY (tenant_id, id)` khiến FK, route binding và `find()` kém tự nhiên với Eloquent (vẫn chạy được nếu đặt `$primaryKey = 'id'`, nhưng không đáng đánh đổi). | `id UUID PRIMARY KEY` + `UNIQUE (tenant_id, id)`; composite FK vẫn trỏ vào unique này. | Đã sửa |
-| 2 | Cao | `SET LOCAL` ngoài transaction không có tác dụng; `$tenantId` từ header bị ghép thẳng vào SQL (injection). | Validate UUID; bọc request trong `DB::transaction`; `set_config('app.current_tenant_id', ?, true)`. Không dùng `is_local = false` vì tenant rò sang request sau khi dùng PgBouncer/Octane. | Đã sửa |
-| 3 | Cao | Middleware tin hoàn toàn `X-Tenant-ID`: không kiểm tra user có thuộc tenant, không kiểm tra tenant `ACTIVE` khi đi bằng header (tenant spoofing). | Yêu cầu đã xác thực, tenant phải `ACTIVE`, user phải là thành viên `ACTIVE` (`tenant_users`), sai thì `403`. | Đã sửa |
-| 4 | Trung bình | Middleware dùng cột `domain_or_slug`, schema là `slug`. | Đổi thành `slug`. | Đã sửa |
-| 5 | Trung bình | `TenantScope` bỏ qua điều kiện khi thiếu tenant (fail-open). | Ném `TenantContextNotFoundException` (fail-closed). | Đã sửa |
-| 6 | Trung bình | Thiếu `deleted_at` dù tài liệu yêu cầu soft delete. | Thêm `deleted_at` cho `departments`, `employees`, `tenant_users`. | Đã sửa |
-| 7 | Trung bình | Soft delete va chạm với unique mã nghiệp vụ (không tạo lại được mã đã xoá mềm). | Partial unique index `WHERE deleted_at IS NULL` cho `departments.code`, `employees.employee_code`, `tenant_users(tenant_id, user_id)`. | Đã sửa |
-| 8 | Trung bình | `tenant_id` có thể bị sửa sau khi tạo. | Hook `updating` trong `BelongsToTenant` cấm đổi `tenant_id`. | Đã sửa |
-| 9 | Trung bình | Chưa có cách liệt kê tenant của user trước khi có context (RLS trả rỗng). | Hàm `list_user_tenants(uuid)` `SECURITY DEFINER`. Phải thuộc role `BYPASSRLS` vì `FORCE RLS` áp dụng cả cho owner. | Đã thêm; cần gán owner/grant khi provisioning |
-| 10 | Thấp | Code PHP và migration nằm lẫn trong `docs/`. | Tách vào `app/`, `database/`, `docs/`. | Đã sửa |
-| 11 | Thấp | Migration dùng `timestamps()` (không timezone) và thiếu FK kép so với SQL. | `timestampsTz()`, đủ 5 composite FK. | Đã sửa |
+Workspace hiện đang ở **giai đoạn thiết kế chi tiết, chưa bắt đầu code nghiệp vụ**.
 
----
-
-## 3. Còn lại / lưu ý khi triển khai
-
-- **Provisioning DB:** `ALTER FUNCTION list_user_tenants(uuid) OWNER TO <role_bypassrls>;` và `GRANT EXECUTE ... TO <role_app>;` (đã ghi chú trong SQL, migration không tự làm).
-- **Role ứng dụng** phải là non-owner, non-superuser, không có `BYPASSRLS`.
-- **Command, seeder, queue job** không đi qua middleware nên phải set `current_tenant_id` (container và PostgreSQL) tường minh, nếu không `TenantScope` sẽ ném exception.
-- **Nhánh subdomain** trong `IdentifyTenant` (`count($parts) >= 3`) là cách tách đơn giản, cần thay bằng cấu hình base domain khi lên môi trường thật.
-- **`CHECK` cho cột trạng thái** có trong SQL nhưng migration chưa có (thêm bằng `DB::statement` nếu cần).
-- **Chưa có** bảng cho scope `TEAM` (teams/team_members) và `PARTICIPANT` (project members), dự kiến Phase 2/3.
-- **Chưa chạy thử** migration trên PostgreSQL và chưa có test cách ly tenant.
+| Thành phần | Trạng thái |
+| :--- | :--- |
+| Tài liệu kiến trúc (`nexus_workspace_architecture.md`) | Đã viết, nhất quán |
+| Architecture Blueprint (`architecture-blueprint.md`) | Đã viết, chi tiết |
+| Kế hoạch phase (`docs/plan/`) | Đã viết, 7 phase, 84 task |
+| Quy tắc và chiến lược test (`00-nguyen-tac-va-kiem-thu.md`) | Đã viết |
+| UI/UX Guidelines (`ui-guidelines.md`) | Đã viết |
+| Database Schema (`schema_core_identity.sql`) | Đã viết, chưa chạy thử |
+| Migration (`2026_10_30_000001_...php`) | Đã viết, chưa chạy thử — thiếu `CHECK` (xem mục 3.3) |
+| Code PHP Shared (4 file `MultiTenancy/`) | Đã viết, chưa chạy thử |
+| Laravel Skeleton, Module code, Test | Chưa có |
 
 ---
 
-## 4. Cấu trúc thư mục hiện tại
+## 2. Các phát hiện đã được xử lý (khép lại)
+
+Tất cả 11 phát hiện từ phiên review trước đã được ghi nhận và phản ánh trong code hiện tại.
+
+| # | Phát hiện | Trạng thái |
+| :-: | :--- | :-: |
+| 1 | Composite PK `(tenant_id, id)` xung đột Eloquent | Đã sửa: `id UUID PRIMARY KEY` + `UNIQUE (tenant_id, id)` |
+| 2 | `SET LOCAL` ngoài transaction + SQL Injection qua header | Đã sửa: `DB::transaction` + `set_config(?, true)` + validate UUID |
+| 3 | Tin hoàn toàn `X-Tenant-ID` (Tenant Spoofing / IDOR) | Đã sửa: kiểm tra tenant `ACTIVE` + membership `ACTIVE` |
+| 4 | Cột `domain_or_slug` không tồn tại trong schema | Đã sửa: đổi sang `slug` |
+| 5 | `TenantScope` fail-open khi thiếu tenant context | Đã sửa: ném `TenantContextNotFoundException` |
+| 6 | Thiếu `deleted_at` ở bảng HR | Đã sửa: thêm `softDeletesTz()` cho `departments`, `employees`, `tenant_users` |
+| 7 | Unique mã nghiệp vụ xung đột với soft delete | Đã sửa: Partial unique index `WHERE deleted_at IS NULL` |
+| 8 | `tenant_id` có thể bị sửa sau khi tạo | Đã sửa: hook `updating` trong `BelongsToTenant` |
+| 9 | Không thể liệt kê tenant của user trước khi có context | Đã sửa: hàm `list_user_tenants(uuid)` `SECURITY DEFINER` — đã viết, chưa chạy, cần provisioning owner (xem mục 3.4) |
+| 10 | Code PHP lẫn trong `docs/` | Đã sửa: chuyển vào `backend/app/Shared/`, `backend/database/` |
+| 11 | Migration dùng `timestamps()` không timezone, thiếu composite FK | Đã sửa: `timestampsTz()`, đủ 5 composite FK |
+
+---
+
+## 3. Phát hiện từ lần review này
+
+### 3.1. `IdentifyTenant` đọc `DB::table` — vi phạm ranh giới `Shared`, đã biết
+
+**Vị trí:** [`IdentifyTenant.php` dòng 51–56, 86, 94–97](file:///d:/Projects/Mine/saas/backend/app/Shared/MultiTenancy/Middleware/IdentifyTenant.php#L51-L56)
+
+`Shared` không được biết cấu trúc bảng của module Tenant. Blueprint dòng 199 đã ghi nhận đây là vi phạm đã biết, lên kế hoạch gỡ ở P1-05 (khai báo `TenantResolver`/`MembershipVerifier` trong `Shared\Contracts`, module Tenant cài đặt và bind). P1-01 sẽ ghi exception tạm thời vào Deptrac, xóa sau khi P1-05 xong.
+
+**Trạng thái:** Vi phạm đã biết và có kế hoạch — theo dõi đến P1-05.
+
+---
+
+### 3.2. Migration thiếu `CHECK` cho cột trạng thái — cần sửa ở P1-03
+
+**Vị trí:** [`migration` dòng 15–125](file:///d:/Projects/Mine/saas/backend/database/migrations/2026_10_30_000001_create_core_identity_tables.php#L15)
+
+File SQL có đầy đủ `CHECK` cho các cột `status` và `data_scope`; migration chưa có. Khi chạy `migrate:fresh`, các ràng buộc đó không tồn tại và test P1-03 sẽ fail ở bước kiểm tra `CHECK`. Đây không phải phát hiện mới — P1-03 bước 2 đã ghi việc thêm `CHECK`. Nhắc ở đây để không bị bỏ qua khi bắt đầu P1-03.
+
+Cách sửa (thêm sau phần tạo bảng, trước phần RLS):
+```php
+DB::statement("ALTER TABLE tenants ADD CONSTRAINT chk_tenants_status CHECK (status IN ('ACTIVE', 'SUSPENDED', 'PENDING', 'EXPIRED'))");
+DB::statement("ALTER TABLE users ADD CONSTRAINT chk_users_status CHECK (status IN ('ACTIVE', 'INACTIVE', 'BLOCKED'))");
+DB::statement("ALTER TABLE employees ADD CONSTRAINT chk_employees_status CHECK (status IN ('ACTIVE', 'LEAVE', 'TERMINATED'))");
+DB::statement("ALTER TABLE tenant_users ADD CONSTRAINT chk_tenant_users_status CHECK (status IN ('INVITED', 'ACTIVE', 'SUSPENDED'))");
+DB::statement("ALTER TABLE role_permissions ADD CONSTRAINT chk_rp_data_scope CHECK (data_scope IN ('OWN', 'PARTICIPANT', 'TEAM', 'DEPARTMENT', 'TENANT'))");
+```
+
+**Trạng thái:** Đã có trong kế hoạch P1-03 bước 2.
+
+---
+
+### 3.3. `list_user_tenants` — điều kiện để `nexus_owner` gán owner cho hàm
+
+**Vị trí:** [`migration` dòng 143–156](file:///d:/Projects/Mine/saas/backend/database/migrations/2026_10_30_000001_create_core_identity_tables.php#L143)
+
+Migration tạo hàm bằng `nexus_owner`. Để sau đó thực hiện `ALTER FUNCTION list_user_tenants(uuid) OWNER TO nexus_rls_bypass`, PostgreSQL đòi đủ hai điều kiện:
+1. `nexus_owner` là thành viên của `nexus_rls_bypass` (`GRANT nexus_rls_bypass TO nexus_owner`), để có thể `SET ROLE` sang role mới.
+2. `nexus_rls_bypass` (**role mới — chủ sở hữu mới**) có quyền `CREATE` trên schema `public`.
+
+Điều kiện 2 gán nhầm cho `nexus_owner` là sai: PostgreSQL kiểm tra quyền của role sẽ trở thành owner, không phải role đang chạy lệnh. Nếu thiếu một trong hai, bước gán owner báo lỗi permission. Đã cập nhật vào P1-02 bước 3 trong `phase-1-core.md`.
+
+**Trạng thái:** Đã cập nhật vào kế hoạch P1-02.
+
+---
+
+### 3.4. Seeder và Factory phải set tenant context — không chỉ `withoutGlobalScopes()`
+
+**Vị trí:** [`BelongsToTenant.php`](file:///d:/Projects/Mine/saas/backend/app/Shared/MultiTenancy/Concerns/BelongsToTenant.php), hook `creating`
+
+`withoutGlobalScopes()` không đủ để tạo dữ liệu tenant trong seeder/factory vì:
+- Hook `creating` trong `BelongsToTenant` vẫn đòi tenant context trong container, sẽ ném `TenantContextNotFoundException` nếu thiếu.
+- RLS với `FORCE ROW LEVEL SECURITY` chặn `INSERT` khi chưa set `app.current_tenant_id`, kể cả khi chạy bằng role owner của bảng.
+
+Hai cách đúng:
+1. **Cách thông thường (seeder và factory dùng cho test):** set context cho từng tenant trong vòng lặp, **bên trong transaction** (`set_config(..., true)` chỉ sống trong transaction; ở chế độ autocommit của `db:seed` nó mất ngay và `INSERT` bị RLS chặn; test dùng `RefreshDatabase` đã nằm sẵn trong transaction nên không lộ lỗi này, cần thêm test chạy seeder ngoài transaction):
+   ```php
+   foreach ($tenants as $tenant) {
+       try {
+           DB::transaction(function () use ($tenant) {
+               app()->instance('current_tenant_id', $tenant->id);
+               DB::statement("SELECT set_config('app.current_tenant_id', ?, true)", [$tenant->id]);
+               // tạo dữ liệu của tenant này
+           });
+       } finally {
+           app()->forgetInstance('current_tenant_id');
+       }
+   }
+   ```
+2. **Cách bypass RLS (chỉ dùng khi thật sự cần — seeder nền tảng, không dùng cho test cách ly):** kết nối qua `pgsql_admin` (role `nexus_rls_bypass`) — bỏ qua được RLS nhưng hook `creating` vẫn cần context trong container, nên vẫn phải set container.
+
+**Trạng thái:** Đã cập nhật vào kế hoạch P1-04.
+
+---
+
+## 4. Blueprint và Plan nhất quán
+
+`architecture-blueprint.md` và `docs/plan/phase-1-core.md` khớp nhau tốt:
+- Bảng sở hữu module (Identity, Tenant, Authorization, Organization, HRM...) nhất quán.
+- Thứ tự task P1-00 → P1-16 theo đúng phụ thuộc.
+- P1-05 đã lập kế hoạch gỡ vi phạm ranh giới của `IdentifyTenant`.
+- P1-03 đã dự liệu thêm `CHECK`, gán owner cho `list_user_tenants`.
+- `00-nguyen-tac-va-kiem-thu.md` định nghĩa đủ các loại test và script alias.
+
+Namespace `App\Shared\MultiTenancy\...` đã khớp blueprint. Quan hệ `tenant()` đã được gỡ khỏi `BelongsToTenant` đúng nguyên tắc `Shared` không biết module.
+
+---
+
+## 5. Cấu trúc thư mục hiện tại
 
 ```text
 saas/
-├── app/
-│   └── Core/
-│       ├── MultiTenancy/
-│       │   ├── Exceptions/TenantContextNotFoundException.php
-│       │   ├── Middleware/IdentifyTenant.php
-│       │   └── Scopes/TenantScope.php
-│       └── Traits/BelongsToTenant.php
-├── database/
-│   └── migrations/2026_10_30_000001_create_core_identity_tables.php
+├── AGENTS.md
+├── backend/
+│   ├── app/
+│   │   └── Shared/
+│   │       └── MultiTenancy/
+│   │           ├── Concerns/BelongsToTenant.php
+│   │           ├── Exceptions/TenantContextNotFoundException.php
+│   │           ├── Middleware/IdentifyTenant.php
+│   │           └── Scopes/TenantScope.php
+│   └── database/
+│       └── migrations/
+│           └── 2026_10_30_000001_create_core_identity_tables.php
 └── docs/
     ├── architecture/
-    │   ├── nexus_workspace_architecture.md
-    │   └── architecture_review.md
-    └── database/
-        └── schema_core_identity.sql
+    │   ├── architecture-blueprint.md          ← Căn cứ kiến trúc code
+    │   ├── architecture_review.md             ← File này
+    │   └── nexus_workspace_architecture.md    ← Đặc tả sản phẩm & multi-tenancy
+    ├── database/
+    │   └── schema_core_identity.sql
+    ├── plan/
+    │   ├── README.md                          ← Bảng tiến độ tổng quan
+    │   ├── 00-nguyen-tac-va-kiem-thu.md
+    │   ├── phase-1-core.md                    ← 17 task, chi tiết nhất
+    │   ├── phase-2-organization.md
+    │   ├── phase-3-work-management.md
+    │   ├── phase-4-attendance.md
+    │   ├── phase-5-billing.md
+    │   ├── phase-6-payroll-recruitment-analytics.md
+    │   └── phase-7-deployment.md
+    └── ui-ux/
+        └── ui-guidelines.md
 ```
+
+---
+
+## 6. Việc còn lại theo task
+
+| Task | Việc cần nhớ |
+| :--- | :--- |
+| P1-01 | Deptrac: ghi exception tạm cho `IdentifyTenant` đọc `DB::table`, kèm comment rõ task gỡ (P1-05). |
+| P1-02 | Script provisioning: `GRANT nexus_rls_bypass TO nexus_owner`; đảm bảo `nexus_rls_bypass` (role mới — chủ sở hữu mới của hàm) có `CREATE` trên schema `public`. PostgreSQL kiểm tra quyền của role sẽ trở thành owner, không phải role đang chạy lệnh. |
+| P1-03 | Thêm 5 `CHECK` constraint vào migration; diff schema sau migration với `schema_core_identity.sql`. |
+| P1-04 | Seeder/Factory phải set cả container và `set_config` cho từng tenant; không dùng `withoutGlobalScopes()` một mình. |
+| P1-05 | Gỡ vi phạm ranh giới: `IdentifyTenant` dùng `TenantResolver`/`MembershipVerifier` từ `Shared\Contracts`; xóa exception Deptrac tạm của P1-01. |
+| P1-09 | Thêm cột `tenant_id` vào `personal_access_tokens` (Sanctum), `IdentifyTenant` kiểm tra token khớp tenant. |

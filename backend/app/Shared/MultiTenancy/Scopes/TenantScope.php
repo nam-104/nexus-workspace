@@ -1,8 +1,8 @@
 <?php
 
-namespace App\Core\MultiTenancy\Scopes;
+namespace App\Shared\MultiTenancy\Scopes;
 
-use App\Core\MultiTenancy\Exceptions\TenantContextNotFoundException;
+use App\Shared\MultiTenancy\Exceptions\TenantContextNotFoundException;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Scope;

@@ -8,24 +8,22 @@
 ## 2. Architectural Paradigm: Modular Monolith
 To combine high development velocity with clear domain boundaries, Nexus Workspace is structured as a **Modular Monolith** using **PHP (Laravel Framework)** and **PostgreSQL**.
 
-### Modular Directory Structure
+The code structure (feature-based modules, layers inside each module, dependency rules, request flow, naming, coding rules) is defined in [architecture-blueprint.md](architecture-blueprint.md). Summary:
+
 ```text
-app/
-├── Core/                               # Shared Multi-tenancy & Kernel
-│   ├── MultiTenancy/
-│   │   ├── Scopes/TenantScope.php      # Global Eloquent Query Scope
-│   │   ├── Middleware/IdentifyTenant.php # Tenant Resolver Middleware
-│   │   └── TenantContext.php           # Holds current tenant context
-│   ├── Traits/
-│   │   └── BelongsToTenant.php         # Automatic tenant_id binding
-│   └── Permissions/
-│       └── DataScopeEvaluator.php      # OWN / PARTICIPANT / TEAM / DEPARTMENT / TENANT logic
-│
-├── Modules/                            # Isolated Business Modules
-│   ├── Identity/                       # Authentication, TenantUser Membership & Access Control
-│   ├── SaaSAdmin/                      # Platform Tenants, Plans, Subscriptions & Audit Logs
-│   ├── Organization/                   # Departments, Positions & Employee Profiles
-│   └── WorkManagement/                 # Workspaces, Projects, Tasks & Sprint Management
+backend/app/
+├── Shared/                             # Cross-cutting kernel, depends on no module
+│   └── MultiTenancy/                   # TenantScope, IdentifyTenant, BelongsToTenant, tenant context
+└── Modules/                            # Isolated business modules, talk via public Contracts/Events only
+    ├── Identity/                       # Users, authentication, tokens
+    ├── Tenant/                         # Tenants, membership (tenant_users), invitations, platform audit
+    ├── Authorization/                  # Roles, permissions, DataScopeEvaluator
+    ├── Organization/                   # Departments, positions, teams
+    ├── HRM/                            # Employees (later: Attendance, Payroll, Recruitment modules)
+    ├── Project/                        # Workspaces, projects, sprints
+    ├── Work/                           # Tasks, Kanban, comments, activity, attachments
+    ├── Notification/
+    └── Subscription/                   # Plans, limits, billing, feature flags
 ```
 
 ---
@@ -72,7 +70,7 @@ Data isolation is enforced at two distinct system levels:
 > **Nguồn liên kết User–Employee**: `tenant_users.employee_id` là nguồn chính. `employees.user_id` chỉ là cột tham chiếu ngược, phải được đồng bộ trong cùng transaction khi gán/gỡ liên kết.
 
 ### Member Lifecycle Rules
-- **Authentication**: User logs in globally, receives a token bound to a specific selected tenant. Switching tenant issues a new token.
+- **Authentication (Laravel Sanctum)**: User logs in globally. Web SPA uses Sanctum cookie/CSRF; mobile uses a Bearer token; both pick the tenant per request (`X-Tenant-ID` or subdomain), so switching workspace needs no new token. The header is only a request to select a tenant: membership in `tenant_users` is verified on every request, so removing a user from a tenant blocks the next request even if the token is still valid. External API integrations use Bearer tokens bound to one tenant (`personal_access_tokens.tenant_id`) with limited abilities. All tokens expire and can be revoked.
 - **Invitation**: Creates a `TenantUser` in `invited` state. User accepts invitation to transition to `active`.
 - **Offboarding**: Setting an Employee to `terminated` automatically sets `TenantUser` status to `suspended` and revokes active API tokens for that tenant.
 

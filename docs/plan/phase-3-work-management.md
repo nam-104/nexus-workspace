@@ -1,0 +1,130 @@
+# Phase 3 - Work Management, MVP (15 task)
+
+Mục tiêu: workspace, project, task, Kanban, sprint, thảo luận, activity log, file đính kèm, realtime, thông báo; mở khoá scope `PARTICIPANT`. Đây là mốc MVP. Điều kiện bắt đầu: đã qua Gate Phase 2. Quy tắc chung: [00-nguyen-tac-va-kiem-thu.md](00-nguyen-tac-va-kiem-thu.md).
+
+## Tiến độ
+
+| Task | Tên | Phụ thuộc | Trạng thái | Bằng chứng |
+| :-: | :--- | :--- | :-: | :--- |
+| P3-01 | Workspace và thành viên (scope `PARTICIPANT`) | Gate P2 | Chưa làm | |
+| P3-02 | Project | P3-01 | Chưa làm | |
+| P3-03 | Task | P3-02 | Chưa làm | |
+| P3-04 | API Kanban (cột, sắp xếp, di chuyển) | P3-03 | Chưa làm | |
+| P3-05 | Sprint | P3-03 | Chưa làm | |
+| P3-06 | Thảo luận và bình luận | P3-03 | Chưa làm | |
+| P3-07 | Activity log | P3-03, P3-06 | Chưa làm | |
+| P3-08 | File đính kèm | P3-03 | Chưa làm | |
+| P3-09 | Realtime (WebSocket) theo tenant | P3-04, P3-06 | Chưa làm | |
+| P3-10 | Thông báo | P3-06, P3-09 | Chưa làm | |
+| P3-11 | Giao diện workspace và project | P3-01, P3-02 | Chưa làm | |
+| P3-12 | Giao diện Kanban | P3-04, P3-05 | Chưa làm | |
+| P3-13 | Giao diện chi tiết task, thảo luận, activity, file | P3-06, P3-07, P3-08 | Chưa làm | |
+| P3-14 | Giao diện realtime và thông báo | P3-09, P3-10 | Chưa làm | |
+| P3-15 | Gate Phase 3 (MVP) | tất cả | Chưa làm | |
+
+---
+
+### P3-01 · Workspace và thành viên (scope `PARTICIPANT`) — `Chưa làm`
+- **Phụ thuộc:** Gate Phase 2.
+- **Việc làm:** bảng `workspaces` và `workspace_members` (composite FK tới `tenant_users`/`employees`); CRUD; vai trò trong workspace (owner/member/viewer); cài scope `PARTICIPANT` trong `DataScopeEvaluator`; permission `workspace.*`.
+- **Kiểm tra task:** thêm/gỡ thành viên; scope `PARTICIPANT` chỉ thấy bản ghi trong workspace mình là thành viên; gỡ thành viên thì mất quyền ngay; không thêm thành viên không thuộc tenant.
+- **Kiểm tra chéo:** `scope` bao phủ đủ 5 scope; hợp scope `PARTICIPANT` với `TEAM`/`DEPARTMENT`; test "chưa hỗ trợ `PARTICIPANT`" ở P1-11 cập nhật; `rls`, `tenant`.
+- **Xong khi:** thẻ `scope` xanh cho đủ 5 scope.
+
+### P3-02 · Project — `Chưa làm`
+- **Phụ thuộc:** P3-01.
+- **Việc làm:** bảng `projects` (thuộc workspace), CRUD, trạng thái (lên kế hoạch, đang chạy, tạm dừng, hoàn thành, lưu trữ), thành viên project, mã project theo tenant; permission `project.*`.
+- **Kiểm tra task:** CRUD, chuyển trạng thái hợp lệ/không hợp lệ, lưu trữ và khôi phục, mã trùng, scope `PARTICIPANT` theo project, phân trang.
+- **Kiểm tra chéo:** danh sách bắt buộc mục 6; `scope`, `rbac`, `rls`; thành viên project phải là thành viên workspace (P3-01).
+- **Xong khi:** thẻ `db`, `rls`, `scope` xanh.
+
+### P3-03 · Task — `Chưa làm`
+- **Phụ thuộc:** P3-02.
+- **Việc làm:** bảng `tasks` (project, tiêu đề, mô tả, người được giao, người tạo, ưu tiên, hạn, trạng thái, nhãn); CRUD; task con; gán/đổi người được giao; lọc, tìm kiếm, phân trang; scope `OWN` dùng `created_by`/`assignee_id`; permission `task.*`.
+- **Kiểm tra task:** mỗi scope trả đúng tập task; người được giao phải là thành viên project; task con không tạo vòng; số query cố định khi liệt kê; tìm kiếm không lộ task ngoài scope.
+- **Kiểm tra chéo:** `scope` (5 scope với dữ liệu task thật); `rbac`; `tenant`; `EXPLAIN` truy vấn danh sách có index.
+- **Xong khi:** Infection cho phần lọc quyền ≥ 70%.
+
+### P3-04 · API Kanban (cột, sắp xếp, di chuyển) — `Chưa làm`
+- **Phụ thuộc:** P3-03.
+- **Việc làm:** cột/trạng thái tuỳ chỉnh theo project; thứ tự task (khoá thứ tự dạng phân số hoặc chỉ số thưa); API di chuyển task giữa cột và đổi thứ tự; chống ghi đè khi hai người di chuyển cùng lúc (khoá lạc quan).
+- **Kiểm tra task:** di chuyển trong cột và giữa cột; thứ tự ổn định sau nhiều lần di chuyển; hai yêu cầu đồng thời không làm mất hay trùng thứ tự; di chuyển vào cột của project khác bị từ chối; xoá cột có task xử lý rõ.
+- **Kiểm tra chéo:** `tenant` và `scope` (không di chuyển task ngoài scope); activity log (P3-07) sẽ ghi các thao tác này nên giữ điểm móc sự kiện.
+- **Xong khi:** test đồng thời xanh lặp lại nhiều lần không flaky.
+
+### P3-05 · Sprint — `Chưa làm`
+- **Phụ thuộc:** P3-03.
+- **Việc làm:** bảng `sprints` (project, tên, ngày bắt đầu/kết thúc, mục tiêu, trạng thái); gán task vào sprint; bắt đầu/đóng sprint; chuyển task chưa xong sang sprint kế; thống kê cơ bản (burndown dữ liệu).
+- **Kiểm tra task:** chỉ một sprint đang chạy mỗi project; đóng sprint chuyển task đúng; ngày không chồng lấp; số liệu burndown khớp tính tay trên dữ liệu mẫu.
+- **Kiểm tra chéo:** `db`, `rls`; Kanban (P3-04) hiển thị task theo sprint không bị lệch thứ tự.
+- **Xong khi:** danh sách bắt buộc mục 6 đạt.
+
+### P3-06 · Thảo luận và bình luận — `Chưa làm`
+- **Phụ thuộc:** P3-03.
+- **Việc làm:** bảng `comments` (gắn task/project), trả lời theo luồng, nhắc tên (`@`), sửa/xoá (xoá mềm), định dạng an toàn (chống XSS), phân trang.
+- **Kiểm tra task:** tạo/sửa/xoá; chỉ tác giả hoặc người có quyền sửa/xoá; nội dung chứa script bị làm sạch; nhắc tên chỉ nhận thành viên cùng tenant; không đọc được bình luận của task ngoài scope.
+- **Kiểm tra chéo:** `scope`, `rls`, bảo mật (XSS qua API và qua hiển thị ở FE, kiểm lại ở P3-13).
+- **Xong khi:** test XSS với bộ payload chuẩn xanh.
+
+### P3-07 · Activity log — `Chưa làm`
+- **Phụ thuộc:** P3-03, P3-06.
+- **Việc làm:** bảng `activities` bất biến ghi các sự kiện (tạo/sửa/di chuyển/gán/bình luận), lưu giá trị cũ/mới; ghi qua sự kiện, không chặn request; API xem theo task/project; áp scope.
+- **Kiểm tra task:** mỗi thao tác chính sinh đúng bản ghi; không sửa/xoá được log; không ghi dữ liệu nhạy cảm; xem log chỉ trong scope; ghi lỗi không làm hỏng thao tác chính.
+- **Kiểm tra chéo:** mọi thao tác ở P3-02 đến P3-06 đều sinh log (test theo bảng thao tác x sự kiện); `rls`; hiệu năng khi log lớn (index theo project/thời gian).
+- **Xong khi:** bảng thao tác x sự kiện đầy đủ, không thiếu ô nào.
+
+### P3-08 · File đính kèm — `Chưa làm`
+- **Phụ thuộc:** P3-03.
+- **Việc làm:** upload/download file theo task/bình luận; lưu theo đường dẫn có tiền tố tenant; kiểm tra loại file và dung lượng; URL tải có chữ ký và hạn; quét/giới hạn loại nguy hiểm; xoá theo tenant.
+- **Kiểm tra task:** upload hợp lệ/quá dung lượng/loại bị cấm/tên file độc hại (`../`); tenant B không tải được file tenant A kể cả đoán đường dẫn; URL hết hạn bị từ chối; file không hiện nếu task ngoài scope.
+- **Kiểm tra chéo:** `tenant` (storage, P1-06); `scope`; giới hạn dung lượng sẽ được Phase 5 enforce nên giữ điểm móc đo dung lượng theo tenant.
+- **Xong khi:** thẻ `tenant` bao phủ file đính kèm.
+
+### P3-09 · Realtime (WebSocket) theo tenant — `Chưa làm`
+- **Phụ thuộc:** P3-04, P3-06.
+- **Việc làm:** dựng máy chủ realtime (Laravel Reverb hoặc tương đương); kênh riêng tư theo tenant/project; xác thực kênh bằng cùng cơ chế auth và kiểm tra membership; phát sự kiện khi task thay đổi/bình luận mới.
+- **Kiểm tra task:** user đúng đăng ký được kênh; user tenant khác hoặc không thuộc project bị từ chối; bị gỡ khỏi project thì ngắt kênh; sự kiện chỉ đến đúng người; tải nhiều kết nối.
+- **Kiểm tra chéo:** `auth` (cookie và Bearer đều xác thực được kênh); `tenant` (tên kênh có tiền tố tenant); `scope`.
+- **Xong khi:** không có sự kiện lọt sang tenant khác trong test đồng thời.
+
+### P3-10 · Thông báo — `Chưa làm`
+- **Phụ thuộc:** P3-06, P3-09.
+- **Việc làm:** thông báo trong app và email (được giao task, bị nhắc tên, task đến hạn); trạng thái đã đọc; cài đặt nhận thông báo theo người dùng; gom nhóm email.
+- **Kiểm tra task:** đúng người nhận, đúng nội dung, không gửi cho người ngoài scope; đánh dấu đã đọc; tôn trọng cài đặt; job mang `tenant_id`; không gửi trùng khi job chạy lại.
+- **Kiểm tra chéo:** `tenant` (job), `scope`; realtime (P3-09) cập nhật số thông báo.
+- **Xong khi:** test idempotent cho job thông báo xanh.
+
+### P3-11 · Giao diện workspace và project — `Chưa làm`
+- **Phụ thuộc:** P3-01, P3-02.
+- **Việc làm:** danh sách và chi tiết workspace, thành viên workspace, danh sách project (lọc, trạng thái), tạo/sửa project, lưu trữ.
+- **Kiểm tra task:** ảnh đủ trạng thái (rỗng, nhiều project, lỗi, 403) ở 4 khung; E2E tạo workspace và project, mời thành viên; axe.
+- **Kiểm tra chéo:** khớp API P3-01/P3-02; hiển thị đúng theo scope `PARTICIPANT`; khung app P1-13.
+- **Xong khi:** `docs/evidence/P3-11/`.
+
+### P3-12 · Giao diện Kanban — `Chưa làm`
+- **Phụ thuộc:** P3-04, P3-05.
+- **Việc làm:** bảng Kanban kéo thả (chuột, cảm ứng, bàn phím), cột tuỳ chỉnh, bộ lọc, chọn sprint, thẻ task gọn.
+- **Kiểm tra task:** E2E kéo thả giữa cột và trong cột, **chụp ảnh từng bước** (trước, đang kéo, sau); cảm ứng ở 375px; kéo bằng bàn phím; thất bại khi mạng lỗi thì thẻ quay về chỗ cũ và có thông báo; nhiều task (200+) vẫn mượt; ảnh ở 4 khung.
+- **Kiểm tra chéo:** thứ tự sau kéo khớp dữ liệu API (P3-04); hai trình duyệt cùng kéo (P3-09) không làm lệch thứ tự; quyền chỉ xem thì không kéo được.
+- **Xong khi:** `docs/evidence/P3-12/` kèm ảnh các bước kéo thả.
+
+### P3-13 · Giao diện chi tiết task, thảo luận, activity, file — `Chưa làm`
+- **Phụ thuộc:** P3-06, P3-07, P3-08.
+- **Việc làm:** ngăn/trang chi tiết task (sửa tại chỗ, người được giao, hạn, nhãn), thảo luận (trả lời, nhắc tên), dòng activity, tải file kèm (kéo thả, tiến trình).
+- **Kiểm tra task:** ảnh đủ trạng thái (nhiều bình luận, bình luận dài, lỗi upload, file lớn, rỗng) ở 4 khung; E2E sửa task, bình luận, upload, nhắc tên; payload XSS hiển thị an toàn; chữ dài không tràn.
+- **Kiểm tra chéo:** hành động trên UI sinh đúng activity (P3-07); quyền sửa/xoá khớp backend; hiển thị đúng khi task ngoài scope (404/403).
+- **Xong khi:** `docs/evidence/P3-13/`.
+
+### P3-14 · Giao diện realtime và thông báo — `Chưa làm`
+- **Phụ thuộc:** P3-09, P3-10.
+- **Việc làm:** kết nối realtime, cập nhật Kanban/bình luận trực tiếp, chuông thông báo, danh sách thông báo, cài đặt thông báo, xử lý mất kết nối và kết nối lại.
+- **Kiểm tra task:** E2E hai trình duyệt: người A di chuyển task, người B thấy cập nhật (chụp ảnh cả hai); mất mạng rồi có lại thì đồng bộ; thông báo đúng người; không có sự kiện của tenant khác dù mở hai tab hai tenant.
+- **Kiểm tra chéo:** khớp P3-09/P3-10; hiệu năng khi nhiều sự kiện dồn dập; ảnh ở 4 khung.
+- **Xong khi:** `docs/evidence/P3-14/`.
+
+### P3-15 · Gate Phase 3 (MVP) — `Chưa làm`
+- **Phụ thuộc:** tất cả task Phase 3.
+- **Việc làm:** chạy `all` (gồm Phase 1 và 2); Infection cho phần mới; kiểm mục 6 cho mọi bảng/endpoint/màn hình; E2E hành trình đầy đủ (đăng ký tenant, mời người, tạo project, task, kéo thả, bình luận, thông báo); kịch bản bảo mật (IDOR qua id task/project/file, kênh realtime chéo tenant, XSS, upload độc hại); k6 nhiều tenant, nhiều người dùng đồng thời kèm realtime; kiểm thử chấp nhận với bạn trên môi trường thử; cập nhật tài liệu.
+- **Kiểm tra task:** không hồi quy Phase 1 và 2; tất cả scope hoạt động trên dữ liệu thật của Phase 3.
+- **Kiểm tra chéo:** dựng từ máy sạch.
+- **Xong khi:** báo cáo `docs/evidence/P3-15/`; tag `v0.3.0` MVP (khi bạn cho phép).

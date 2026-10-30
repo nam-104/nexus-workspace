@@ -1,9 +1,9 @@
 <?php
 
-namespace App\Core\Traits;
+namespace App\Shared\MultiTenancy\Concerns;
 
-use App\Core\MultiTenancy\Exceptions\TenantContextNotFoundException;
-use App\Core\MultiTenancy\Scopes\TenantScope;
+use App\Shared\MultiTenancy\Exceptions\TenantContextNotFoundException;
+use App\Shared\MultiTenancy\Scopes\TenantScope;
 
 /**
  * Trait BelongsToTenant
@@ -40,13 +40,5 @@ trait BelongsToTenant
                 throw new \DomainException('tenant_id of an existing record cannot be changed.');
             }
         });
-    }
-
-    /**
-     * Define relationship to Tenant model.
-     */
-    public function tenant()
-    {
-        return $this->belongsTo(\App\Modules\SaaSAdmin\Models\Tenant::class, 'tenant_id');
     }
 }

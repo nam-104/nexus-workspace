@@ -1,0 +1,106 @@
+# Phase 2 - Organization (12 task)
+
+Mục tiêu: cây phòng ban, vị trí, hồ sơ nhân viên, team (mở khoá scope `TEAM`), vòng đời thành viên (mời, chấp nhận, đình chỉ, nghỉ việc), cùng giao diện quản lý. Điều kiện bắt đầu: đã qua Gate Phase 1. Quy tắc chung và danh sách bắt buộc khi thêm bảng/endpoint/màn hình: [00-nguyen-tac-va-kiem-thu.md](00-nguyen-tac-va-kiem-thu.md) (mục 6).
+
+## Tiến độ
+
+| Task | Tên | Phụ thuộc | Trạng thái | Bằng chứng |
+| :-: | :--- | :--- | :-: | :--- |
+| P2-01 | API phòng ban (cây) | Gate P1 | Chưa làm | |
+| P2-02 | Vị trí (positions) | P2-01 | Chưa làm | |
+| P2-03 | API nhân viên | P2-01, P2-02 | Chưa làm | |
+| P2-04 | Team và scope `TEAM` | P2-03 | Chưa làm | |
+| P2-05 | Mời và chấp nhận thành viên | P2-03 | Chưa làm | |
+| P2-06 | Liên kết User - Employee | P2-05 | Chưa làm | |
+| P2-07 | Offboarding tự động | P2-06 | Chưa làm | |
+| P2-08 | Import / export nhân viên (CSV) | P2-03 | Chưa làm | |
+| P2-09 | Giao diện phòng ban và sơ đồ tổ chức | P2-01, P2-02 | Chưa làm | |
+| P2-10 | Giao diện nhân viên và team | P2-03, P2-04, P2-08 | Chưa làm | |
+| P2-11 | Giao diện mời và quản lý thành viên | P2-05, P2-06, P2-07 | Chưa làm | |
+| P2-12 | Gate Phase 2 | tất cả | Chưa làm | |
+
+---
+
+### P2-01 · API phòng ban (cây) — `Chưa làm`
+- **Phụ thuộc:** Gate Phase 1.
+- **Việc làm:** CRUD phòng ban; chuyển phòng ban sang cha mới (chặn tạo vòng); xoá mềm (chặn khi còn phòng ban con hoặc nhân viên, hoặc có luồng chuyển); endpoint trả cả cây; tối ưu truy vấn con cháu (CTE hoặc closure table đã chọn ở P1-11); permission `department.*`.
+- **Kiểm tra task:** tạo/sửa/xoá đúng; chuyển cha tạo vòng bị từ chối (kể cả chuyển vào chính con cháu); mã trùng bị chặn, mã đã xoá mềm tạo lại được; cây nhiều tầng trả đúng thứ tự; số query cố định khi cây lớn.
+- **Kiểm tra chéo:** `scope` (P1-11): scope `DEPARTMENT` vẫn đúng sau khi chuyển cây; `rls`, `tenant`, `rbac`; danh sách bắt buộc mục 6.
+- **Xong khi:** thẻ `db`, `rls`, `scope` xanh; OpenAPI đã cập nhật.
+
+### P2-02 · Vị trí (positions) — `Chưa làm`
+- **Phụ thuộc:** P2-01.
+- **Việc làm:** bảng `positions` (tenant, tên, mã, cấp bậc), CRUD, gán vị trí cho nhân viên (cột `position_id` với composite FK); permission `position.*`.
+- **Kiểm tra task:** CRUD, mã duy nhất theo tenant (partial unique), xoá chặn khi còn nhân viên dùng; composite FK từ chối vị trí của tenant khác.
+- **Kiểm tra chéo:** migration mới không làm hỏng `employees` và factory (P1-04); `db`, `rls`.
+- **Xong khi:** danh sách bắt buộc mục 6 đạt cho bảng mới.
+
+### P2-03 · API nhân viên — `Chưa làm`
+- **Phụ thuộc:** P2-01, P2-02.
+- **Việc làm:** CRUD nhân viên (mã, họ tên, email, điện thoại, phòng ban, vị trí, ngày vào); trạng thái `ACTIVE/LEAVE/TERMINATED`; mã hoá cột nhạy cảm (số CCCD, lương: cột và cast mã hoá AES-256); tìm kiếm, lọc, phân trang; áp `DataScopeEvaluator` (`OWN`, `DEPARTMENT`, `TENANT`); permission `employee.*` và quyền xem riêng cho trường nhạy cảm.
+- **Kiểm tra task:** CRUD; mỗi scope trả đúng tập nhân viên; cột nhạy cảm lưu dạng mã hoá trong DB (đọc thẳng DB không thấy bản rõ) và chỉ role có quyền mới thấy bản rõ qua API; email trùng trong tenant xử lý đúng; phân trang và `COUNT()` đúng theo scope.
+- **Kiểm tra chéo:** `scope`, `rbac` (role mặc định ở P1-12 cần có quyền `employee.*` hợp lý), `rls`, `tenant`; API tạo tenant (P1-12) không bị hỏng.
+- **Xong khi:** Infection cho phần mã hoá và phân quyền trường ≥ 70%.
+
+### P2-04 · Team và scope `TEAM` — `Chưa làm`
+- **Phụ thuộc:** P2-03.
+- **Việc làm:** bảng `teams` (thuộc đúng một phòng ban) và `team_members` (composite FK); CRUD; cài `TEAM` trong `DataScopeEvaluator` thay cho phần "chưa hỗ trợ" ở P1-11; user thuộc nhiều team; permission `team.*`.
+- **Kiểm tra task:** scope `TEAM` trả đúng bản ghi của thành viên cùng team; user nhiều team lấy hợp; đổi team thì quyền xem đổi ngay; hợp nhiều role có `TEAM` và `DEPARTMENT` lấy rộng nhất; team phải thuộc phòng ban cùng tenant.
+- **Kiểm tra chéo:** test "chưa hỗ trợ `TEAM`" ở P1-11 phải được cập nhật; `scope` toàn bộ; ma trận Data Scope trong tài liệu kiến trúc khớp; `rls`.
+- **Xong khi:** thẻ `scope` bao phủ `OWN/TEAM/DEPARTMENT/TENANT`; còn `PARTICIPANT` chờ Phase 3.
+
+### P2-05 · Mời và chấp nhận thành viên — `Chưa làm`
+- **Phụ thuộc:** P2-03.
+- **Việc làm:** tạo `TenantUser` ở trạng thái `INVITED` kèm lời mời có token một lần và hạn dùng; gửi mail (queue, có `tenant_id`); chấp nhận lời mời (user mới đăng ký hoặc user đã có tài khoản); thu hồi và gửi lại lời mời; gán role ngay khi mời.
+- **Kiểm tra task:** mời đúng/trùng/email đã là thành viên; lời mời hết hạn hoặc đã dùng bị từ chối; token lời mời không đoán được và chỉ dùng một lần; user mời vào hai tenant dùng được cả hai; mail được xếp hàng với đúng tenant; không lộ thông tin tenant cho người chưa chấp nhận quá mức cần thiết.
+- **Kiểm tra chéo:** `auth` (user mới đăng nhập được), `rbac` (role gán khi mời), `tenant` (job mail), `rls` cho bảng lời mời.
+- **Xong khi:** luồng mời đến chấp nhận chạy end-to-end bằng API.
+
+### P2-06 · Liên kết User - Employee — `Chưa làm`
+- **Phụ thuộc:** P2-05.
+- **Việc làm:** gán/gỡ liên kết giữa `TenantUser` và `Employee` (nguồn chính `tenant_users.employee_id`, đồng bộ `employees.user_id` trong cùng transaction); một nhân viên chỉ liên kết một thành viên; hỗ trợ tạo hồ sơ nhân viên trước khi có tài khoản.
+- **Kiểm tra task:** liên kết/gỡ đúng và hai cột luôn nhất quán (test bất biến); không liên kết hai lần; liên kết chéo tenant bị composite FK chặn; gỡ liên kết không xoá User.
+- **Kiểm tra chéo:** `scope` `OWN` dùng liên kết này để biết "của tôi"; P2-05 (chấp nhận lời mời tự liên kết khi khớp email nếu chọn); `db`.
+- **Xong khi:** test bất biến hai chiều xanh.
+
+### P2-07 · Offboarding tự động — `Chưa làm`
+- **Phụ thuộc:** P2-06.
+- **Việc làm:** khi nhân viên chuyển `TERMINATED`: `TenantUser` liên kết chuyển `SUSPENDED`, thu hồi token gắn tenant đó, đóng phiên liên quan; giữ nguyên `User` và các tenant khác; ghi audit log; hoàn tác khi phục hồi nhân viên (quy tắc rõ ràng).
+- **Kiểm tra task:** sau offboarding request kế tiếp với cùng token trả 403 ở tenant đó, vẫn dùng được ở tenant khác; token External gắn tenant bị thu hồi; phục hồi hoạt động đúng; mọi bước nằm trong một transaction.
+- **Kiểm tra chéo:** `auth` (P1-08/P1-09), `tenant`, audit log (P1-12), `rbac`.
+- **Xong khi:** kịch bản "nghỉ việc" có test end-to-end.
+
+### P2-08 · Import / export nhân viên (CSV) — `Chưa làm`
+- **Phụ thuộc:** P2-03.
+- **Việc làm:** import CSV chạy nền (queue, có `tenant_id`), kiểm tra từng dòng, báo cáo lỗi theo dòng, chế độ thử (dry-run); export có áp scope và quyền xem trường nhạy cảm; giới hạn kích thước.
+- **Kiểm tra task:** file đúng, file lỗi từng dòng, file lớn, mã hoá ký tự (UTF-8, BOM), trùng mã; import không ghi đè dữ liệu tenant khác; export chỉ chứa dữ liệu trong scope của người xuất; chống CSV injection (ô bắt đầu bằng `=`, `+`, `-`, `@`).
+- **Kiểm tra chéo:** `scope`, `rbac`, `tenant` (job), hiệu năng (đếm query khi import lớn).
+- **Xong khi:** import 10.000 dòng chạy ổn định trong ngưỡng đã đặt.
+
+### P2-09 · Giao diện phòng ban và sơ đồ tổ chức — `Chưa làm`
+- **Phụ thuộc:** P2-01, P2-02.
+- **Việc làm:** màn cây phòng ban (mở/đóng, tìm kiếm), tạo/sửa/chuyển/xoá, sơ đồ tổ chức, quản lý vị trí; ẩn nút theo permission.
+- **Kiểm tra task:** ảnh đủ trạng thái (cây sâu, rỗng, lỗi chuyển vòng, 403) ở 4 khung; E2E tạo, chuyển, xoá; thao tác bàn phím trên cây; axe.
+- **Kiểm tra chéo:** UI khớp API P2-01/P2-02 (bao gồm thông báo lỗi chuyển vòng); hiển thị đúng theo scope `DEPARTMENT` của người dùng; khung app và component từ P1-13.
+- **Xong khi:** ảnh được xem và đạt checklist; `docs/evidence/P2-09/`.
+
+### P2-10 · Giao diện nhân viên và team — `Chưa làm`
+- **Phụ thuộc:** P2-03, P2-04, P2-08.
+- **Việc làm:** danh sách nhân viên (lọc, tìm kiếm, phân trang), chi tiết và form (kèm trường nhạy cảm theo quyền), quản lý team, import/export với tiến trình và báo cáo lỗi.
+- **Kiểm tra task:** ảnh đủ trạng thái (danh sách dài, chữ dài, rỗng, lỗi import, 403) ở 4 khung; trên 375px bảng có cách cuộn hợp lý; E2E CRUD, import, export; trường nhạy cảm không hiện khi thiếu quyền.
+- **Kiểm tra chéo:** thử bằng 3 role/scope khác nhau (`OWN`, `TEAM`/`DEPARTMENT`, `TENANT`) và xác nhận UI khớp API; F5 giữ bộ lọc.
+- **Xong khi:** `docs/evidence/P2-10/` đầy đủ, ảnh đã được xem.
+
+### P2-11 · Giao diện mời và quản lý thành viên — `Chưa làm`
+- **Phụ thuộc:** P2-05, P2-06, P2-07.
+- **Việc làm:** màn mời (nhiều email), danh sách lời mời, gửi lại/thu hồi, trang chấp nhận lời mời, đình chỉ/khôi phục thành viên, liên kết với nhân viên, hiển thị trạng thái nghỉ việc.
+- **Kiểm tra task:** ảnh đủ trạng thái (lời mời hết hạn, đã dùng, thành công, 403); E2E luồng mời từ admin đến người nhận chấp nhận (mailpit) và đăng nhập; đình chỉ thì người đó thấy 403 ngay.
+- **Kiểm tra chéo:** khớp P2-05/P2-07 ở backend; màn Thành viên ở P1-15 vẫn đúng với trạng thái mới.
+- **Xong khi:** `docs/evidence/P2-11/` đầy đủ.
+
+### P2-12 · Gate Phase 2 — `Chưa làm`
+- **Phụ thuộc:** tất cả task Phase 2.
+- **Việc làm:** chạy `all` (gồm toàn bộ test Phase 1); Infection cho phần mới; kiểm danh sách mục 6 cho mọi bảng/endpoint/màn hình mới; kịch bản bảo mật thủ công (IDOR qua id nhân viên/team, xuất dữ liệu ngoài scope, lời mời bị đoán token, đọc cột mã hoá); k6 với 10.000 nhân viên và cây phòng ban sâu; cập nhật tài liệu, OpenAPI, bảng tiến độ.
+- **Kiểm tra task:** không có hồi quy Phase 1; `EXPLAIN` các truy vấn scope trên dữ liệu lớn dùng index.
+- **Kiểm tra chéo:** dựng từ máy sạch và chạy lại toàn bộ.
+- **Xong khi:** báo cáo `docs/evidence/P2-12/`; tag `v0.2.0` (khi bạn cho phép).
