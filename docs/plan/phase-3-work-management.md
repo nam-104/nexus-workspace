@@ -47,7 +47,7 @@ Mục tiêu: workspace, project, task, Kanban, sprint, thảo luận, activity l
 
 ### P3-04 · API Kanban (cột, sắp xếp, di chuyển) — `Chưa làm`
 - **Phụ thuộc:** P3-03.
-- **Việc làm:** cột/trạng thái tuỳ chỉnh theo project; thứ tự task (khoá thứ tự dạng phân số hoặc chỉ số thưa); API di chuyển task giữa cột và đổi thứ tự; chống ghi đè khi hai người di chuyển cùng lúc (khoá lạc quan).
+- **Việc làm:** cột/trạng thái tuỳ chỉnh theo project; thứ tự task (**chốt dùng số nguyên thưa**: `position` cách nhau 1024, chèn vào giữa lấy trung bình, khi hết khoảng trống thì đánh số lại cả cột trong một transaction có khoá; không dùng số thực vì sai số, không dùng chuỗi phân số vì khó sắp xếp và kiểm thử); API di chuyển task giữa cột và đổi thứ tự; chống ghi đè khi hai người di chuyển cùng lúc (khoá lạc quan).
 - **Kiểm tra task:** di chuyển trong cột và giữa cột; thứ tự ổn định sau nhiều lần di chuyển; hai yêu cầu đồng thời không làm mất hay trùng thứ tự; di chuyển vào cột của project khác bị từ chối; xoá cột có task xử lý rõ.
 - **Kiểm tra chéo:** `tenant` và `scope` (không di chuyển task ngoài scope); activity log (P3-07) sẽ ghi các thao tác này nên giữ điểm móc sự kiện.
 - **Xong khi:** test đồng thời xanh lặp lại nhiều lần không flaky.
@@ -61,7 +61,7 @@ Mục tiêu: workspace, project, task, Kanban, sprint, thảo luận, activity l
 
 ### P3-06 · Thảo luận và bình luận — `Chưa làm`
 - **Phụ thuộc:** P3-03.
-- **Việc làm:** bảng `comments` (gắn task/project), trả lời theo luồng, nhắc tên (`@`), sửa/xoá (xoá mềm), định dạng an toàn (chống XSS), phân trang.
+- **Việc làm:** bảng `comments` (gắn task/project), trả lời theo luồng, nhắc tên (`@`), sửa/xoá (xoá mềm), định dạng an toàn (chống XSS): **chọn một thư viện làm sạch HTML đã kiểm chứng và ghi quyết định** (không tự viết bộ lọc), đặt ở `Shared/Security/Sanitization`, phân trang.
 - **Kiểm tra task:** tạo/sửa/xoá; chỉ tác giả hoặc người có quyền sửa/xoá; nội dung chứa script bị làm sạch; nhắc tên chỉ nhận thành viên cùng tenant; không đọc được bình luận của task ngoài scope.
 - **Kiểm tra chéo:** `scope`, `rls`, bảo mật (XSS qua API và qua hiển thị ở FE, kiểm lại ở P3-13).
 - **Xong khi:** test XSS với bộ payload chuẩn xanh.
@@ -123,7 +123,7 @@ Mục tiêu: workspace, project, task, Kanban, sprint, thảo luận, activity l
 - **Xong khi:** `docs/evidence/P3-14/`.
 
 ### P3-15 · Gate Phase 3 (MVP) — `Chưa làm`
-- **Phụ thuộc:** tất cả task Phase 3.
+- **Phụ thuộc:** tất cả task Phase 3, và **môi trường thử chạy được** (bản tối thiểu của P7-01 và P7-02: dựng container, triển khai tự động lên thử) vì Gate có bước kiểm thử chấp nhận trên môi trường thử. Hai task này được kéo sớm, xem [phase-7-deployment.md](phase-7-deployment.md).
 - **Việc làm:** chạy `all` (gồm Phase 1 và 2); Infection cho phần mới; kiểm mục 6 cho mọi bảng/endpoint/màn hình; E2E hành trình đầy đủ (đăng ký tenant, mời người, tạo project, task, kéo thả, bình luận, thông báo); kịch bản bảo mật (IDOR qua id task/project/file, kênh realtime chéo tenant, XSS, upload độc hại); k6 nhiều tenant, nhiều người dùng đồng thời kèm realtime; kiểm thử chấp nhận với bạn trên môi trường thử; cập nhật tài liệu.
 - **Kiểm tra task:** không hồi quy Phase 1 và 2; tất cả scope hoạt động trên dữ liệu thật của Phase 3.
 - **Kiểm tra chéo:** dựng từ máy sạch.

@@ -21,6 +21,8 @@ Bản chốt kiến trúc code cho toàn dự án. Bổ sung cho [nexus_workspac
 
 ## 2. Cấu trúc repository
 
+Cấu trúc và quy tắc chi tiết của `Shared/` (phân loại Helper, Service, Formatter, Normalizer, Value Object, bản đồ thành phần theo task) ở [shared-foundation.md](shared-foundation.md).
+
 ```text
 saas/
 ├── backend/                       # Laravel API
@@ -28,11 +30,10 @@ saas/
 │   │   ├── Modules/               # Module nghiệp vụ (mục 3)
 │   │   ├── Shared/                # Dùng chung, không phụ thuộc module nào
 │   │   │   ├── Contracts/         # Interface để module giao tiếp ngược chiều (vd. LimitChecker)
-│   │   │   ├── Exceptions/
-│   │   │   ├── Events/
-│   │   │   ├── ValueObjects/
+│   │   │   ├── Exceptions/  Events/
 │   │   │   ├── MultiTenancy/      # Context, IdentifyTenant, TenantScope, BelongsToTenant
-│   │   │   └── Support/
+│   │   │   └── ...                # Support, Security, Data, Infrastructure, Database, Observability:
+│   │   │                          # chỉ tạo khi cần, xem shared-foundation.md
 │   │   └── Providers/
 │   ├── bootstrap/  config/  routes/  storage/
 │   ├── database/                  # migrations (tập trung, đặt theo thứ tự phụ thuộc), factories, seeders
@@ -55,7 +56,8 @@ Mỗi bảng thuộc **đúng một** module; chỉ module đó ghi vào bảng 
 | Module | Sở hữu | Phase |
 | :--- | :--- | :-: |
 | **Identity** | `users`, token (Sanctum), đăng nhập/đăng xuất, đặt lại mật khẩu | 1 |
-| **Tenant** | `tenants`, `tenant_users` (membership), lời mời, audit log nền tảng, tạo tenant, thao tác super-admin | 1, 2 |
+| **Tenant** | `tenants`, `tenant_users` (membership), lời mời, tạo tenant, thao tác super-admin | 1, 2 |
+| **Audit** | `audit_logs` bất biến (nền tảng và theo tenant), ghi qua `Shared\Contracts\AuditLogger`, API xem log theo quyền, chính sách lưu giữ | 1 |
 | **Authorization** | `roles`, `permissions`, `role_permissions`, `user_roles`, `DataScopeEvaluator` | 1 |
 | **Organization** | `departments`, `positions`, `teams`, `team_members` | 2 |
 | **HRM** | `employees`, liên kết User - Employee, offboarding | 2 |
@@ -110,7 +112,7 @@ Phần quan trọng nhất để dự án sống lâu.
 
 5. Khoá ngoại ở mức CSDL xuyên module được phép (để bảo toàn dữ liệu và chặn tham chiếu chéo tenant); điều này **không** cho phép code truy cập chéo.
 
-Chiều phụ thuộc cho phép (từ trên xuống, không ngược lại): `Identity`, `Tenant` → `Authorization` → `Organization` → `HRM` → `Project` → `Work` → `Notification`. `Subscription` đứng ngoài chuỗi và chỉ tác động qua `Shared\Contracts`. Danh sách này được mã hoá trong `deptrac.yaml` và đổi bằng quyết định có chủ đích, không đổi tuỳ tiện.
+Chiều phụ thuộc cho phép (từ trên xuống, không ngược lại): `Identity`, `Tenant` → `Authorization` → `Organization` → `HRM` → `Project` → `Work` → `Notification`. `Audit` và `Subscription` đứng ngoài chuỗi và chỉ tác động qua `Shared\Contracts` (`AuditLogger`, `LimitChecker`). Tiêu chuẩn bảo mật và hiệu năng đi kèm: [security-policy.md](../security/security-policy.md), [tenant-isolation.md](../security/tenant-isolation.md), [performance-guidelines.md](performance-guidelines.md). Danh sách này được mã hoá trong `deptrac.yaml` và đổi bằng quyết định có chủ đích, không đổi tuỳ tiện.
 
 ## 6. Luồng xử lý request
 

@@ -6,8 +6,8 @@ Mục tiêu: đưa hệ thống lên môi trường thật an toàn, quan sát �
 
 | Task | Tên | Phụ thuộc | Trạng thái | Bằng chứng |
 | :-: | :--- | :--- | :-: | :--- |
-| P7-01 | Đóng gói container và hạ tầng dạng mã | Gate P6 | Chưa làm | |
-| P7-02 | CI/CD và các môi trường | P7-01 | Chưa làm | |
+| P7-01 | Đóng gói container và hạ tầng dạng mã (**bản tối thiểu làm sớm: xong trước P3-15**; phần còn lại hoàn thiện ở Phase 7) | Gate P2 (bản tối thiểu) | Chưa làm | |
+| P7-02 | CI/CD và các môi trường (**bản tối thiểu làm sớm: xong trước P3-15**) | P7-01 | Chưa làm | |
 | P7-03 | Giám sát, log, cảnh báo | P7-02 | Chưa làm | |
 | P7-04 | Tối ưu hiệu năng và cache | P7-02 | Chưa làm | |
 | P7-05 | Sao lưu, khôi phục, diễn tập thảm hoạ | P7-02 | Chưa làm | |

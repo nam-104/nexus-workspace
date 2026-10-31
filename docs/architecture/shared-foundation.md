@@ -1,0 +1,110 @@
+# Nexus Workspace - Shared Foundation (backend)
+
+`backend/app/Shared/` là **nền tảng kỹ thuật dùng chung**, không phải nơi chứa logic nghiệp vụ dùng chung và không phải nơi để mọi đoạn code "chưa biết đặt đâu". Bổ sung cho [architecture-blueprint.md](architecture-blueprint.md) (ranh giới module) và [security-policy.md](../security/security-policy.md).
+
+Logic nghiệp vụ như tính lương, tính ngày phép, điều kiện chuyển trạng thái task **luôn nằm trong module sở hữu nó**. Module khác cần dùng thì đi qua `Contracts` của module đó (xem blueprint mục 5), không đưa vào `Shared`.
+
+## 1. Phân loại thành phần
+
+| Loại | Dùng khi | Ví dụ | Vị trí |
+| :--- | :--- | :--- | :--- |
+| Helper | Hàm nhỏ, thuần, không trạng thái, không phụ thuộc | `toSnakeCase()` | `Support/Helpers` |
+| Service | Có trách nhiệm rõ, có phụ thuộc (DB, Redis, cấu hình, khoá) | `EncryptionService` | theo nhóm bên dưới |
+| Formatter | Chuyển dữ liệu sang dạng **hiển thị** | `CurrencyFormatter` | `Support/Formatters` |
+| Normalizer | Chuẩn hoá dữ liệu về một dạng trước khi xử lý/lưu | `EmailNormalizer` | `Support/Normalizers` |
+| Value Object | Giá trị có quy tắc | `Money`, `DateRange` | `Data/ValueObjects` |
+| Cast | Chuyển đổi cột Eloquent | cast mã hoá | `Data/Casts` |
+| Trait | Hành vi nhỏ, ổn định cho nhiều class | `BelongsToTenant` | gần nơi dùng |
+| Contract | Định nghĩa giao tiếp | `LimitChecker`, `AuditLogger` | `Contracts` |
+
+Quy tắc phân loại: nếu cần DB, Redis, cấu hình, khoá mã hoá hay dependency injection thì là **Service**, không viết thành Helper tĩnh. Trait không dùng để chia sẻ logic nghiệp vụ.
+
+## 2. Cấu trúc
+
+```text
+backend/app/Shared/
+├── Support/                 Helpers/, Formatters/, Normalizers/, Constants/
+├── Security/                Encryption/, Hashing/, Token/, Masking/, Sanitization/
+├── Data/                    ValueObjects/, Casts/   (DTO riêng của module nằm trong module)
+├── Infrastructure/          Storage/, Cache/, Mail/, Queue/, Http/
+├── Database/                Query/ (phân trang, bộ lọc whitelist), Transactions/ (chỉ khi cần)
+├── Observability/           Logging/, Metrics/
+├── MultiTenancy/            context, IdentifyTenant, TenantScope, BelongsToTenant
+├── Exceptions/  Events/  Contracts/
+```
+
+**Thư mục chỉ được tạo khi có thành phần đầu tiên cần dùng** (bảng ở mục 4), không dựng sẵn khung rỗng.
+
+## 3. Quy tắc
+
+1. Chỉ đưa vào `Shared` khi có **ít nhất hai nơi dùng** hoặc có lý do kiến trúc rõ được ghi lại.
+2. `Shared` không phụ thuộc module nghiệp vụ nào (kiểm bằng Deptrac).
+3. Không đưa logic HRM, Project, Tenant... vào Helper dùng chung.
+4. Không tạo `Helper.php`, `CommonService`, `BaseService`, `Utils` chứa nhiều chức năng không liên quan (kiểm bằng Pest arch test).
+5. Helper thuần, dễ test, không side effect; mỗi Service một trách nhiệm cụ thể.
+6. Không tự triển khai thuật toán bảo mật (mã hoá, băm, sinh token ngẫu nhiên, escape/sanitize HTML); dùng thư viện và cơ chế của framework, và cơ chế mới phải qua quyết định ghi lại.
+7. Mọi thành phần `Shared` có **Unit test**: Helper, Normalizer, Value Object, Formatter test thuần (không mock, không DB); Service test bằng cách mock phụ thuộc, hoặc dùng DB thật khi bản chất của nó là truy vấn. Không viết test nghiệp vụ của module vào `Shared`.
+8. Không đổi API của thành phần `Shared` tuỳ tiện vì ảnh hưởng nhiều module; đổi thì cập nhật mọi nơi dùng trong cùng nhánh và chạy lại test liên quan. Vì là một ứng dụng triển khai một khối và mọi nơi dùng đều nằm trong repo, **không dùng chu trình `@deprecated` rồi xoá sau**: sửa thẳng và sửa hết nơi gọi trong cùng nhánh (Deptrac và Larastan bắt chỗ sót). Chu trình deprecation chỉ cần khi `Shared` được tách thành package có người dùng ngoài repo.
+9. Hai hàm cùng tên nhưng khác quy tắc nghiệp vụ **không** ép gộp thành một hàm chung.
+10. Không bọc framework một cách máy móc: Laravel đã có Cache, Mail, Queue, HTTP client, Storage, transaction. Chỉ tạo interface hoặc wrapper khi cần thống nhất hành vi hoặc cô lập khỏi nhà cung cấp.
+
+## 4. Thành phần theo nhu cầu (làm đúng lúc, không làm hết một lượt)
+
+Danh sách dưới đây là **bản đồ**, không phải checklist phải xong trước khi viết nghiệp vụ. Mỗi thành phần được viết ở task đầu tiên thật sự dùng nó.
+
+| Thành phần | Nội dung | Task đầu tiên cần |
+| :--- | :--- | :-: |
+| `Observability/Logging` | Ngữ cảnh log `tenant_id`, `request_id`; không ghi dữ liệu nhạy cảm | P1-05 |
+| `Infrastructure/Cache` | Cache key builder có tiền tố tenant, vô hiệu cache theo phiên bản | P1-06 |
+| `Database/Query` | Phân trang (`per_page` tối đa 100), bộ lọc và sắp xếp qua whitelist | P1-01 chỉ chốt **quy ước** (định dạng `{data, meta}`, giới hạn, mã lỗi 422); **mã helper viết ở P1-10**, khi có endpoint danh sách đầu tiên (không tạo interface khi chưa có triển khai) |
+| `Contracts/TenantResolver`, `Contracts/MembershipVerifier` | Interface để `IdentifyTenant` không đọc bảng của module Tenant; module Tenant cài đặt | P1-05 |
+| `Contracts/AuditLogger` | Interface ghi audit log; module Audit cài đặt | P1-12 |
+| `Contracts/ApprovalGateway` | Interface gọi engine phê duyệt; module Attendance gọi, engine cài đặt | P4-03 |
+| `Contracts/LimitChecker` | Interface kiểm giới hạn gói; module Subscription cài đặt, các module khác gọi | P5-03 |
+| `Support/Normalizers` | `EmailNormalizer` (chữ thường, cắt khoảng trắng) | P1-07 |
+| `Security/Hashing` | Băm không phải mật khẩu (token một lần, HMAC cho blind index). **Mật khẩu dùng thẳng `Hash` của Laravel (Argon2id)**, không bọc | P2-05 |
+| `Security/Token` | Sinh token một lần (lời mời, xác minh) bằng nguồn ngẫu nhiên của framework, lưu bản băm | P2-05 |
+| `Security/Masking` | Che email, số điện thoại, số tài khoản trong log, audit, giao diện | P1-12 |
+| `Security/Encryption` | Cast mã hoá, phiên bản khoá, blind index | P2-03 |
+| `Support/Formatters` | Chỉ cho xuất file, email, PDF (xem mục 5) | P2-08 |
+| `Infrastructure/Storage` | Lưu theo `tenants/{tenant_id}/...`, kiểm tra MIME và nội dung, tên file an toàn, signed URL | P3-08 |
+| `Security/Sanitization` | Làm sạch HTML bình luận bằng **thư viện đã kiểm chứng** (chọn thư viện ở P3-06, ghi quyết định) | P3-06 |
+| `Data/ValueObjects` `DateRange` | Khoảng thời gian cho ca làm, nghỉ phép | P4-01 |
+| `Infrastructure/Http` | Client gọi API ngoài có timeout, retry, ánh xạ lỗi | P5-05 |
+| `Data/ValueObjects` `Money` | Số tiền theo đơn vị nhỏ nhất kèm tiền tệ | P5-01 |
+| Import/Export | Dịch vụ import/export nền | P2-08 |
+| Notification dispatcher | Điều phối thông báo | P3-10 |
+
+Không viết sẵn: `Clock` (đủ dùng `Carbon::setTestNow` cho đồng hồ giả), `TransactionManager` (dùng `DB::transaction` ở UseCase; chỉ thêm wrapper khi có nhu cầu như xử lý `afterCommit` đồng nhất), `MailService` (dùng Mail và queue của Laravel), cho đến khi có nơi dùng thật.
+
+## 5. Định dạng dữ liệu: cấu trúc ở backend, hiển thị ở frontend
+
+- API trả dữ liệu **có cấu trúc, chuẩn hoá**, không trả chuỗi đã định dạng:
+
+  ```json
+  { "salary": { "amount": 15000000, "currency": "VND" }, "joined_at": "2026-10-12" }
+  ```
+
+- Thời điểm lưu và trả ở UTC (ISO 8601); frontend hiển thị theo múi giờ và locale của người dùng/tenant. Ngày không kèm giờ (`joined_at`) giữ dạng ngày.
+- Tiền: số nguyên theo đơn vị nhỏ nhất kèm mã tiền tệ (Value Object `Money`), **không dùng số thực**.
+- **Formatter chỉ dùng ở nơi phải tạo chuỗi hiển thị phía server**: file xuất, email, PDF (hoá đơn, phiếu lương). Không format ngay khi lưu DB, không format trong API Resource.
+- Số điện thoại chuẩn hoá về E.164 khi có đủ thông tin quốc gia; không mặc định mọi số thuộc Việt Nam; không thay đổi nội dung người dùng nhập nếu việc chuẩn hoá làm đổi ý nghĩa.
+
+## 6. Kiểm thử và cưỡng chế
+
+| Quy tắc | Cách kiểm |
+| :--- | :--- |
+| `Shared` không phụ thuộc module; không vòng | Deptrac, Pest arch (đã có ở P1-01) |
+| Không có class/tệp tên `Helper`, `Helpers`, `CommonService`, `Utils`, `BaseService` làm nơi chứa chung | Pest arch test |
+| Helper tĩnh không có phụ thuộc và không dùng facade/DB/cache | Pest arch test (class trong `Support/Helpers` không `use` `Illuminate\Support\Facades\*` trừ `Str`/`Arr`) |
+| Mọi class trong `Shared` có test tương ứng | Độ phủ `app/Shared` ≥ 90% đo bằng PCOV (Xdebug nếu không có PCOV), CI chạy `--min=90` cho `app/Shared` ở mỗi PR và Gate từng phase kiểm lại; độ phủ chỉ là điều kiện cần, chất lượng test kiểm bằng Infection (MSI ≥ 70% cho `app/Shared`) ở Gate |
+| Không tự cài thuật toán bảo mật | Review theo [security-policy.md](../security/security-policy.md); không thêm thư viện bảo mật khi chưa duyệt |
+
+## 7. Quyết định cần chốt
+
+| Vấn đề | Phương án | Chốt ở |
+| :--- | :--- | :-: |
+| Cách sinh khoá chính UUID | Hiện schema dùng `uuid_generate_v4()` (ngẫu nhiên, làm phân mảnh B-tree trên bảng lớn). Đề xuất để ứng dụng sinh UUID có thứ tự thời gian (UUIDv7, ví dụ qua `HasUuids` nếu bản Laravel đang dùng sinh UUID có thứ tự, kiểm tra bản thực tế), giữ default ở DB cho insert thô và seed. Đo lại ở Gate P2 bằng bộ dữ liệu lớn | P1-04 |
+| Cơ chế log có ngữ cảnh (`tenant_id`, `request_id`) | Đặt **một lần** ở `IdentifyTenant` qua Monolog Processor (hoặc `Log::shareContext`/facade `Context` nếu bản Laravel đang dùng có), không gắn `withContext` tay vào từng lệnh gọi (dễ quên); processor che trường nhạy cảm theo `Security/Masking`; job đưa `tenant_id`, `request_id` vào payload để log của job có cùng ngữ cảnh | P1-05 |
+| Thư viện làm sạch HTML | Chọn một thư viện đã kiểm chứng, ghi lý do | P3-06 |
+| Tách `Shared` thành package Composer | Chỉ khi có ứng dụng thứ hai dùng chung hoặc một nhóm thành phần đã ổn định và có vòng đời riêng; không tách ở MVP vì phát sinh quản lý phiên bản và tương thích | Sau Phase 7 |

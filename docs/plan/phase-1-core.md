@@ -32,9 +32,9 @@ P1-00 ─┬─ P1-01 ─┬─ P1-03 ── P1-04 ── P1-05 ─┬─ P1-06
 - **Việc làm:**
   1. Tạo dự án Laravel **trong `backend/`**, giữ nguyên `backend/app/Shared/MultiTenancy/...`, `backend/database/migrations/...`, `docs/` đã có (repo gồm `backend/`, `frontend/`, `docs/`, `docker/` theo [architecture-blueprint.md](../architecture/architecture-blueprint.md)).
   2. Dựng khung module: thư mục `app/Modules/<Module>/` cho Identity, Tenant, Authorization (các module khác tạo khi tới phase), mỗi module có `Contracts/`, `Events/`, `Infrastructure/Providers/ModuleServiceProvider`, `Presentation/Http/routes.php`; nạp provider và route tự động.
-  3. Cấu hình Pest, Pint, Larastan, Infection; **Deptrac (`deptrac.yaml`) và Pest Architecture tests** (`tests/Architecture`) cho các rule mục 10 của blueprint (module chỉ dùng Contracts/Events của nhau, `Shared` không phụ thuộc module, không vòng, Controller mỏng, Model tenant dùng `BelongsToTenant`, cấm `Base*`). Ghi `skip_violations` tạm cho `IdentifyTenant` đọc `DB::table` (vi phạm đã biết, gỡ ở P1-05); comment trong `deptrac.yaml` ghi rõ task và lý do.
-  4. Script composer: `test:smoke`, `test:arch`, `test:db`, `test:rls`, `test:tenant`, `test:auth`, `test:rbac`, `test:scope`, `test:contract`, `test:all`, `lint`.
-  5. Quy ước API: tiền tố `/api/v1`, định dạng lỗi thống nhất, phân trang, tài liệu OpenAPI (Scribe hoặc tương đương); quy ước lỗi nghiệp vụ (exception nghiệp vụ có mã lỗi, ánh xạ sang 422/409/403).
+  3. Cấu hình Pest, Pint, Larastan, Infection; **Deptrac (`deptrac.yaml`) và Pest Architecture tests** (`tests/Architecture`) cho các rule mục 10 của blueprint (module chỉ dùng Contracts/Events của nhau, `Shared` không phụ thuộc module, không vòng, Controller mỏng, Model tenant dùng `BelongsToTenant`, cấm `Base*`, cấm `$guarded = []`, `tenant_id` không nằm trong `$fillable`, không có class `Helper`/`CommonService`/`Utils` chứa chung, Helper tĩnh không dùng facade/DB/cache; quy tắc ở [shared-foundation.md](../architecture/shared-foundation.md)). Ghi `skip_violations` tạm cho `IdentifyTenant` đọc `DB::table` (vi phạm đã biết, gỡ ở P1-05); comment trong `deptrac.yaml` ghi rõ task và lý do.
+  4. Script composer: `test:smoke`, `test:arch`, `test:db`, `test:rls`, `test:tenant`, `test:sec`, `test:auth`, `test:rbac`, `test:scope`, `test:contract`, `test:all`, `lint`.
+  5. Quy ước API theo [performance-guidelines.md](../architecture/performance-guidelines.md): tiền tố `/api/v1`, định dạng lỗi thống nhất, danh sách `{ "data": [], "meta": {...} }`, `per_page` mặc định 20 và tối đa 100, lọc/sắp xếp qua whitelist (cột lạ trả 422), chỉ trả dữ liệu qua API Resource; chỉ chốt quy ước ở bước này; mã helper phân trang và whitelist (`Shared/Database/Query`) viết ở P1-10, khi có endpoint danh sách đầu tiên; tài liệu OpenAPI (Scribe hoặc tương đương); quy ước lỗi nghiệp vụ (exception nghiệp vụ có mã lỗi, ánh xạ sang 422/409/403).
   6. `.env.example`; GitHub Actions (job backend với PostgreSQL, job frontend).
 - **Kiểm tra task:** `composer lint` và `composer test:smoke` chạy được local và CI; CI xanh trên dự án gần trống; namespace `App\Shared\...` và `App\Modules\...` nạp được (autoload không lỗi); `composer test:arch` pass, và **fail khi cố ý vi phạm** (module A import Model của module B, `Shared` import module, Controller gọi `DB::`).
 - **Kiểm tra chéo:** các file đã có (`IdentifyTenant`, `TenantScope`, `BelongsToTenant`) qua được Larastan, Pint và Deptrac; chưa có file nào bị bỏ sót hoặc đặt sai thư mục; `IdentifyTenant` đang đọc bảng bằng `DB::table` là vi phạm đã biết, ghi nhận để sửa ở P1-05.
@@ -58,7 +58,8 @@ P1-00 ─┬─ P1-01 ─┬─ P1-03 ── P1-04 ── P1-05 ─┬─ P1-06
   1. Chạy migration hiện có bằng `nexus_owner`; sửa lỗi phát sinh khi chạy thật lần đầu.
   2. Thêm `CHECK` cho các cột trạng thái và `data_scope` vào migration (hiện chỉ có trong SQL).
   3. Gán owner cho `list_user_tenants` là `nexus_rls_bypass`, `GRANT EXECUTE` cho `nexus_app` (qua script ở P1-02).
-  4. Viết bộ test CSDL (thẻ `db`, `rls`).
+  4. Thêm index cho **mọi cột tham chiếu khoá ngoại** (PostgreSQL không tự tạo): ví dụ `departments (tenant_id, parent_id)`, `employees (tenant_id, department_id)`, `employees (user_id)`, `tenant_users (tenant_id, employee_id)`, `user_roles (tenant_id, role_id)`, `user_roles (user_id)`; cập nhật cả SQL tham chiếu.
+  5. Viết bộ test CSDL (thẻ `db`, `rls`), gồm test truy vấn catalog: mọi FK đều có index dẫn đầu bằng cột tham chiếu (test sẽ tự bắt FK thêm ở các phase sau).
 - **Kiểm tra task:**
   - `migrate:fresh` và `rollback` sạch, chạy lại nhiều lần.
   - Cả 5 composite FK từ chối tham chiếu sang tenant khác.
@@ -77,6 +78,7 @@ P1-00 ─┬─ P1-01 ─┬─ P1-03 ── P1-04 ── P1-05 ─┬─ P1-06
   2. Dùng `BelongsToTenant` cho các model có `tenant_id`.
   3. Factory và seeder dữ liệu test (nhiều tenant, nhiều phòng ban). **Seeder và factory phải set cả container lẫn PostgreSQL context cho từng tenant trước khi tạo bản ghi tenant-bound:** hook `creating` trong `BelongsToTenant` đòi context trong container, và `FORCE ROW LEVEL SECURITY` chặn `INSERT` khi chưa set `app.current_tenant_id` kể cả bằng role owner. Vòng lặp chuẩn, **bọc trong `DB::transaction()`** vì `set_config(..., true)` chỉ sống trong transaction (chạy `db:seed` ở chế độ autocommit thì thiết lập mất ngay sau câu lệnh và `INSERT` bị RLS chặn; test dùng `RefreshDatabase` đã nằm sẵn trong transaction nên không lộ lỗi này): `DB::transaction(fn () => { app()->instance(...); set_config(..., true); tạo dữ liệu; })` kèm `try/finally` để `app()->forgetInstance(...)`. Thêm một test chạy seeder **ngoài** transaction. Không dùng `withoutGlobalScopes()` một mình — không đủ. Kết nối `pgsql_admin` (`nexus_rls_bypass`) bỏ qua được RLS nhưng hook `creating` vẫn cần context trong container.
   4. Cho phép `User` đăng nhập (cột `password_hash` thay vì `password` mặc định của Laravel: cấu hình cho khớp).
+  5. **Chốt cách sinh khoá chính UUID** (mục 7 của [shared-foundation.md](../architecture/shared-foundation.md)): UUID có thứ tự thời gian sinh ở ứng dụng thay cho `uuid_generate_v4()` ngẫu nhiên, hay giữ nguyên; ghi quyết định và, nếu đổi, cập nhật SQL tham chiếu và migration. Đo lại ở Gate P2 trên bộ dữ liệu lớn.
 - **Kiểm tra task:** quan hệ trả đúng dữ liệu; `creating` tự gán tenant và ném `TenantContextNotFoundException` khi thiếu; `updating` cấm đổi `tenant_id`; `TenantScope` fail-closed; mass assignment không ghi đè `tenant_id`; `withoutGlobalScopes` kết hợp RLS vẫn không lộ dữ liệu.
 - **Kiểm tra chéo:** thẻ `db` và `rls` (P1-03) vẫn xanh; factory sinh dữ liệu không vi phạm composite FK và `CHECK`; Deptrac không báo model module này import module khác.
 - **Xong khi:** thẻ `tenant` xanh ở mức model; `app/Shared` phủ ≥ 90%; Larastan sạch; `test:arch` xanh (không import chéo nội bộ module).
@@ -91,6 +93,8 @@ P1-00 ─┬─ P1-01 ─┬─ P1-03 ── P1-04 ── P1-05 ─┬─ P1-06
   5. **Gỡ vi phạm ranh giới:** `IdentifyTenant` thôi đọc `tenants`/`tenant_users` bằng `DB::table`; khai báo `TenantResolver` và `MembershipVerifier` trong `Shared\Contracts`, module Tenant cài đặt và bind trong `ModuleServiceProvider`.
 - **Kiểm tra task:**
   - Header sai định dạng (cả chuỗi tấn công SQL) trả 400 mà không chạm DB.
+  - Body hoặc query có `tenant_id` khác bị bỏ qua (hoặc 422), tenant vẫn lấy từ ngữ cảnh đã xác thực; resource của tenant khác trả 404 (quy ước ở [tenant-isolation.md](../security/tenant-isolation.md) mục 5).
+  - Log của request có `tenant_id` và `request_id`, không chứa token hay mật khẩu.
   - Tenant không tồn tại hoặc `SUSPENDED` trả 400; user ngoài tenant 403; chưa đăng nhập 401.
   - Membership `SUSPENDED`/`INVITED`/xoá mềm đều 403.
   - Context không rò giữa hai request liên tiếp (cùng worker và qua PgBouncer).
@@ -105,7 +109,7 @@ P1-00 ─┬─ P1-01 ─┬─ P1-03 ── P1-04 ── P1-05 ─┬─ P1-06
   2. Queue job mang `tenant_id` và khôi phục context (container và PostgreSQL) trước khi chạy; thiếu `tenant_id` thì fail rõ ràng.
   3. Trait/middleware job dùng chung cho mọi job tenant.
   4. Command/scheduler lặp qua từng tenant, set context tường minh.
-- **Kiểm tra task:** cache và file của tenant A không đọc được từ B; job chạy với đúng tenant; job thiếu `tenant_id` fail; command lặp đúng từng tenant và không rò context giữa các lần lặp; worker xử lý hai job hai tenant liên tiếp không lẫn.
+- **Kiểm tra task:** cache và file của tenant A không đọc được từ B; job chạy với đúng tenant; job thiếu `tenant_id` fail; command lặp đúng từng tenant và không rò context giữa các lần lặp; worker xử lý hai job hai tenant liên tiếp không lẫn; **job thứ hai không có `tenant_id` phải fail, không thừa hưởng context của job trước** (worker dùng lại process); helper khoá cache theo tenant (`Shared/Infrastructure/Cache`) có test không lẫn tenant.
 - **Kiểm tra chéo:** `tenant` (P1-05) xanh; `smoke` xanh; Redis/queue chạy được qua Docker Compose (P1-00).
 - **Xong khi:** thẻ `tenant` bao phủ cả cache, queue, storage.
 
@@ -114,7 +118,7 @@ P1-00 ─┬─ P1-01 ─┬─ P1-03 ── P1-04 ── P1-05 ─┬─ P1-06
 - **Việc làm:**
   1. Sanctum SPA: đăng nhập, đăng xuất, CSRF cookie; cấu hình stateful domains, CORS, cookie domain.
   2. `GET /api/v1/me`.
-  3. Giới hạn tần suất đăng nhập; quên và đặt lại mật khẩu (gửi mail qua mailpit khi dev).
+  3. Giới hạn tần suất đăng nhập; quên và đặt lại mật khẩu (gửi mail qua mailpit khi dev); băm mật khẩu bằng **Argon2id** (cấu hình trong `config/hashing.php`); header bảo mật cơ bản (`X-Content-Type-Options`, `Referrer-Policy`, `X-Frame-Options`), CORS allowlist.
   4. Chặn tài khoản `BLOCKED`/`INACTIVE`.
 - **Kiểm tra task:** đăng nhập đúng/sai; thiếu hoặc sai CSRF bị từ chối; cookie `HttpOnly` và `SameSite` đúng; đăng xuất huỷ phiên; rate limit trả 429; không lộ email có tồn tại hay không; không trả `password_hash`.
 - **Kiểm tra chéo:** `IdentifyTenant` (P1-05) nhận đúng user từ phiên cookie; `tenant` xanh; `smoke` xanh.
@@ -144,18 +148,19 @@ P1-00 ─┬─ P1-01 ─┬─ P1-03 ── P1-04 ── P1-05 ─┬─ P1-06
 ### P1-10 · RBAC — `Chưa làm`
 - **Phụ thuộc:** P1-08.
 - **Việc làm:**
-  1. Seed danh sách permission toàn cục theo module.
+  1. Seed danh sách permission toàn cục theo module, gồm permission riêng cho dữ liệu nhạy cảm (`employee.salary.view/update`, `employee.contract.view/update`, `employee.personal_data.view/update`) theo [security-policy.md](../security/security-policy.md) mục 2.
   2. Role hệ thống cho mỗi tenant (Owner, Admin, Member) tạo khi tạo tenant; `is_system` không xoá được.
   3. API role: CRUD, gán permission kèm `data_scope`, gán role cho user.
   4. Tích hợp Gate/Policy; middleware permission cho route.
-- **Kiểm tra task:** ma trận role x permission test theo bảng (mỗi ô một ca) trả 200/403 đúng; role tenant A không gán được cho user tenant B; không tự nâng quyền cho chính mình; không xoá role đang dùng (hoặc xử lý rõ); không gỡ Owner cuối cùng.
+  5. Cache quyền theo user và **số phiên bản quyền**, vô hiệu ngay khi đổi role/permission/membership (không cache membership dài hạn).
+- **Kiểm tra task:** ma trận role x permission test theo bảng (mỗi ô một ca) trả 200/403 đúng; role tenant A không gán được cho user tenant B; không tự nâng quyền cho chính mình; không xoá role đang dùng (hoặc xử lý rõ); không gỡ Owner cuối cùng; đổi quyền xong gọi lại thì kết quả đổi ngay (cache quyền được vô hiệu); role thiếu `employee.salary.view` thì response **không có** trường lương.
 - **Kiểm tra chéo:** `auth` (3 loại token đều đi qua permission); `rls` cho `roles`, `role_permissions`, `user_roles`; `tenant` xanh.
 - **Xong khi:** thẻ `rbac` xanh; Infection cho lớp phân quyền ≥ 70%.
 
 ### P1-11 · DataScopeEvaluator — `Chưa làm`
 - **Phụ thuộc:** P1-10.
 - **Việc làm:**
-  1. Cài `OWN`, `DEPARTMENT` (gồm phòng ban con bằng recursive CTE hoặc closure table), `TENANT`.
+  1. Cài `OWN`, `DEPARTMENT` (gồm phòng ban con; **chốt dùng recursive CTE trên `parent_id`** vì schema đã có sẵn, cây phòng ban nông; chỉ chuyển sang closure table nếu `EXPLAIN` ở P2-12 cho thấy không đạt ngưỡng, và khi đó là một quyết định riêng có ghi lại), `TENANT`.
   2. Khai báo interface cho `TEAM` và `PARTICIPANT` để Phase 2 và 3 cắm vào; khi chưa có triển khai thì cấu hình scope đó trả lỗi rõ ràng chứ không âm thầm bỏ qua.
   3. Hợp nhiều role lấy scope rộng nhất; trả về ràng buộc truy vấn Eloquent.
   4. Áp dụng thử vào một endpoint danh sách phòng ban/nhân viên đọc-chỉ.
@@ -163,12 +168,12 @@ P1-00 ─┬─ P1-01 ─┬─ P1-03 ── P1-04 ── P1-05 ─┬─ P1-06
 - **Kiểm tra chéo:** `rbac` (data_scope trong `role_permissions`), `rls`, `tenant`; kết quả khớp bảng ma trận Data Scope trong tài liệu kiến trúc.
 - **Xong khi:** thẻ `scope` xanh; interface `TEAM`/`PARTICIPANT` có test hành vi "chưa hỗ trợ".
 
-### P1-12 · Tạo tenant, super-admin tối thiểu, audit log (module Tenant) — `Chưa làm`
+### P1-12 · Tạo tenant, super-admin tối thiểu, module Audit — `Chưa làm`
 - **Phụ thuộc:** P1-10.
 - **Việc làm:**
   1. Luồng tạo tenant trong một transaction: tenant, owner, `tenant_users`, role hệ thống, permission mặc định.
   2. Route super-admin tách riêng, dùng kết nối `pgsql_admin`, không với tới được từ route tenant.
-  3. Bảng audit log bất biến (cấm `UPDATE`/`DELETE`, kể cả bằng role app) và ghi cho thao tác nhạy cảm.
+  3. **Module Audit** (module riêng): bảng `audit_logs` bất biến (cấm `UPDATE`/`DELETE`, kể cả bằng role app) gồm `actor_id`, `tenant_id`, `action`, `resource_type`, `resource_id`, `old_values`, `new_values`, `ip_address`, `user_agent`, `created_at`; interface `Shared\Contracts\AuditLogger`; ghi thao tác nhạy cảm (đăng nhập thất bại hàng loạt, đổi quyền, tạo/thu hồi token, tạo tenant, impersonation); che giá trị trường nhạy cảm; permission xem riêng; chính sách lưu giữ. Theo [security-policy.md](../security/security-policy.md) mục 7.
   4. Slug: kiểm tra trùng, danh sách slug dành riêng.
 - **Kiểm tra task:** tạo tenant tạo đủ dữ liệu hoặc không gì cả khi lỗi giữa chừng; slug trùng/dành riêng bị từ chối; super-admin route trả 403/404 cho user thường; audit log không sửa/xoá được; mọi thao tác nhạy cảm đều có bản ghi.
 - **Kiểm tra chéo:** `rbac` (role mặc định đủ quyền), `rls` (bảng audit log), `tenant` (kết nối admin không bị dùng nhầm trong request tenant), `auth` (owner đăng nhập được ngay sau khi tạo tenant).
@@ -182,7 +187,7 @@ P1-00 ─┬─ P1-01 ─┬─ P1-03 ── P1-04 ── P1-05 ─┬─ P1-06
   3. Component nền theo danh sách ở ui-guidelines: `BaseButton`, `BaseIconButton` (bắt buộc tooltip và `aria-label`), `BaseInput`, `BaseSelect`, `BaseDialog`, `BaseDrawer`, `BaseTooltip`, `BaseBadge`, `BaseDropdown`, `BaseTable`, `BasePagination`, `BaseAvatar`, `BaseStatus` (một trạng thái một màu), `BaseEmptyState`, `ConfirmDialog`, `LoadingOverlay`, `ToastContainer`, Skeleton, Tabs.
   4. Layout `AppLayout`, `AuthLayout`, `PlatformLayout`: topbar 64px (logo, chọn workspace, tìm kiếm, chuông, tài khoản), sidebar 256/72px (thu gọn nhớ trạng thái, menu lồng, ẩn mục theo permission và gói), breadcrumb và page header, drawer/bottom nav trên mobile.
   5. Composable `useAuth`, `useTenant`, `usePermission`, `useToast`; client API xử lý 401/403/429, gửi `X-Tenant-ID`, CSRF; i18n tiếng Việt.
-  6. Cưỡng chế quy chuẩn bằng công cụ: ESLint (rule cấm `alert/confirm/prompt`, cấm import ngược từ module, `vuejs-accessibility`), Stylelint (cấm màu viết cứng ngoài `styles/`), test quét emoji trong `src/`, `vue-tsc --noEmit`; đưa vào CI.
+  6. Cưỡng chế quy chuẩn bằng công cụ: ESLint (rule cấm `alert/confirm/prompt`, cấm import ngược từ module, `vuejs-accessibility`), Stylelint (cấm màu viết cứng ngoài `styles/`), `@intlify/eslint-plugin-vue-i18n` (rule `no-raw-text`: cấm chữ viết cứng trong template, khớp quy tắc 7 của ui-guidelines), test quét emoji trong `src/`, `vue-tsc --noEmit`; đưa vào CI.
   7. Trang xem trước component ("playground") để chụp ảnh; viết `docs/ui-ux/component-catalog.md` (props, slots, trạng thái, ảnh từng component).
 - **Kiểm tra task:** Vitest cho mọi trạng thái component (mặc định, hover/focus, disabled, loading, lỗi); `BaseIconButton` thiếu `aria-label` thì lint/test fail; `ConfirmDialog` thay hoàn toàn `confirm()`; lint cố ý vi phạm (màu viết cứng, `alert`, import ngược) bị chặn; Playwright chụp playground và khung ứng dụng ở 4 khung, cả sáng và tối; sidebar mở/thu gọn/drawer; axe không lỗi nghiêm trọng; mình xem từng ảnh theo checklist mục 7 của tài liệu nguyên tắc.
 - **Kiểm tra chéo:** CI frontend xanh (P1-01); client API khớp định dạng lỗi và phân trang đã chốt ở P1-01; `AGENTS.md` và `ui-guidelines.md` khớp với những gì thực sự được cưỡng chế (rule nào chưa cưỡng chế được thì ghi rõ).
@@ -207,7 +212,7 @@ P1-00 ─┬─ P1-01 ─┬─ P1-03 ── P1-04 ── P1-05 ─┬─ P1-06
 
 ### P1-16 · Gate Phase 1 — `Chưa làm`
 - **Phụ thuộc:** tất cả task trên.
-- **Việc làm:** chạy toàn bộ test trên matrix trình duyệt (Chromium, Firefox, WebKit); Infection cho `app/Shared` và lớp phân quyền; kịch bản tấn công thủ công (giả mạo tenant, IDOR, SQL injection qua header, mass assignment, token chéo tenant, brute force); k6 tải cơ bản nhiều tenant song song; rà tài liệu (kiến trúc, schema, OpenAPI, README) khớp code; cập nhật `architecture_review.md` và bảng tiến độ.
+- **Việc làm:** chạy toàn bộ test trên matrix trình duyệt (Chromium, Firefox, WebKit); Infection cho `app/Shared` và lớp phân quyền; **route sweep truy cập chéo tenant** (mọi route có tham số resource, mục tiêu 100% bị chặn, thẻ `sec`); đo đường cơ sở hiệu năng (k6, `EXPLAIN ANALYZE` trên bộ dữ liệu lớn chuẩn ở [performance-guidelines.md](../architecture/performance-guidelines.md), ghi số đo vào bằng chứng); kịch bản tấn công thủ công (giả mạo tenant, IDOR, SQL injection qua header, mass assignment, token chéo tenant, brute force); k6 tải cơ bản nhiều tenant song song; rà tài liệu (kiến trúc, schema, OpenAPI, README) khớp code; cập nhật `architecture_review.md` và bảng tiến độ.
 - **Kiểm tra task:** MSI ≥ 70% ở phần đã nêu; không lẫn dữ liệu tenant dưới tải; mọi mục ở mục 6 của tài liệu nguyên tắc đạt cho mọi bảng, endpoint, màn hình của phase.
 - **Kiểm tra chéo:** chạy `all` từ máy sạch (xoá volume, dựng lại, `migrate:fresh`, seed, test) để chắc chắn kết quả không phụ thuộc trạng thái cũ.
 - **Xong khi:** báo cáo `docs/evidence/P1-16/` đầy đủ; gắn tag `v0.1.0` (khi bạn cho phép).

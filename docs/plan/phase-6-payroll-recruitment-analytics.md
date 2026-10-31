@@ -23,7 +23,7 @@ P6-01, P6-04 và P6-05 độc lập nhau, có thể làm song song.
 
 ### P6-01 · Cơ cấu lương và dữ liệu lương mã hoá — `Chưa làm`
 - **Phụ thuộc:** Gate Phase 5.
-- **Việc làm:** bảng cơ cấu lương (lương cơ bản, phụ cấp, khấu trừ, bảo hiểm, thuế) theo nhân viên và hiệu lực theo thời gian; cột tiền mã hoá; quyền xem riêng (`salary.view`); lịch sử thay đổi lương; mọi truy cập đọc ghi vào audit.
+- **Việc làm:** bảng cơ cấu lương (lương cơ bản, phụ cấp, khấu trừ, bảo hiểm, thuế) theo nhân viên và hiệu lực theo thời gian; cột tiền mã hoá; quyền xem/sửa riêng (`employee.salary.view`, `employee.salary.update`, cùng quy ước với Phase 1 và 2); dùng cast mã hoá và phiên bản khoá đã có ở `Shared/Security/Encryption`; lịch sử thay đổi lương; mọi truy cập đọc ghi vào audit.
 - **Kiểm tra task:** dữ liệu lưu dạng mã hoá (đọc thẳng DB không thấy số); chỉ role có quyền thấy; thay đổi lương có hiệu lực theo ngày và giữ lịch sử; đọc lương của người khác ngoài scope bị từ chối và có log.
 - **Kiểm tra chéo:** `scope`, `rbac`, `rls`; xoay khoá mã hoá (key rotation) không làm mất dữ liệu cũ; sao lưu và khôi phục dữ liệu mã hoá hoạt động.
 - **Xong khi:** Infection cho phần phân quyền lương ≥ 70%.

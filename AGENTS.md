@@ -24,6 +24,26 @@ Stack: Laravel + PostgreSQL (RLS) backend in `backend/`; Vue 3 + TypeScript (str
 - Do not create `BaseService`, `BaseRepository` or a generic CRUD framework.
 - Test module boundaries (Deptrac + Pest architecture tests), permissions and tenant isolation.
 
+## Shared foundation (`backend/app/Shared/`)
+Read `docs/architecture/shared-foundation.md`. `Shared` is technical infrastructure only, never business logic (payroll, leave, task-transition rules stay in their module).
+- Add to `Shared` only with at least two real users or a recorded architectural reason; create folders only when the first component needs them.
+- `Shared` never depends on a business module. Do not create `Helper.php`, `CommonService`, `BaseService` or `Utils` catch-alls.
+- Helper = small pure stateless function; anything needing DB/Redis/config/keys is a Service (injected). Formatter = display only (exports, mail, PDF), Normalizer = canonical form before storing. Traits only for small stable behavior, never business logic.
+- Never write your own crypto, hashing, random-token or HTML-sanitizing algorithm; use the framework or an approved library. Passwords use Laravel `Hash` (Argon2id) directly.
+- API returns structured data (money as integer minor units + currency, UTC ISO 8601 dates); formatting for display belongs to the frontend.
+- Do not wrap Laravel (Cache, Mail, Queue, Storage, transactions) mechanically. Every `Shared` component has unit tests.
+
+## Security and performance (mandatory standards)
+Read `docs/security/security-policy.md`, `docs/security/tenant-isolation.md`, `docs/architecture/performance-guidelines.md`. Do not add security libraries or mechanisms on your own judgment.
+- Classify data (Public/Internal/Confidential/Sensitive). Confidential/Sensitive data (salary, contract, national ID, secrets) gets its own permission (e.g. `employee.salary.view`), application-level encryption, and audit; hiding a button is never protection.
+- Never trust `tenant_id` from request body/query. Never put `tenant_id` or sensitive fields in `$fillable`; never use `$guarded = []`. Cross-tenant resource access returns 404.
+- Passwords: Argon2id. Never log passwords, tokens, secrets or full personal data. Secrets only via environment variables.
+- Every list endpoint: paginated (default 20, max 100), filters/sort through a whitelist, response fields through API Resources only; no N+1.
+- Every foreign-key column has an index leading with it; tenant tables use composite indexes starting with `tenant_id`.
+- Cache keys carry the tenant (`t:{tenant_id}:...`); permission caches are versioned and invalidated on change; do not cache membership long-term or cache sensitive data just for speed.
+- Queue jobs carry `tenant_id`, are idempotent, retry with backoff, and reset all tenant/user context after running. Long or external work goes to queues, not the request.
+- New endpoints must pass the cross-tenant route sweep (tag `sec`). Optimize only from measurements (`EXPLAIN ANALYZE`, query counts, k6).
+
 ## Multi-tenancy (backend)
 - Every tenant table: `tenant_id NOT NULL`, `UNIQUE (tenant_id, id)`, composite FKs, RLS enabled and forced, `BelongsToTenant`.
 - The app connects as `nexus_app` (non-owner, no BYPASSRLS). RLS tests must run as that role.

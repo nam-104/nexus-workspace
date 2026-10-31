@@ -13,6 +13,7 @@
 | A6 | Test backend | Pest, Larastan, Pint, Deptrac, Infection |
 | A7 | Test giao diện | Playwright (E2E, ảnh chụp, visual regression), axe, Vitest |
 | A8 | Ngôn ngữ UI | Tiếng Việt, chuẩn bị i18n |
+| A9 | Bảo mật và hiệu năng | Tiêu chuẩn bắt buộc: [security-policy.md](../security/security-policy.md), [tenant-isolation.md](../security/tenant-isolation.md), [performance-guidelines.md](../architecture/performance-guidelines.md). Mức ưu tiên P0/P1/P2 và nơi thực hiện trong kế hoạch ở mục 8 của security-policy |
 
 ## 2. Mô hình xác thực và tenant context
 
@@ -50,6 +51,7 @@ Mỗi test gắn một hoặc nhiều thẻ. Cột "Kiểm tra chéo" của mỗ
 | `db` | Constraint, FK, index, migration | `composer test:db` |
 | `rls` | RLS bằng role `nexus_app` | `composer test:rls` |
 | `tenant` | Cách ly tenant (Eloquent, cache, queue, storage, pool) | `composer test:tenant` |
+| `sec` | Bảo mật: route sweep truy cập chéo tenant, IDOR, mass assignment, payload SQL injection/XSS, rate limit, không lộ trường nhạy cảm | `composer test:sec` |
 | `auth` | Xác thực, token, phiên | `composer test:auth` |
 | `rbac` | Permission, role | `composer test:rbac` |
 | `scope` | Data Scope | `composer test:scope` |
@@ -86,11 +88,17 @@ Quy tắc: chạy `smoke` sau mỗi task; chạy các thẻ nêu trong "Kiểm t
 
 **Hai nguyên tắc cho test CSDL:** test RLS bắt buộc chạy bằng role `nexus_app` (không owner, không `BYPASSRLS`); có test canh gác làm fail ngay nếu role kết nối test là superuser, owner hoặc `BYPASSRLS`.
 
-**Ngưỡng chung:** toàn bộ test xanh; `app/Shared` phủ ≥ 90% dòng, phần còn lại ≥ 80%; Larastan không lỗi; không lỗi a11y mức serious/critical.
+**Ngưỡng chung:** toàn bộ test xanh; `app/Shared` phủ ≥ 90% dòng (đo bằng PCOV, CI chạy `--min=90` mỗi PR, Gate kiểm lại), phần còn lại ≥ 80%; Larastan không lỗi; không lỗi a11y mức serious/critical.
 
 ## 6. Danh sách bắt buộc khi thêm bảng, endpoint, tác vụ mới
 
 Mọi task từ Phase 2 trở đi phải tự kiểm theo danh sách này (ghi kết quả vào bằng chứng):
+
+**Thành phần mới trong `Shared/`:**
+- [ ] Có ít nhất hai nơi dùng hoặc lý do kiến trúc được ghi lại; thuộc đúng loại (Helper, Service, Formatter, Normalizer, Value Object...) theo [shared-foundation.md](../architecture/shared-foundation.md).
+- [ ] Không phụ thuộc module nghiệp vụ; không chứa logic nghiệp vụ; không là `Helper`/`CommonService`/`Utils` chung chung.
+- [ ] Có Unit test; thuật toán bảo mật dùng thư viện/cơ chế của framework, không tự viết.
+- [ ] Thêm vào bản đồ thành phần ở shared-foundation (task đầu tiên cần dùng) nếu là thành phần mới.
 
 **Module hoặc tính năng mới:**
 - [ ] Đặt đúng module theo bảng sở hữu ở [architecture-blueprint.md](../architecture/architecture-blueprint.md); module mới được thêm vào bảng đó và vào `deptrac.yaml`.
@@ -105,8 +113,9 @@ Mọi task từ Phase 2 trở đi phải tự kiểm theo danh sách này (ghi k
 - [ ] `BelongsToTenant`; soft delete kèm partial unique nếu có khoá nghiệp vụ.
 - [ ] Index bắt đầu bằng `tenant_id`; migration có `down()`; `schema_core_identity.sql` hoặc tài liệu schema được cập nhật.
 - [ ] Factory, seeder, test cách ly tenant.
+- [ ] Mọi cột tham chiếu khoá ngoại có index dẫn đầu bằng cột đó (test catalog); cột Confidential/Sensitive mới được ghi vào bảng ánh xạ ở [security-policy.md](../security/security-policy.md) và được mã hoá theo chính sách.
 
-**Endpoint mới:** permission và `data_scope` khai báo; policy; validation; phân trang; không N+1 (đếm query); test 401/403/404/422; có trong OpenAPI và test hợp đồng.
+**Endpoint mới:** qua được route sweep chéo tenant (thẻ `sec`); không nhận `tenant_id` hay trường nhạy cảm từ client (chỉ `$fillable`); lọc và sắp xếp qua whitelist, `per_page` tối đa 100; permission và `data_scope` khai báo; policy; validation; phân trang; không N+1 (đếm query); test 401/403/404/422; có trong OpenAPI và test hợp đồng.
 
 **Tác vụ nền / sự kiện mới:** mang `tenant_id`, khôi phục context trước khi chạy, thiếu `tenant_id` thì fail rõ ràng, idempotent nếu có thể chạy lại.
 

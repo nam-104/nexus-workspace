@@ -23,7 +23,7 @@ Mục tiêu: cây phòng ban, vị trí, hồ sơ nhân viên, team (mở khoá 
 
 ### P2-01 · API phòng ban (cây) — `Chưa làm`
 - **Phụ thuộc:** Gate Phase 1.
-- **Việc làm:** CRUD phòng ban; chuyển phòng ban sang cha mới (chặn tạo vòng); xoá mềm (chặn khi còn phòng ban con hoặc nhân viên, hoặc có luồng chuyển); endpoint trả cả cây; tối ưu truy vấn con cháu (CTE hoặc closure table đã chọn ở P1-11); permission `department.*`.
+- **Việc làm:** CRUD phòng ban; chuyển phòng ban sang cha mới (chặn tạo vòng); xoá mềm (chặn khi còn phòng ban con hoặc nhân viên, hoặc có luồng chuyển); endpoint trả cả cây; tối ưu truy vấn con cháu (recursive CTE trên `parent_id`, đã chốt ở P1-11; dùng chung hàm truy vấn con cháu với `DataScopeEvaluator`, không viết lại); permission `department.*`.
 - **Kiểm tra task:** tạo/sửa/xoá đúng; chuyển cha tạo vòng bị từ chối (kể cả chuyển vào chính con cháu); mã trùng bị chặn, mã đã xoá mềm tạo lại được; cây nhiều tầng trả đúng thứ tự; số query cố định khi cây lớn.
 - **Kiểm tra chéo:** `scope` (P1-11): scope `DEPARTMENT` vẫn đúng sau khi chuyển cây; `rls`, `tenant`, `rbac`; danh sách bắt buộc mục 6.
 - **Xong khi:** thẻ `db`, `rls`, `scope` xanh; OpenAPI đã cập nhật.
@@ -37,7 +37,7 @@ Mục tiêu: cây phòng ban, vị trí, hồ sơ nhân viên, team (mở khoá 
 
 ### P2-03 · API nhân viên — `Chưa làm`
 - **Phụ thuộc:** P2-01, P2-02.
-- **Việc làm:** CRUD nhân viên (mã, họ tên, email, điện thoại, phòng ban, vị trí, ngày vào); trạng thái `ACTIVE/LEAVE/TERMINATED`; mã hoá cột nhạy cảm (số CCCD, lương: cột và cast mã hoá AES-256); tìm kiếm, lọc, phân trang; áp `DataScopeEvaluator` (`OWN`, `DEPARTMENT`, `TENANT`); permission `employee.*` và quyền xem riêng cho trường nhạy cảm.
+- **Việc làm:** CRUD nhân viên (mã, họ tên, email, điện thoại, phòng ban, vị trí, ngày vào); trạng thái `ACTIVE/LEAVE/TERMINATED`; mã hoá cột nhạy cảm (số CCCD, lương, hợp đồng, tài khoản ngân hàng) bằng cast mã hoá ở `Shared/Security/Encryption` (khoá dữ liệu tách khỏi `APP_KEY`, ciphertext có số phiên bản khoá; blind index HMAC cho cột cần tìm đúng giá trị như CCCD; `email`, `phone` giữ rõ vì thuộc mức Internal); cập nhật bảng ánh xạ dữ liệu ở security-policy; tìm kiếm, lọc, phân trang; áp `DataScopeEvaluator` (`OWN`, `DEPARTMENT`, `TENANT`); permission `employee.view/create/update/delete` và permission riêng cho trường nhạy cảm (`employee.salary.*`, `employee.contract.*`, `employee.personal_data.*`); thiếu permission thì response không chứa trường đó; ghi audit khi đọc/ghi dữ liệu Confidential.
 - **Kiểm tra task:** CRUD; mỗi scope trả đúng tập nhân viên; cột nhạy cảm lưu dạng mã hoá trong DB (đọc thẳng DB không thấy bản rõ) và chỉ role có quyền mới thấy bản rõ qua API; email trùng trong tenant xử lý đúng; phân trang và `COUNT()` đúng theo scope.
 - **Kiểm tra chéo:** `scope`, `rbac` (role mặc định ở P1-12 cần có quyền `employee.*` hợp lý), `rls`, `tenant`; API tạo tenant (P1-12) không bị hỏng.
 - **Xong khi:** Infection cho phần mã hoá và phân quyền trường ≥ 70%.
@@ -51,7 +51,7 @@ Mục tiêu: cây phòng ban, vị trí, hồ sơ nhân viên, team (mở khoá 
 
 ### P2-05 · Mời và chấp nhận thành viên — `Chưa làm`
 - **Phụ thuộc:** P2-03.
-- **Việc làm:** tạo `TenantUser` ở trạng thái `INVITED` kèm lời mời có token một lần và hạn dùng; gửi mail (queue, có `tenant_id`); chấp nhận lời mời (user mới đăng ký hoặc user đã có tài khoản); thu hồi và gửi lại lời mời; gán role ngay khi mời.
+- **Việc làm:** tạo `TenantUser` ở trạng thái `INVITED` kèm lời mời có token một lần và hạn dùng (sinh bằng `Shared/Security/Token` từ nguồn ngẫu nhiên của framework, **chỉ lưu bản băm**; chuẩn hoá email qua `EmailNormalizer`); gửi mail (queue, có `tenant_id`); chấp nhận lời mời (user mới đăng ký hoặc user đã có tài khoản); thu hồi và gửi lại lời mời; gán role ngay khi mời.
 - **Kiểm tra task:** mời đúng/trùng/email đã là thành viên; lời mời hết hạn hoặc đã dùng bị từ chối; token lời mời không đoán được và chỉ dùng một lần; user mời vào hai tenant dùng được cả hai; mail được xếp hàng với đúng tenant; không lộ thông tin tenant cho người chưa chấp nhận quá mức cần thiết.
 - **Kiểm tra chéo:** `auth` (user mới đăng nhập được), `rbac` (role gán khi mời), `tenant` (job mail), `rls` cho bảng lời mời.
 - **Xong khi:** luồng mời đến chấp nhận chạy end-to-end bằng API.

@@ -2,6 +2,8 @@
 
 Đây là **mục lục và bảng theo dõi tiến độ**. Quy tắc chung, chiến lược test, quy trình ảnh chụp giao diện nằm ở [00-nguyen-tac-va-kiem-thu.md](00-nguyen-tac-va-kiem-thu.md). Mỗi phase có file riêng, mỗi task có đủ: phụ thuộc, việc làm, kiểm tra task, kiểm tra chéo, tiêu chí xong.
 
+Tiêu chuẩn bắt buộc về bảo mật và hiệu năng: [security-policy.md](../security/security-policy.md), [tenant-isolation.md](../security/tenant-isolation.md), [performance-guidelines.md](../architecture/performance-guidelines.md).
+
 Tài liệu liên quan: [Architecture Blueprint](../architecture/architecture-blueprint.md) (cấu trúc module, quy tắc phụ thuộc, quy ước đặt tên), [UI/UX guidelines](../ui-ux/ui-guidelines.md) (quy chuẩn giao diện và code frontend) và [AGENTS.md](../../AGENTS.md) (quy tắc cho AI agent, đọc trước khi làm).
 
 **Cách dùng:** làm theo thứ tự task trong phase (trừ khi cột phụ thuộc cho phép song song). Xong task thì đổi trạng thái ở bảng dưới và ở đầu task, ghi đường dẫn bằng chứng. Task chỉ được coi là xong khi **cả hai** phần "Kiểm tra task" và "Kiểm tra chéo" đều đạt.
@@ -38,7 +40,7 @@ Mỗi phase kết thúc bằng một **task Gate** (kiểm tra toàn phase, ch�
 | P1-09 | Token tích hợp gắn tenant (External API) | P1-08 | Chưa làm | |
 | P1-10 | RBAC | P1-08 | Chưa làm | |
 | P1-11 | DataScopeEvaluator | P1-10 | Chưa làm | |
-| P1-12 | Tạo tenant, super-admin tối thiểu, audit log (module Tenant) | P1-10 | Chưa làm | |
+| P1-12 | Tạo tenant, super-admin tối thiểu, module Audit | P1-10 | Chưa làm | |
 | P1-13 | Nền tảng giao diện (design system, khung app) | P1-01 | Chưa làm | |
 | P1-14 | Màn hình đăng nhập và workspace | P1-07, P1-08, P1-13 | Chưa làm | |
 | P1-15 | Màn hình vai trò, thành viên, cài đặt, token, trang lỗi | P1-09, P1-10, P1-12, P1-14 | Chưa làm | |

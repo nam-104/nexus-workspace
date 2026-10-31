@@ -56,7 +56,7 @@ Mục tiêu: ca làm việc, chấm công, nghỉ phép, luồng phê duyệt nh
 
 ### P4-06 · Engine phê duyệt nhiều cấp — `Chưa làm`
 - **Phụ thuộc:** P4-03, P4-05.
-- **Việc làm:** quy trình phê duyệt cấu hình được (trực tiếp quản lý, trưởng phòng, HR), duyệt/từ chối/chuyển tiếp, uỷ quyền khi vắng, nhắc hạn, dùng chung cho đơn nghỉ và điều chỉnh công (và các loại khác về sau).
+- **Việc làm:** quy trình phê duyệt cấu hình được (trực tiếp quản lý, trưởng phòng, HR), duyệt/từ chối/chuyển tiếp, uỷ quyền khi vắng, nhắc hạn, dùng chung cho đơn nghỉ và điều chỉnh công (và các loại khác về sau). **Bước đầu tiên của task là thiết kế schema generic** (`approval_flows`, `approval_steps`, `approval_requests` tham chiếu đối tượng cần duyệt bằng `approvable_type`/`approvable_id`, `approval_actions`), đủ tiêu chí mục 6 của tài liệu nguyên tắc, rồi mới cài đặt. P4-03 và P4-05 chỉ giữ trạng thái đơn ở mức chờ/đã duyệt/bị từ chối và gọi engine qua một interface trong `Shared\Contracts` (không tự cài luồng duyệt riêng), để khi P4-06 xong chỉ cần nối vào, không phải gỡ logic cũ.
 - **Kiểm tra task:** đi đủ các cấp; từ chối giữa chừng; uỷ quyền; không tự duyệt đơn của mình; người duyệt phải thuộc phạm vi hợp lệ; hai người duyệt đồng thời cùng một đơn chỉ một người thành công.
 - **Kiểm tra chéo:** `rbac` và `scope` (người duyệt thấy đúng đơn cần duyệt); thông báo (P3-10); activity/audit ghi mọi quyết định.
 - **Xong khi:** Infection cho engine ≥ 70%.
