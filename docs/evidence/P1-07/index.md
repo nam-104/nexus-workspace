@@ -1,6 +1,6 @@
 # Bằng chứng P1-07 - Xác thực Web (Sanctum SPA)
 
-Trạng thái: **đang làm**. Xong cục bộ, chờ CI: 07.1 (nền: Sanctum, Argon2id, header bảo mật, CORS), 07.2 (đăng nhập, đăng xuất, `/me`, giới hạn tần suất, chặn tài khoản). Chưa làm: 07.3 (quên và đặt lại mật khẩu), OpenAPI.
+Trạng thái: **chờ kiểm tra**. 07.1 và 07.2 đã push (CI xanh, xem mục dưới); 07.3 (quên và đặt lại mật khẩu) và hợp đồng OpenAPI xong cục bộ, chờ CI.
 
 ## Quyết định đã chốt với user
 
@@ -9,7 +9,7 @@ Trạng thái: **đang làm**. Xong cục bộ, chờ CI: 07.1 (nền: Sanctum, 
 - Chưa tạo bảng `personal_access_tokens` (Sanctum v4 chỉ *cho phép xuất bản* migration, không tự nạp): để P1-08/P1-09, nơi thêm cột `tenant_id`.
 - Session lưu ở Redis (`SESSION_DRIVER=redis` trong `.env.example`); test dùng driver `array` của PHPUnit.
 
-## P1-07.1 - Nền (cục bộ; chờ CI)
+## P1-07.1 - Nền (CI xanh ở 66faa3d)
 
 | Hạng mục | Kết quả | Test |
 | :--- | :--- | :--- |
@@ -17,7 +17,7 @@ Trạng thái: **đang làm**. Xong cục bộ, chờ CI: 07.1 (nền: Sanctum, 
 | CORS theo allowlist, có cookie, không wildcard | Đạt: preflight từ origin SPA trả đúng origin (không `*`), `Allow-Credentials: true`, cho phép `X-Tenant-ID`; origin lạ, khác cổng, hậu tố, `null` không được gì; `X-Request-ID` được lộ cho trình duyệt | `SecurityBaselineTest` |
 | Argon2id mặc định | Đạt: driver `argon2id`, hash của model là Argon2id, hash bcrypt bị nhận là cần băm lại; chi phí production (`memory 65536`, `time 4`) nằm trong cấu hình, test dùng chi phí nhỏ qua biến môi trường | `SecurityBaselineTest` |
 
-## P1-07.2 - Đăng nhập, đăng xuất, `/me` (cục bộ; chờ CI)
+## P1-07.2 - Đăng nhập, đăng xuất, `/me` (CI xanh ở 66faa3d)
 
 Thiết kế: use case `AuthenticateUser` (module Identity, `Application/Auth`), `LoginThrottle` (hạ tầng), `ActiveEloquentUserProvider` (provider của guard: chỉ nạp user `ACTIVE` ở **mọi request**), `AuthController` (mỏng), `LoginRequest`, `UserResource`. Đăng nhập cookie chỉ dành cho origin stateful; client khác (script, mobile) nhận 403 `stateful_origin_required` (token ở P1-08).
 
@@ -52,8 +52,67 @@ Tổng cục bộ: `composer lint` sạch; `pest` **331 test, 1329 assertion đ�
 
 ### Điều chưa kiểm chứng
 
-- CI chưa chạy cho 07.1 và 07.2.
 - Email lưu và tra cứu theo chữ thường nhưng cột `email` chỉ có ràng buộc duy nhất phân biệt hoa thường: khi làm luồng tạo user phải chuẩn hóa email về chữ thường (và nên thêm chỉ mục duy nhất trên `lower(email)`).
 - `AuthenticateSession` (hủy phiên khác khi đổi mật khẩu) chưa gắn: sẽ làm ở 07.3 cùng đặt lại mật khẩu.
 - Cookie `Secure` mới chỉ kiểm tra bằng cấu hình `session.secure` + HTTPS giả lập, chưa chạy sau proxy TLS thật (cần `trustProxies` khi triển khai, Phase 7).
 - Chưa thử với trình duyệt thật (cookie `SameSite` giữa `app.nexus.local` và `api.nexus.local`); sẽ kiểm ở P1-14 cùng frontend.
+
+## CI của 07.1 + 07.2 (read từ log) và một lỗi cấu hình CI của chính mình
+
+Hai commit đầu (887e32e, a0f8dd8) đã push; lần chạy CI đầu **xanh nhưng chỉ chạy 300 test**, trong khi cục bộ là 331. Nguyên nhân: bước "All tests with coverage" của CI dùng `phpunit.coverage.xml`, mà file này **thiếu suite `Auth`**, nên `tests/Auth` chạy ở máy dev nhưng **không chạy ở CI**. Đã sửa ở commit 66faa3d (thêm suite) kèm test kiến trúc `PhpunitConfigTest` (hai cấu hình phải cùng danh sách suite, và mỗi thư mục trong `tests/` phải có suite); sau đó CI chạy **333 test** (có `CookieLoginTest`), độ phủ `app/Shared` 97,6%. Bài học: so sánh **số lượng test** cục bộ với CI, không chỉ nhìn màu.
+
+## P1-07.3 - Quên và đặt lại mật khẩu (cục bộ; chờ CI)
+
+Thiết kế: use case `RequestPasswordReset` và `ResetPassword` (module Identity), `PasswordResetTokens` (token lưu ở `GlobalCache`, chỉ giữ **băm SHA-256**, TTL 30 phút, một token hợp lệ mỗi user, dùng một lần), `PasswordResetThrottle`, `PasswordResetController`. Không thêm bảng, không đụng schema.
+
+Test ở `tests/Auth/PasswordResetTest.php` (28 test) với mailer `array` thật và cache thật.
+
+| Yêu cầu | Kết quả |
+| :--- | :--- |
+| Quên mật khẩu: luôn 202, không lộ email có tồn tại | Đạt: email có và không có tài khoản trả cùng mã và cùng nội dung; không gửi mail cho email lạ, tài khoản `BLOCKED`/`INACTIVE`; mail gửi **sau khi phản hồi** (`defer`) nên thời gian không khác |
+| Mail | Đạt: một mail tới đúng địa chỉ, link `FRONTEND_URL/reset-password?token=...&email=...`, ghi rõ thời hạn |
+| Giới hạn | Đạt: một địa chỉ hỏi quá nhiều thì 429 kèm `Retry-After`; cùng một email từ cùng một nơi quá ngưỡng thì **vẫn trả 202 nhưng không gửi thêm mail** (không thành cách dò tài khoản); thử token quá nhiều cũng 429 |
+| Đặt lại | Đạt: mật khẩu mới là Argon2id, đăng nhập được bằng mật khẩu mới, không còn bằng mật khẩu cũ; **không tự đăng nhập**; token dùng được một lần |
+| Mọi cách token sai cho cùng một câu trả lời | Đạt: token sai, sai định dạng, viết hoa, token của tài khoản khác, email không tồn tại, hết hạn (31 phút), tài khoản bị khóa sau khi xin: đều 422 `invalid_reset_token`; lần thử sai **không làm hỏng** token đúng |
+| Hết hạn | Đạt: 29 phút còn dùng được, 31 phút thì không |
+| Token không lưu dạng rõ | Đạt: kho cache chỉ chứa `pwd_reset:<sha256>`, không chứa token |
+| Xin token mới thay token cũ | Đạt |
+| Đặt lại hủy các phiên khác | Đạt: phiên đang mở của user đó bị 401 ở request kế tiếp (middleware `AuthenticateSession` của Sanctum so băm mật khẩu), phiên của người khác không bị ảnh hưởng |
+| Kiểm tra mật khẩu mới trước khi dùng token | Đạt: quá ngắn (< 12), xác nhận khác nhau, quá dài (> 1024) đều 422 `validation_failed` và token **không bị tiêu** |
+| CSRF | Đạt: từ origin SPA thiếu token thì 419; client khác (không phải SPA, không có session) gọi được |
+
+## Hợp đồng OpenAPI (thẻ `contract`)
+
+Scribe sinh `public/docs/openapi.yaml` từ mã (không commit). `@group`, mô tả và `@response` đặt trong docblock của controller; `bodyParameters()` trong FormRequest; không gọi endpoint khi sinh tài liệu (đã bỏ `ResponseCalls`); route thăm dò `ping-tenant` loại khỏi tài liệu. Test ở `tests/Contract/ApiContractTest.php` (9 test, nhóm `contract`, đây là lần đầu nhóm này có test):
+
+| Kiểm tra | Kết quả |
+| :--- | :--- |
+| Tài liệu và router có cùng tập route | Đạt |
+| Mọi operation có nhóm, mô tả, ít nhất một câu trả lời (route mới thiếu docblock rơi vào nhóm mặc định, bị bắt) | Đạt |
+| Trường bắt buộc trong tài liệu được server thực sự ép (thiếu thì 422 kèm đúng trường) | Đạt |
+| Phản hồi thật có đúng **hình dạng** đã tài liệu hóa, mỗi mã trạng thái được dùng đều đã được ghi: đăng nhập 200/403/422/429, `/me` 200/401, đăng xuất 204/401, quên mật khẩu 202/429, đặt lại 204/422/429 | Đạt |
+| Mọi lỗi 4xx trong tài liệu theo hình `{error: {code, message}}` | Đạt |
+
+Hợp đồng tìm ra một lỗi thật: tài liệu **không liệt kê `password_confirmation`** là trường bắt buộc khi đặt lại mật khẩu (Scribe bỏ qua trường của luật `confirmed`). Đã đổi sang trường tường minh (`password_confirmation` có luật `required|same:password`).
+
+Chưa có trong hợp đồng: `GET /sanctum/csrf-cookie` (route của Sanctum, không có docblock; mô tả ở `api-conventions.md`).
+
+Tổng cục bộ: `composer lint` sạch; `pest` **370 test, 1498 assertion đạt** với cả hai cấu hình (mặc định và CI), 0 bỏ qua (trước đó 333); nhóm `auth` 70, `sec` 240, `tenant` 192, `contract` 9; `composer audit` sạch.
+
+### Làm hỏng có chủ đích (13 + 6 phép)
+
+07.3: **12/13 bị bắt**; phép không bị bắt (bỏ kiểm tra hình dạng token) là biến thể tương đương vì token sai hình dạng cũng không tìm thấy trong cache, kiểm tra chỉ để từ chối rẻ. Hợp đồng: bỏ một trường khỏi ví dụ tài liệu, tài nguyên bỏ một trường, bỏ tài liệu một mã 429, đổi hình lỗi chung, thêm route chưa có docblock: **bị bắt cả năm**; hai phép "bỏ `required` khỏi luật" **không bị** bắt ở nhóm `contract` vì tài liệu sinh từ chính các luật nên luôn nhất quán (hành vi được test riêng ở `CookieLoginTest`, nơi phép đó bị bắt).
+
+### Lỗi và bài học
+
+1. **CI xanh nhưng bỏ sót cả một thư mục test** (xem đầu file).
+2. Test kiến trúc về cache báo nhầm vào một **comment** có chữ "cache (" (một số mẫu vẫn quét mã nguồn chưa bỏ comment); đã chuyển mọi mẫu sang đọc mã sau khi bỏ comment.
+3. Mẫu phép làm hỏng "không bị bắt" lần đầu của hợp đồng (tài liệu nhất quán với luật) cho thấy cách đúng là kiểm tra **hành vi thật** (thiếu trường thì 422) thay vì so tài liệu với luật sinh ra nó.
+4. Helper test cho mail gom vào `Mailbox`; kiểm tra bằng `method_exists` thay vì lớp cụ thể để PHPStan không báo.
+
+### Điều chưa kiểm chứng
+
+- CI chưa chạy cho 07.3 và hợp đồng.
+- Mail chưa thử với mailpit thật (test dùng mailer `array`); cấu hình SMTP dev đã có sẵn.
+- Thời gian phản hồi của `forgot-password` giữa email có và không có tài khoản chưa đo (mail gửi sau phản hồi, nhưng vẫn có một lần ghi cache khi có tài khoản).
+- Phần còn lại của tiêu chí "Xong khi": thẻ `auth` cho luồng web đã có; việc đánh dấu P1-07 "Xong" chờ CI xanh.

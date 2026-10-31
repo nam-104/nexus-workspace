@@ -12,6 +12,8 @@
 
 - Xác thực web: cookie phiên của Sanctum. SPA gọi `GET /sanctum/csrf-cookie`, rồi `POST /api/v1/auth/login` (`email`, `password`) với header `X-XSRF-TOKEN` lấy từ cookie `XSRF-TOKEN`; `POST /api/v1/auth/logout`; `GET /api/v1/me`. Đăng nhập cookie chỉ dành cho origin nằm trong `SANCTUM_STATEFUL_DOMAINS`; client khác nhận 403 `stateful_origin_required` (dùng token, P1-08). Mọi lỗi đăng nhập sai (email không tồn tại hoặc sai mật khẩu) trả cùng 422 `invalid_credentials`; tài khoản bị khóa trả 403 `account_disabled` chỉ sau khi đúng mật khẩu; quá giới hạn trả 429 kèm `Retry-After`; thiếu hoặc sai CSRF trả 419.
 
+- Quên và đặt lại mật khẩu (không cần đăng nhập): `POST /api/v1/auth/forgot-password` (`email`) luôn trả 202 dù email có tài khoản hay không (mail gửi sau phản hồi, link `FRONTEND_URL/reset-password?token=...&email=...` có hạn 30 phút); `POST /api/v1/auth/reset-password` (`email`, `token`, `password` tối thiểu 12 ký tự, `password_confirmation`) trả 204; mọi trường hợp token sai trả cùng 422 `invalid_reset_token`; token dùng một lần; đổi mật khẩu hủy các phiên khác.
+
 ## 2. Định dạng lỗi thống nhất
 
 ```json

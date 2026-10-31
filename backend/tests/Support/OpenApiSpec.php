@@ -1,0 +1,152 @@
+<?php
+
+namespace Tests\Support;
+
+use Illuminate\Support\Facades\Artisan;
+use LogicException;
+use Symfony\Component\Yaml\Yaml;
+
+/**
+ * The OpenAPI document of the API, generated from the code by Scribe (php artisan scribe:generate), read for the
+ * contract tests. It is generated once per test run.
+ */
+final class OpenApiSpec
+{
+    /** @var array<string, mixed>|null */
+    private static ?array $spec = null;
+
+    /**
+     * @return array<string, mixed>
+     */
+    public static function load(): array
+    {
+        if (self::$spec !== null) {
+            return self::$spec;
+        }
+
+        $exit = Artisan::call('scribe:generate', ['--no-interaction' => true]);
+
+        if ($exit !== 0) {
+            throw new LogicException('scribe:generate failed: '.Artisan::output());
+        }
+
+        $parsed = Yaml::parseFile(public_path('docs/openapi.yaml'));
+
+        if (! is_array($parsed)) {
+            throw new LogicException('The OpenAPI document is empty.');
+        }
+
+        return self::$spec = $parsed;
+    }
+
+    /**
+     * Every documented operation as "METHOD /path".
+     *
+     * @return list<string>
+     */
+    public static function operations(): array
+    {
+        $operations = [];
+
+        foreach ((array) (self::load()['paths'] ?? []) as $path => $methods) {
+            foreach (array_keys((array) $methods) as $method) {
+                $operations[] = strtoupper((string) $method).' '.$path;
+            }
+        }
+
+        sort($operations);
+
+        return $operations;
+    }
+
+    /**
+     * The documented operation, or null.
+     *
+     * @return array<string, mixed>|null
+     */
+    public static function operation(string $method, string $path): ?array
+    {
+        $operation = self::load()['paths'][$path][strtolower($method)] ?? null;
+
+        return is_array($operation) ? $operation : null;
+    }
+
+    /**
+     * The documented status codes of an operation.
+     *
+     * @return list<int>
+     */
+    public static function statuses(string $method, string $path): array
+    {
+        $statuses = array_map('intval', array_keys((array) (self::operation($method, $path)['responses'] ?? [])));
+        sort($statuses);
+
+        return $statuses;
+    }
+
+    /**
+     * The shape of the documented JSON body of a response: the keys, nested, with "v" for any plain value and "[]"
+     * for any list. Null when the response is documented without a body.
+     *
+     * @return array<string, mixed>|string|null
+     */
+    public static function bodyShape(string $method, string $path, int $status): array|string|null
+    {
+        $schema = self::operation($method, $path)['responses'][$status]['content']['application/json']['schema'] ?? null;
+
+        return is_array($schema) ? self::shapeOfSchema($schema) : null;
+    }
+
+    /**
+     * The same notion of shape for a decoded JSON value.
+     *
+     * @return array<string, mixed>|string
+     */
+    public static function shapeOfValue(mixed $value): array|string
+    {
+        if (! is_array($value)) {
+            return 'v';
+        }
+
+        if (array_is_list($value)) {
+            return '[]';
+        }
+
+        $shape = [];
+
+        foreach ($value as $key => $item) {
+            $shape[(string) $key] = self::shapeOfValue($item);
+        }
+
+        ksort($shape);
+
+        return $shape;
+    }
+
+    /**
+     * @param  array<string, mixed>  $schema
+     * @return array<string, mixed>|string
+     */
+    private static function shapeOfSchema(array $schema): array|string
+    {
+        $type = $schema['type'] ?? 'object';
+
+        if ($type === 'array') {
+            return '[]';
+        }
+
+        if ($type !== 'object') {
+            return 'v';
+        }
+
+        $shape = [];
+
+        foreach ((array) ($schema['properties'] ?? []) as $name => $property) {
+            $shape[(string) $name] = self::shapeOfSchema((array) $property);
+        }
+
+        ksort($shape);
+
+        return $shape;
+    }
+}

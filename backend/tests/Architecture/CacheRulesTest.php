@@ -15,6 +15,7 @@ it('keeps the cache and Redis behind TenantCache and GlobalCache', function () {
             continue;
         }
 
+        $code = SourceScanner::code($source);
         $imports = SourceScanner::imports($source);
         $direct = array_filter($imports, fn (string $import) => in_array($import, [
             'Illuminate\\Support\\Facades\\Cache',
@@ -25,7 +26,7 @@ it('keeps the cache and Redis behind TenantCache and GlobalCache', function () {
             'Illuminate\\Contracts\\Redis\\Factory',
         ], true));
 
-        if ($direct !== [] || preg_match('/(?<![\w>:$])cache\s*\(/', $source) === 1 || preg_match('/\bCache::|\bRedis::/', $source) === 1) {
+        if ($direct !== [] || preg_match('/(?<![\w>:$])cache\s*\(/', $code) === 1 || preg_match('/\bCache::|\bRedis::/', $code) === 1) {
             $violations[] = "$path reaches the cache or Redis directly (use TenantCache or GlobalCache)";
         }
     }

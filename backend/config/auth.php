@@ -130,4 +130,20 @@ return [
         'decay_seconds' => (int) env('LOGIN_THROTTLE_DECAY', 60),
     ],
 
+    /*
+    |--------------------------------------------------------------------------
+    | Password Reset
+    |--------------------------------------------------------------------------
+    |
+    | Lifetime of a reset token, and how often reset mails can be asked for and reset tokens tried (per decay window).
+    |
+    */
+
+    'password_reset' => [
+        'expire_minutes' => (int) env('PASSWORD_RESET_EXPIRE', 30),
+        'per_account_and_ip' => (int) env('PASSWORD_RESET_PER_ACCOUNT', 3),
+        'per_ip' => (int) env('PASSWORD_RESET_PER_IP', 20),
+        'decay_seconds' => (int) env('PASSWORD_RESET_DECAY', 3600),
+    ],
+
 ];

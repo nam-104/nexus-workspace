@@ -46,7 +46,8 @@ return [
 
             // Exclude these routes even if they matched the rules above.
             'exclude' => [
-                // 'GET /health', 'admin.*'
+                // Probe of the tenant kernel, not part of the API contract.
+                'api/v1/ping-tenant',
             ],
         ],
     ],
@@ -232,16 +233,11 @@ return [
         'bodyParameters' => [
             ...Defaults::BODY_PARAMETERS_STRATEGIES,
         ],
-        'responses' => configureStrategy(
+        // Responses come from the @response tags in the code, not from calling the endpoints while generating.
+        'responses' => array_values(array_filter(
             Defaults::RESPONSES_STRATEGIES,
-            Strategies\Responses\ResponseCalls::withSettings(
-                only: ['GET *'],
-                // Recommended: disable debug mode in response calls to avoid error stack traces in responses
-                config: [
-                    'app.debug' => false,
-                ]
-            )
-        ),
+            fn ($strategy) => $strategy !== Strategies\Responses\ResponseCalls::class,
+        )),
         'responseFields' => [
             ...Defaults::RESPONSE_FIELDS_STRATEGIES,
         ],

@@ -11,11 +11,26 @@ use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Auth;
 
+/**
+ * @group Authentication
+ */
 class AuthController
 {
     /**
-     * Cookie login of the web application. The request must come from a stateful origin (config/sanctum.php),
-     * which is what gives it a session; every other client uses tokens.
+     * Sign in (web application)
+     *
+     * Cookie sign-in of the web application: call `GET /sanctum/csrf-cookie` first and send the `XSRF-TOKEN` cookie
+     * back in the `X-XSRF-TOKEN` header. The request must come from an origin listed in `SANCTUM_STATEFUL_DOMAINS`
+     * (anything else gets 403 `stateful_origin_required`; other clients use tokens). A wrong password and an unknown
+     * e-mail give the same 422 answer. A blocked or inactive account gets 403 `account_disabled`, only after the right
+     * password. Repeated failures get 429 with `Retry-After`.
+     *
+     * @unauthenticated
+     *
+     * @response 200 {"data": {"id": "0198a1c2-0000-7000-8000-000000000001", "email": "user@example.com", "full_name": "Jane Doe", "avatar_url": null, "status": "ACTIVE"}}
+     * @response 403 {"error": {"code": "account_disabled", "message": "This account is not active."}}
+     * @response 422 {"error": {"code": "invalid_credentials", "message": "These credentials do not match our records."}}
+     * @response 429 {"error": {"code": "too_many_requests", "message": "Too many requests."}}
      */
     public function login(LoginRequest $request, AuthenticateUser $authenticate): JsonResponse
     {
@@ -32,6 +47,14 @@ class AuthController
         return (new UserResource($user))->response()->header('Cache-Control', 'no-store');
     }
 
+    /**
+     * Sign out
+     *
+     * Ends the session of the cookie. Needs a signed-in session and the CSRF header.
+     *
+     * @response 204 scenario="Signed out"
+     * @response 401 {"error": {"code": "unauthenticated", "message": "Authentication is required."}}
+     */
     public function logout(Request $request): Response
     {
         Auth::guard('web')->logout();
@@ -44,6 +67,14 @@ class AuthController
         return response()->noContent();
     }
 
+    /**
+     * Who am I
+     *
+     * The signed-in user. Never contains the password hash. Does not depend on a tenant.
+     *
+     * @response 200 {"data": {"id": "0198a1c2-0000-7000-8000-000000000001", "email": "user@example.com", "full_name": "Jane Doe", "avatar_url": null, "status": "ACTIVE"}}
+     * @response 401 {"error": {"code": "unauthenticated", "message": "Authentication is required."}}
+     */
     public function me(Request $request): JsonResponse
     {
         return (new UserResource($request->user()))->response()->header('Cache-Control', 'no-store');

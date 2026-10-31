@@ -17,4 +17,15 @@ class LoginRequest extends FormRequest
             'password' => ['required', 'string', 'max:1024'],
         ];
     }
+
+    /**
+     * @return array<string, array<string, mixed>>
+     */
+    public function bodyParameters(): array
+    {
+        return [
+            'email' => ['description' => 'The e-mail address of the account.', 'example' => 'user@example.com'],
+            'password' => ['description' => 'The password.', 'example' => 'a long password'],
+        ];
+    }
 }
