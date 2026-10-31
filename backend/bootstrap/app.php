@@ -2,6 +2,7 @@
 
 use App\Shared\Exceptions\ApiErrorRenderer;
 use App\Shared\Http\Middleware\AssignRequestId;
+use App\Shared\Http\Middleware\SecurityHeaders;
 use App\Shared\MultiTenancy\Middleware\IdentifyTenant;
 use Illuminate\Contracts\Auth\Middleware\AuthenticatesRequests;
 use Illuminate\Foundation\Application;
@@ -16,6 +17,10 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
+        // Security headers on every response, errors and 404s included.
+        $middleware->append(SecurityHeaders::class);
+        // Cookie sessions (with CSRF protection) for the SPA, selected by the Origin of the request (config/sanctum.php).
+        $middleware->statefulApi();
         // The request id must exist before authentication can fail, so it runs first.
         $middleware->appendToGroup('api', AssignRequestId::class);
         $middleware->prependToPriorityList(before: AuthenticatesRequests::class, prepend: AssignRequestId::class);

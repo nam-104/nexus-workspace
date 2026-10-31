@@ -1,0 +1,96 @@
+<?php
+
+namespace Tests\Support;
+
+use App\Modules\Identity\Infrastructure\Persistence\Models\User;
+use Illuminate\Testing\TestResponse;
+use LogicException;
+use Pest\TestSuite;
+use Symfony\Component\HttpFoundation\Response;
+use Tests\TestCase;
+
+/**
+ * One HTTP request at a time against the application, the way a browser or client sends it. Headers, cookies and the
+ * signed-in user are set for that request only, so nothing from an earlier request in the same test leaks into it.
+ */
+final class Http
+{
+    /**
+     * @param  array<string, string>  $headers
+     * @param  array<string, mixed>  $body
+     * @param  array<string, string>  $cookies  raw cookie values, exactly as the server sent them (already encrypted)
+     * @param  array<string, string>  $server  server variables, for example REMOTE_ADDR
+     * @return TestResponse<Response>
+     */
+    public static function send(string $method, string $uri, array $headers = [], array $body = [], array $cookies = [], ?User $actingAs = null, array $server = []): TestResponse
+    {
+        $test = self::test();
+        $test->flushHeaders();
+        app('auth')->forgetGuards();
+        self::forgetSessionOfPreviousRequest();
+
+        if ($actingAs !== null) {
+            $test->actingAs($actingAs);
+        }
+
+        // JSON requests only carry cookies when credentials are on, like a browser fetch with credentials.
+        return $test->withCredentials()->withUnencryptedCookies($cookies)->withServerVariables($server)->withHeaders($headers)->json($method, $uri, $body);
+    }
+
+    /**
+     * A preflight request, as a browser sends it before a cross-origin call.
+     *
+     * @return TestResponse<Response>
+     */
+    public static function preflight(string $uri, string $origin, string $method = 'POST', string $requestHeaders = 'content-type,x-tenant-id'): TestResponse
+    {
+        $test = self::test();
+        $test->flushHeaders();
+
+        return $test->call('OPTIONS', $uri, [], [], [], [
+            'HTTP_ORIGIN' => $origin,
+            'HTTP_ACCESS_CONTROL_REQUEST_METHOD' => $method,
+            'HTTP_ACCESS_CONTROL_REQUEST_HEADERS' => $requestHeaders,
+        ]);
+    }
+
+    /**
+     * The cookies a response sets, name => raw value (what a browser would store and send back).
+     *
+     * @param  TestResponse<Response>  $response
+     * @return array<string, string>
+     */
+    public static function cookiesOf(TestResponse $response): array
+    {
+        $cookies = [];
+
+        foreach ($response->baseResponse->headers->getCookies() as $cookie) {
+            $cookies[$cookie->getName()] = (string) $cookie->getValue();
+        }
+
+        return $cookies;
+    }
+
+    private static function test(): TestCase
+    {
+        $test = TestSuite::getInstance()->test;
+
+        if (! $test instanceof TestCase) {
+            throw new LogicException('No Laravel test case is running.');
+        }
+
+        return $test;
+    }
+
+    /**
+     * The test application lives for the whole test and its session store is one object: without this, values a
+     * request left in it would still be there for the next request, which a real server never does. The stored
+     * sessions themselves (the handler) are kept, so a cookie still finds its session.
+     */
+    private static function forgetSessionOfPreviousRequest(): void
+    {
+        if (app()->resolved('session.store')) {
+            app('session.store')->flush();
+        }
+    }
+}
