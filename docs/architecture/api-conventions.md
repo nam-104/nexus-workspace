@@ -10,6 +10,8 @@
 - Tenant: header `X-Tenant-ID` hoặc subdomain của `BASE_DOMAIN` (một nhãn duy nhất trước tên miền gốc; header sai định dạng không rơi về subdomain), chỉ là **yêu cầu chọn workspace**; quyền luôn kiểm tra lại mỗi request. Không nhận `tenant_id` từ body hay query.
 - Dữ liệu trả về **có cấu trúc** (xem [shared-foundation.md](shared-foundation.md) mục 5): thời điểm ở UTC ISO 8601, tiền là số nguyên đơn vị nhỏ nhất kèm mã tiền tệ. Chỉ trả dữ liệu qua API Resource, không trả thẳng Model.
 
+- Xác thực web: cookie phiên của Sanctum. SPA gọi `GET /sanctum/csrf-cookie`, rồi `POST /api/v1/auth/login` (`email`, `password`) với header `X-XSRF-TOKEN` lấy từ cookie `XSRF-TOKEN`; `POST /api/v1/auth/logout`; `GET /api/v1/me`. Đăng nhập cookie chỉ dành cho origin nằm trong `SANCTUM_STATEFUL_DOMAINS`; client khác nhận 403 `stateful_origin_required` (dùng token, P1-08). Mọi lỗi đăng nhập sai (email không tồn tại hoặc sai mật khẩu) trả cùng 422 `invalid_credentials`; tài khoản bị khóa trả 403 `account_disabled` chỉ sau khi đúng mật khẩu; quá giới hạn trả 429 kèm `Retry-After`; thiếu hoặc sai CSRF trả 419.
+
 ## 2. Định dạng lỗi thống nhất
 
 ```json

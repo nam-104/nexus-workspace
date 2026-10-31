@@ -63,7 +63,8 @@ return [
 
     'providers' => [
         'users' => [
-            'driver' => 'eloquent',
+            // Eloquent users, but only ACTIVE ones (App\Modules\Identity\Infrastructure\Services\ActiveEloquentUserProvider).
+            'driver' => 'active-eloquent',
             'model' => env('AUTH_MODEL', User::class),
         ],
 
@@ -113,5 +114,20 @@ return [
     */
 
     'password_timeout' => env('AUTH_PASSWORD_TIMEOUT', 10800),
+
+    /*
+    |--------------------------------------------------------------------------
+    | Login Throttling
+    |--------------------------------------------------------------------------
+    |
+    | Failed sign-ins allowed per decay window: for one account from one address, and for one address in total.
+    |
+    */
+
+    'login_throttle' => [
+        'per_account_and_ip' => (int) env('LOGIN_THROTTLE_PER_ACCOUNT', 5),
+        'per_ip' => (int) env('LOGIN_THROTTLE_PER_IP', 30),
+        'decay_seconds' => (int) env('LOGIN_THROTTLE_DECAY', 60),
+    ],
 
 ];
