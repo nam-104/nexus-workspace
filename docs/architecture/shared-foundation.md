@@ -56,7 +56,7 @@ Danh sách dưới đây là **bản đồ**, không phải checklist phải xon
 | :--- | :--- | :-: |
 | `MultiTenancy/TenantContext` | `run($tenantId, $callback)`: đặt tenant cho container và cho PostgreSQL trong một transaction, rồi dọn; dùng cho seeder, factory, command và test, sau này cho `IdentifyTenant` và job | P1-04 (xong) |
 | `Observability/Logging` | Ngữ cảnh log `tenant_id`, `request_id`; không ghi dữ liệu nhạy cảm | P1-05 |
-| `Infrastructure/Cache` | Cache key builder có tiền tố tenant, vô hiệu cache theo phiên bản | P1-06 |
+| `Infrastructure/Cache` | `TenantCache` (khóa `t:{tenant}:v{n}:{key}`, tenant lấy từ `TenantContext`, thiếu thì ném lỗi, `flush()` chỉ tăng phiên bản, mọi mục bắt buộc có TTL) và `GlobalCache` (khóa `g:` cho dữ liệu không thuộc tenant); module không được dùng `Cache::`, `cache()`, `Redis::` trực tiếp, không `FLUSHDB`/`KEYS`/`Cache::flush` (test kiến trúc `CacheRulesTest`) | P1-06.1 (xong cục bộ) |
 | `Database/Query` | Phân trang (`per_page` tối đa 100), bộ lọc và sắp xếp qua whitelist | P1-01 chỉ chốt **quy ước** (định dạng `{data, meta}`, giới hạn, mã lỗi 422); **mã helper viết ở P1-10**, khi có endpoint danh sách đầu tiên (không tạo interface khi chưa có triển khai) |
 | `Contracts/TenantResolver`, `Contracts/MembershipVerifier` | Interface để `IdentifyTenant` không đọc bảng của module Tenant; module Tenant cài đặt (`Infrastructure/Services/Eloquent*`) và bind ở `ModuleServiceProvider` | P1-05 (xong, chờ CI) |
 | `Contracts/AuditLogger` | Interface ghi audit log; module Audit cài đặt | P1-12 |

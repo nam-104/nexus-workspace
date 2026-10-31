@@ -33,6 +33,17 @@ jobs:
           --health-timeout 5s
           --health-retries 10
 
+      # Same image as docker-compose.yml: cache and queue tests run on a real Redis, never on a stand-in.
+      redis:
+        image: redis:8
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+
       # Same pooler as docker-compose.yml; it only authenticates the three application roles (docs/database/provisioning.md).
       pgbouncer:
         image: edoburu/pgbouncer
@@ -64,6 +75,9 @@ jobs:
       DB_ADMIN_USERNAME: nexus_rls_bypass
       DB_ADMIN_PASSWORD: ci-admin-password
       NEXUS_REQUIRE_POOL: 1
+      NEXUS_REQUIRE_REDIS: 1
+      REDIS_HOST: 127.0.0.1
+      REDIS_PORT: 6379
 
     steps:
       - uses: actions/checkout@v4
