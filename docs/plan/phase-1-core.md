@@ -128,7 +128,7 @@ P1-00 ─┬─ P1-01 ─┬─ P1-03 ── P1-04 ── P1-05 ─┬─ P1-06
 - **Kiểm tra chéo:** `tenant` (P1-05) xanh; `smoke` xanh; Redis/queue chạy được qua Docker Compose (P1-00).
 - **Xong khi:** thẻ `tenant` bao phủ cả cache, queue, storage.
 
-### P1-07 · Xác thực Web (Sanctum SPA) — `Chờ kiểm tra`
+### P1-07 · Xác thực Web (Sanctum SPA) — `Xong`
 - **Phụ thuộc:** P1-05.
 - **Việc làm:**
   1. Sanctum SPA: đăng nhập, đăng xuất, CSRF cookie; cấu hình stateful domains, CORS, cookie domain.

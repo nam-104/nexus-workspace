@@ -1,6 +1,6 @@
 # Bằng chứng P1-07 - Xác thực Web (Sanctum SPA)
 
-Trạng thái: **chờ kiểm tra**. 07.1 và 07.2 đã push (CI xanh, xem mục dưới); 07.3 (quên và đặt lại mật khẩu) và hợp đồng OpenAPI xong cục bộ, chờ CI.
+Trạng thái: **Xong** (CI xanh ở 03d9438: 370 test, 1498 assertion, đúng bằng số test cục bộ; độ phủ `app/Shared` 97,6%; các thư mục `Auth` và `Contract` đều chạy; `composer audit` sạch).
 
 ## Quyết định đã chốt với user
 
@@ -61,7 +61,7 @@ Tổng cục bộ: `composer lint` sạch; `pest` **331 test, 1329 assertion đ�
 
 Hai commit đầu (887e32e, a0f8dd8) đã push; lần chạy CI đầu **xanh nhưng chỉ chạy 300 test**, trong khi cục bộ là 331. Nguyên nhân: bước "All tests with coverage" của CI dùng `phpunit.coverage.xml`, mà file này **thiếu suite `Auth`**, nên `tests/Auth` chạy ở máy dev nhưng **không chạy ở CI**. Đã sửa ở commit 66faa3d (thêm suite) kèm test kiến trúc `PhpunitConfigTest` (hai cấu hình phải cùng danh sách suite, và mỗi thư mục trong `tests/` phải có suite); sau đó CI chạy **333 test** (có `CookieLoginTest`), độ phủ `app/Shared` 97,6%. Bài học: so sánh **số lượng test** cục bộ với CI, không chỉ nhìn màu.
 
-## P1-07.3 - Quên và đặt lại mật khẩu (cục bộ; chờ CI)
+## P1-07.3 - Quên và đặt lại mật khẩu (CI xanh ở 03d9438)
 
 Thiết kế: use case `RequestPasswordReset` và `ResetPassword` (module Identity), `PasswordResetTokens` (token lưu ở `GlobalCache`, chỉ giữ **băm SHA-256**, TTL 30 phút, một token hợp lệ mỗi user, dùng một lần), `PasswordResetThrottle`, `PasswordResetController`. Không thêm bảng, không đụng schema.
 
@@ -112,7 +112,5 @@ Tổng cục bộ: `composer lint` sạch; `pest` **370 test, 1498 assertion đ�
 
 ### Điều chưa kiểm chứng
 
-- CI chưa chạy cho 07.3 và hợp đồng.
 - Mail chưa thử với mailpit thật (test dùng mailer `array`); cấu hình SMTP dev đã có sẵn.
 - Thời gian phản hồi của `forgot-password` giữa email có và không có tài khoản chưa đo (mail gửi sau phản hồi, nhưng vẫn có một lần ghi cache khi có tài khoản).
-- Phần còn lại của tiêu chí "Xong khi": thẻ `auth` cho luồng web đã có; việc đánh dấu P1-07 "Xong" chờ CI xanh.
