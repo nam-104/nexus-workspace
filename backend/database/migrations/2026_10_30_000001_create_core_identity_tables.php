@@ -16,11 +16,9 @@ return new class extends Migration
             throw new RuntimeException('Database roles are missing ('.implode(', ', $missing).'). Run scripts/provision-db.ps1 (or .sh); see docs/database/provisioning.md.');
         }
 
-        DB::statement('CREATE EXTENSION IF NOT EXISTS "uuid-ossp";');
-
         // Tenants
         Schema::create('tenants', function (Blueprint $table) {
-            $table->uuid('id')->primary()->default(DB::raw('uuid_generate_v4()'));
+            $table->uuid('id')->primary()->default(DB::raw('uuidv7()'));
             $table->string('name');
             $table->string('slug', 100)->unique();
             $table->string('status', 50)->default('ACTIVE');
@@ -31,7 +29,7 @@ return new class extends Migration
 
         // Users (Global System Identity)
         Schema::create('users', function (Blueprint $table) {
-            $table->uuid('id')->primary()->default(DB::raw('uuid_generate_v4()'));
+            $table->uuid('id')->primary()->default(DB::raw('uuidv7()'));
             $table->string('email')->unique();
             $table->string('password_hash');
             $table->string('full_name');
@@ -43,7 +41,7 @@ return new class extends Migration
 
         // Departments (Tenant-Scoped)
         Schema::create('departments', function (Blueprint $table) {
-            $table->uuid('id')->primary()->default(DB::raw('uuid_generate_v4()'));
+            $table->uuid('id')->primary()->default(DB::raw('uuidv7()'));
             $table->foreignUuid('tenant_id')->constrained('tenants')->cascadeOnDelete();
             $table->uuid('parent_id')->nullable();
             $table->string('name');
@@ -59,7 +57,7 @@ return new class extends Migration
 
         // Employees
         Schema::create('employees', function (Blueprint $table) {
-            $table->uuid('id')->primary()->default(DB::raw('uuid_generate_v4()'));
+            $table->uuid('id')->primary()->default(DB::raw('uuidv7()'));
             $table->foreignUuid('tenant_id')->constrained('tenants')->cascadeOnDelete();
             $table->foreignUuid('user_id')->nullable()->constrained('users')->nullOnDelete(); // back-reference; source of truth is tenant_users.employee_id
             $table->uuid('department_id')->nullable();
@@ -81,7 +79,7 @@ return new class extends Migration
 
         // Tenant Users (Membership)
         Schema::create('tenant_users', function (Blueprint $table) {
-            $table->uuid('id')->primary()->default(DB::raw('uuid_generate_v4()'));
+            $table->uuid('id')->primary()->default(DB::raw('uuidv7()'));
             $table->foreignUuid('tenant_id')->constrained('tenants')->cascadeOnDelete();
             $table->foreignUuid('user_id')->constrained('users')->cascadeOnDelete();
             $table->uuid('employee_id')->nullable();
@@ -99,7 +97,7 @@ return new class extends Migration
 
         // Roles
         Schema::create('roles', function (Blueprint $table) {
-            $table->uuid('id')->primary()->default(DB::raw('uuid_generate_v4()'));
+            $table->uuid('id')->primary()->default(DB::raw('uuidv7()'));
             $table->foreignUuid('tenant_id')->constrained('tenants')->cascadeOnDelete();
             $table->string('name', 100);
             $table->string('code', 100);
@@ -113,7 +111,7 @@ return new class extends Migration
 
         // Permissions (Master List)
         Schema::create('permissions', function (Blueprint $table) {
-            $table->uuid('id')->primary()->default(DB::raw('uuid_generate_v4()'));
+            $table->uuid('id')->primary()->default(DB::raw('uuidv7()'));
             $table->string('module', 50);
             $table->string('action', 100)->unique();
             $table->text('description')->nullable();

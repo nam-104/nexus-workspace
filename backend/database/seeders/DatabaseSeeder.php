@@ -7,12 +7,14 @@ use Illuminate\Database\Seeder;
 class DatabaseSeeder extends Seeder
 {
     /**
-     * Seed the application's database.
-     *
-     * Tenant-bound data must be created per tenant with the tenant context set (see docs/plan, P1-04).
+     * Seed the application's database. Demo data is for development and tests only.
      */
     public function run(): void
     {
-        //
+        if (app()->environment('production')) {
+            return;
+        }
+
+        $this->call(DemoDataSeeder::class);
     }
 }

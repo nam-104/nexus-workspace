@@ -61,6 +61,22 @@ it('makes every Eloquent model tenant-bound unless it is a known global model', 
     expect($violations)->toBe([]);
 });
 
+it('keeps every Eloquent model in its module under Infrastructure/Persistence/Models', function () {
+    $violations = [];
+
+    foreach (SourceScanner::files('app') as $path => $source) {
+        if (preg_match('/class\s+\w+\s+extends\s+(Model|Authenticatable|Pivot)\b/', $source) !== 1) {
+            continue;
+        }
+
+        if (preg_match('#^app/Modules/[^/]+/Infrastructure/Persistence/Models/[^/]+\.php$#', $path) !== 1) {
+            $violations[] = "$path is a model outside Modules/<Module>/Infrastructure/Persistence/Models";
+        }
+    }
+
+    expect($violations)->toBe([]);
+});
+
 it('keeps static helpers free of facades and database access', function () {
     $violations = [];
 

@@ -1,6 +1,10 @@
 # Bằng chứng P1-03 - Migration, constraint, RLS (kèm test CSDL)
 
-Trạng thái: **kiểm tra cục bộ đạt; chờ CI chạy thật**. Đây là lần đầu migration chạy trên PostgreSQL 18 thật; nó chạy được ngay lần đầu.
+Trạng thái: **Xong** (kiểm tra cục bộ đạt và CI xanh). Đây là lần đầu migration chạy trên PostgreSQL 18 thật; nó chạy được ngay lần đầu.
+
+## Kết quả CI (GitHub Actions, Linux)
+
+Commit `d369c15`: [lần chạy 41168848437](https://github.com/nam-104/nexus-workspace/actions/runs/41168848437) **xanh toàn bộ** (Backend, Docker Compose config, Frontend). Trên CI: 77 test, 210 assertion đạt; cả 6 bộ `tests/Schema` (`MigrationLifecycle`, `Constraints`, `RowLevelSecurity`, `ListUserTenants`, `SchemaMatchesReference`, `ForeignKeyIndex`) chạy thật với PostgreSQL 18, migration do `nexus_owner` chạy trên service của CI.
 
 ## Kiểm tra theo yêu cầu của task (cục bộ, role `nexus_owner` chạy migration, `nexus_app` chạy ứng dụng)
 
@@ -45,5 +49,4 @@ Sau khi khôi phục, các file giống hệt bản gốc (so hash) và toàn b�
 
 ## Điều chưa kiểm chứng
 
-- CI chưa chạy cho thay đổi này (các test mới chạy `migrate:fresh` bằng role `nexus_owner` trên service PostgreSQL của CI).
 - `uuid_generate_v4()` vẫn đang dùng extension `uuid-ossp` (tạo được vì là extension "trusted" và `nexus_owner` là chủ database); việc chọn cách sinh khoá chính (UUID có thứ tự thời gian) để P1-04.

@@ -10,11 +10,9 @@
 --     partial unique index `WHERE deleted_at IS NULL`.
 -- =============================================================================
 
-CREATE EXTENSION IF NOT EXISTS "uuid-ossp";
-
 -- 1. TENANTS TABLE
 CREATE TABLE tenants (
-    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    id UUID PRIMARY KEY DEFAULT uuidv7(),
     name VARCHAR(255) NOT NULL,
     slug VARCHAR(100) NOT NULL UNIQUE,
     status VARCHAR(50) NOT NULL DEFAULT 'ACTIVE' CHECK (status IN ('ACTIVE', 'SUSPENDED', 'PENDING', 'EXPIRED')),
@@ -25,7 +23,7 @@ CREATE TABLE tenants (
 
 -- 2. USERS TABLE (Global System Identity)
 CREATE TABLE users (
-    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    id UUID PRIMARY KEY DEFAULT uuidv7(),
     email VARCHAR(255) NOT NULL UNIQUE,
     password_hash VARCHAR(255) NOT NULL,
     full_name VARCHAR(255) NOT NULL,
@@ -37,7 +35,7 @@ CREATE TABLE users (
 
 -- 3. DEPARTMENTS TABLE (Tenant-Scoped Tree Structure)
 CREATE TABLE departments (
-    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    id UUID PRIMARY KEY DEFAULT uuidv7(),
     tenant_id UUID NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
     parent_id UUID,
     name VARCHAR(255) NOT NULL,
@@ -53,7 +51,7 @@ CREATE INDEX idx_departments_tenant_parent ON departments (tenant_id, parent_id)
 
 -- 4. EMPLOYEES TABLE (Tenant-Scoped HR Profile)
 CREATE TABLE employees (
-    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    id UUID PRIMARY KEY DEFAULT uuidv7(),
     tenant_id UUID NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
     user_id UUID REFERENCES users(id) ON DELETE SET NULL, -- back-reference only; source of truth is tenant_users.employee_id
     department_id UUID,
@@ -75,7 +73,7 @@ CREATE INDEX idx_employees_user ON employees (user_id);
 
 -- 5. TENANT_USERS TABLE (Membership Link & Lifecycle)
 CREATE TABLE tenant_users (
-    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    id UUID PRIMARY KEY DEFAULT uuidv7(),
     tenant_id UUID NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
     user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     employee_id UUID,
@@ -93,7 +91,7 @@ CREATE INDEX idx_tenant_users_tenant_employee ON tenant_users (tenant_id, employ
 
 -- 6. ROLES TABLE
 CREATE TABLE roles (
-    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    id UUID PRIMARY KEY DEFAULT uuidv7(),
     tenant_id UUID NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
     name VARCHAR(100) NOT NULL,
     code VARCHAR(100) NOT NULL,
@@ -106,7 +104,7 @@ CREATE TABLE roles (
 
 -- 7. PERMISSIONS TABLE (Global Master List)
 CREATE TABLE permissions (
-    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    id UUID PRIMARY KEY DEFAULT uuidv7(),
     module VARCHAR(50) NOT NULL, -- employee, project, task, etc.
     action VARCHAR(100) NOT NULL UNIQUE, -- employee.view, task.create, etc.
     description TEXT,

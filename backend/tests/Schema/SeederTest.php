@@ -1,0 +1,67 @@
+<?php
+
+use App\Shared\MultiTenancy\TenantContext;
+use Database\Seeders\DatabaseSeeder;
+use Database\Seeders\DemoDataSeeder;
+use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\DB;
+use Tests\Support\SchemaFixtures as Fx;
+
+// Task P1-04: the seeder works when run outside any transaction (db:seed), which is where a session-level
+// tenant setting would silently vanish and row-level security would reject the inserts.
+
+it('seeds tenants with their tree, employees and roles, running outside a transaction', function () {
+    expect(DB::connection('pgsql')->transactionLevel())->toBe(0);
+
+    expect(Artisan::call('db:seed', ['--class' => DemoDataSeeder::class, '--force' => true]))->toBe(0);
+
+    $db = Fx::db();
+    $tenants = $db->table('tenants')->pluck('id');
+
+    expect($tenants)->toHaveCount(3);
+
+    foreach ($tenants as $tenant) {
+        expect($db->table('departments')->where('tenant_id', $tenant)->count())->toBe(5, 'departments')
+            ->and($db->table('departments')->where('tenant_id', $tenant)->whereNull('parent_id')->count())->toBe(1, 'one root')
+            ->and($db->table('employees')->where('tenant_id', $tenant)->count())->toBe(15, 'employees')
+            ->and($db->table('roles')->where('tenant_id', $tenant)->count())->toBe(3, 'roles')
+            ->and($db->table('tenant_users')->where('tenant_id', $tenant)->where('is_owner', true)->count())->toBe(1, 'owner');
+    }
+})->group('db', 'tenant');
+
+it('leaves no tenant context behind after seeding', function () {
+    Artisan::call('db:seed', ['--class' => DemoDataSeeder::class, '--force' => true]);
+
+    expect(app(TenantContext::class)->current())->toBeNull()
+        ->and(app()->bound(TenantContext::CONTAINER_KEY))->toBeFalse();
+
+    // The application connection sees no tenant rows now: the database setting did not outlive the transactions.
+    expect(DB::connection('pgsql')->table('departments')->count())->toBe(0);
+})->group('db', 'tenant', 'sec');
+
+it('keeps the tenants apart while seeding', function () {
+    Artisan::call('db:seed', ['--class' => DemoDataSeeder::class, '--force' => true]);
+
+    $tenants = Fx::db()->table('tenants')->pluck('id');
+    $departments = Fx::db()->table('departments')->count();
+
+    foreach ($tenants as $tenant) {
+        $visible = app(TenantContext::class)->run($tenant, fn () => DB::connection('pgsql')->table('departments')->count());
+
+        expect($visible)->toBe(5);
+    }
+
+    expect($departments)->toBe(5 * $tenants->count());
+})->group('db', 'tenant', 'rls');
+
+it('seeds nothing in production', function () {
+    app()->instance('env', 'production');
+
+    try {
+        (new DatabaseSeeder)->run();
+    } finally {
+        app()->instance('env', 'testing');
+    }
+
+    expect(Fx::db()->table('tenants')->count())->toBe(0);
+})->group('db');

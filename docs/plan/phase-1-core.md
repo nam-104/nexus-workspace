@@ -61,9 +61,9 @@ P1-00 ─┬─ P1-01 ─┬─ P1-03 ── P1-04 ── P1-05 ─┬─ P1-06
 - **Kiểm tra chéo:** kết nối qua PgBouncer vẫn dùng đúng 3 role; `composer test:smoke` vẫn xanh.
 - **Xong khi:** hai nhóm kết nối app và admin tách bạch; `nexus_owner` có thể gán owner hàm cho `nexus_rls_bypass`; có tài liệu cách provisioning cho môi trường mới.
 
-### P1-03 · Migration, constraint, RLS (kèm test CSDL) — `Chờ kiểm tra`
+### P1-03 · Migration, constraint, RLS (kèm test CSDL) — `Xong`
 
-> **Ghi nhận khi thực hiện (31/10/2026):** migration chạy được ngay lần đầu trên PostgreSQL 18. Test CSDL nằm ở `backend/tests/Schema/` (lớp `SchemaTestCase`, mỗi test bắt đầu bằng `migrate:fresh` qua `nexus_owner`). Test catalog phát hiện thêm index khoá ngoại ngoài danh sách kế hoạch (`role_permissions(permission_id)`); test đối chiếu phát hiện lệch kiểu và default cột thời gian giữa migration và file SQL (đã thống nhất `timestamptz(6) NOT NULL DEFAULT CURRENT_TIMESTAMP`). Đã làm hỏng có chủ đích 4 lần và test bắt được cả 4. Bằng chứng: [docs/evidence/P1-03/index.md](../evidence/P1-03/index.md). Chờ CI.
+> **Ghi nhận khi thực hiện (31/10/2026):** migration chạy được ngay lần đầu trên PostgreSQL 18. Test CSDL nằm ở `backend/tests/Schema/` (lớp `SchemaTestCase`, mỗi test bắt đầu bằng `migrate:fresh` qua `nexus_owner`). Test catalog phát hiện thêm index khoá ngoại ngoài danh sách kế hoạch (`role_permissions(permission_id)`); test đối chiếu phát hiện lệch kiểu và default cột thời gian giữa migration và file SQL (đã thống nhất `timestamptz(6) NOT NULL DEFAULT CURRENT_TIMESTAMP`). Đã làm hỏng có chủ đích 4 lần và test bắt được cả 4. Bằng chứng: [docs/evidence/P1-03/index.md](../evidence/P1-03/index.md). CI xanh ở commit `d369c15`.
 - **Phụ thuộc:** P1-01, P1-02.
 - **Việc làm:**
   1. Chạy migration hiện có bằng `nexus_owner`; sửa lỗi phát sinh khi chạy thật lần đầu.
@@ -82,7 +82,9 @@ P1-00 ─┬─ P1-01 ─┬─ P1-03 ── P1-04 ── P1-05 ─┬─ P1-06
 - **Kiểm tra chéo:** quyền của `nexus_app` (P1-02) đủ để chạy các test này; test canh gác vẫn xanh.
 - **Xong khi:** toàn bộ thẻ `db` và `rls` xanh trên PostgreSQL thật; migration và SQL tham chiếu không lệch.
 
-### P1-04 · Model, factory, trait — `Chưa làm`
+### P1-04 · Model, factory, trait — `Chờ kiểm tra`
+
+> **Ghi nhận khi thực hiện (31/10/2026):** 7 model đúng module (cần dựng thêm khung module Organization và HRM), 7 factory ở `database/factories/`, `DemoDataSeeder`, và thành phần dùng chung `Shared/MultiTenancy/TenantContext` (vòng lặp đặt tenant trong transaction, có test). **UUID chốt là UUIDv7 ở cả hai phía** (xem [shared-foundation.md](../architecture/shared-foundation.md) mục 7; bỏ `uuid-ossp`, yêu cầu PostgreSQL ≥ 18). Quan hệ chéo module không khai báo (dùng cột `*_id` và contract về sau); pivot `role_permissions`, `user_roles` để P1-10. `config/auth.php` trỏ tới model `User` mới nên không còn phải bỏ qua lỗi PHPStan tạm. Làm hỏng có chủ đích 4 lần, test bắt được cả 4. Bằng chứng: [docs/evidence/P1-04/index.md](../evidence/P1-04/index.md). Chờ CI.
 - **Phụ thuộc:** P1-03.
 - **Việc làm:**
   1. Model `Tenant`, `User`, `TenantUser`, `Employee`, `Department`, `Role`, `Permission` đặt đúng module theo bảng sở hữu ở blueprint: `User` ở Identity; `Tenant`, `TenantUser` ở Tenant; `Role`, `Permission` ở Authorization; `Department` ở Organization; `Employee` ở HRM. Model nằm ở `Infrastructure/Persistence/Models`, chỉ chứa quan hệ, scope, cast. Quan hệ chéo module (vd. `TenantUser` tới `Employee`) không khai báo bằng Model của module kia: dùng contract hoặc truy vấn qua Query của module sở hữu. Soft delete.
@@ -97,7 +99,7 @@ P1-00 ─┬─ P1-01 ─┬─ P1-03 ── P1-04 ── P1-05 ─┬─ P1-06
 ### P1-05 · Tenant kernel (context, IdentifyTenant) — `Chưa làm`
 - **Phụ thuộc:** P1-04.
 - **Việc làm:**
-  1. `TenantContext` (giữ tenant hiện tại, bind vào container).
+  1. `TenantContext` đã có từ P1-04 (`run()` đặt tenant cho container và PostgreSQL trong một transaction, có test); P1-05 dùng nó trong `IdentifyTenant` thay vì lặp lại logic.
   2. Nối `IdentifyTenant` vào nhóm route tenant, chạy sau xác thực; cấu hình base domain cho nhánh subdomain.
   3. Hoàn thiện luồng theo mục 2 của tài liệu nguyên tắc (membership mỗi request, tenant `ACTIVE`).
   4. Route mẫu `GET /api/v1/ping-tenant` để test middleware.

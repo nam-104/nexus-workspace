@@ -33,8 +33,8 @@ Mỗi phase kết thúc bằng một **task Gate** (kiểm tra toàn phase, ch�
 | P1-00 | Chuẩn bị môi trường | - | Xong | 11/11 kiểm tra đạt (`scripts\check-env.ps1`): PHP 8.5.12, Composer 2.11.1, Node 24, Docker Engine 29.9.2 trong WSL2, PostgreSQL 18.6 trực tiếp và qua PgBouncer, Redis, Mailpit; README và `docker-compose.yml` đã có |
 | P1-01 | Khởi tạo Laravel, công cụ chất lượng, CI | P1-00 | Xong | [Bằng chứng](../evidence/P1-01/index.md): CI xanh (backend, frontend, compose), Composer Audit sạch, 34 test, arch 10/10, Deptrac 0 vi phạm, độ phủ đo trên Linux (56,5%). Còn mở: `IdentifyTenant` và độ phủ `Shared`, xử lý ở P1-05 |
 | P1-02 | Provisioning role và quyền CSDL | P1-00 | Xong | [Bằng chứng](../evidence/P1-02/index.md): idempotent, `nexus_app` bị chặn DROP/ALTER/tắt RLS, test canh gác thất bại khi đổi sang owner, owner đổi được chủ hàm, 3 role qua PgBouncer, 44 test; CI xanh (f07cdac) |
-| P1-03 | Migration, constraint, RLS (kèm test CSDL) | P1-01, P1-02 | Chờ kiểm tra | [Bằng chứng](../evidence/P1-03/index.md): cục bộ đạt (migrate fresh/rollback lặp, 5 composite FK, partial unique, CHECK, RLS 6 bảng, `list_user_tenants`, schema khớp file SQL, mọi FK có index; 77 test; làm hỏng có chủ đích bắt được 4/4). Chờ CI |
-| P1-04 | Model, factory, trait | P1-03 | Chưa làm | |
+| P1-03 | Migration, constraint, RLS (kèm test CSDL) | P1-01, P1-02 | Xong | [Bằng chứng](../evidence/P1-03/index.md): migrate fresh/rollback lặp, 5 composite FK, partial unique, CHECK, RLS 6 bảng, `list_user_tenants`, schema khớp file SQL, mọi FK có index; 77 test; làm hỏng có chủ đích bắt được 4/4; CI xanh (d369c15) |
+| P1-04 | Model, factory, trait | P1-03 | Chờ kiểm tra | [Bằng chứng](../evidence/P1-04/index.md): 7 model, 7 factory, seeder chạy ngoài transaction, `TenantContext`, UUIDv7 (chốt), đăng nhập bằng `password_hash`; 122 test, lint sạch; làm hỏng có chủ đích bắt được 4/4. Chờ CI |
 | P1-05 | Tenant kernel (context, IdentifyTenant) | P1-04 | Chưa làm | |
 | P1-06 | Cache, queue, storage theo tenant | P1-05 | Chưa làm | |
 | P1-07 | Xác thực Web (Sanctum SPA) | P1-05 | Chưa làm | |
