@@ -1,0 +1,59 @@
+# Nexus Workspace - Quy ước API
+
+Áp dụng cho mọi endpoint của `backend/`. Chốt ở task P1-01; phần mã hỗ trợ phân trang và whitelist viết ở P1-10 (endpoint danh sách đầu tiên). Liên quan: [performance-guidelines.md](performance-guidelines.md), [tenant-isolation.md](../security/tenant-isolation.md), [security-policy.md](../security/security-policy.md).
+
+## 1. Cơ bản
+
+- Tiền tố `/api/v1`. Route của mỗi module nằm ở `app/Modules/<Module>/Presentation/Http/routes.php` và được nạp tự động dưới tiền tố này.
+- Mọi phản hồi là JSON (kể cả lỗi và 404 của route lạ).
+- Tenant: header `X-Tenant-ID` hoặc subdomain, chỉ là **yêu cầu chọn workspace**; quyền luôn kiểm tra lại mỗi request. Không nhận `tenant_id` từ body hay query.
+- Dữ liệu trả về **có cấu trúc** (xem [shared-foundation.md](shared-foundation.md) mục 5): thời điểm ở UTC ISO 8601, tiền là số nguyên đơn vị nhỏ nhất kèm mã tiền tệ. Chỉ trả dữ liệu qua API Resource, không trả thẳng Model.
+
+## 2. Định dạng lỗi thống nhất
+
+```json
+{ "error": { "code": "validation_failed", "message": "The given data was invalid.", "details": { "fields": { "email": ["Required."] } } } }
+```
+
+`code` là chuỗi `snake_case` ổn định để frontend dựa vào (không dựa vào `message`). `details` chỉ có khi cần.
+
+| HTTP | `code` | Khi nào |
+| :-: | :--- | :--- |
+| 422 | `validation_failed` | Dữ liệu không hợp lệ; `details.fields` liệt kê từng trường |
+| 401 | `unauthenticated` | Chưa đăng nhập hoặc token hết hạn |
+| 403 | `forbidden` | Có tenant nhưng thiếu permission hoặc ngoài data scope |
+| 404 | `not_found` | Không có resource, **hoặc resource của tenant khác** (không lộ sự tồn tại) |
+| 405 | `method_not_allowed` | Sai phương thức HTTP |
+| 429 | `too_many_requests` | Vượt giới hạn tần suất |
+| 409 / 422 / 403 | mã nghiệp vụ riêng, ví dụ `seat_limit_reached` | Vi phạm quy tắc nghiệp vụ, xem mục 3 |
+| 500 | `server_error` | Lỗi không lường trước; ngoài chế độ debug không lộ thông điệp nội bộ |
+
+Triển khai: `App\Shared\Exceptions\ApiErrorRenderer` (đăng ký ở `bootstrap/app.php`). Test: `tests/Feature/ApiErrorFormatTest.php`.
+
+## 3. Lỗi nghiệp vụ
+
+Quy tắc nghiệp vụ bị vi phạm thì UseCase ném `App\Shared\Exceptions\BusinessException` với mã lỗi riêng:
+
+```php
+throw new BusinessException('seat_limit_reached', 'No seats left.', 409, ['limit' => 10]);
+```
+
+Chỉ cho phép 3 mã HTTP: **422** (quy tắc không thỏa), **409** (xung đột với trạng thái hiện tại), **403** (không được phép theo nghiệp vụ). Ném trong UseCase, không ném trong Controller. Phân biệt với validation request (kiểu, độ dài, bắt buộc) nằm ở FormRequest.
+
+Mã lỗi nghiệp vụ mới được ghi vào OpenAPI của endpoint tương ứng.
+
+## 4. Danh sách và phân trang
+
+```json
+{ "data": [], "meta": { "current_page": 1, "per_page": 20, "total": 150 } }
+```
+
+- `per_page` mặc định 20, **tối đa 100** (vượt thì cắt về 100).
+- Danh sách tăng liên tục (activity, thông báo, audit) ưu tiên cursor pagination; khi không cần tổng thì dùng `simplePaginate`/cursor để tránh `COUNT()` đắt.
+- Lọc và sắp xếp: `?filter[status]=ACTIVE&sort=-created_at`. Mỗi tài nguyên khai báo **whitelist** cột được lọc/sắp xếp; cột ngoài whitelist trả **422** `validation_failed` (không âm thầm bỏ qua).
+
+## 5. Tài liệu OpenAPI
+
+- Công cụ: Scribe (`knuckleswtf/scribe`). Cấu hình `backend/config/scribe.php`: route `api/v1/*`, xuất tĩnh vào `backend/public/docs/` (không commit, là sản phẩm build).
+- Sinh: `php artisan scribe:generate`; đặc tả ở `public/docs/openapi.yaml`.
+- Từ P1-07, test hợp đồng (thẻ `contract`) đối chiếu phản hồi với đặc tả này; frontend dùng chung đặc tả để không lệch.

@@ -1,0 +1,21 @@
+includes:
+    - vendor/larastan/larastan/extension.neon
+    - vendor/pestphp/pest/extension.neon
+
+parameters:
+    level: 8
+    paths:
+        - app
+        - bootstrap
+        - database
+        - routes
+        - tests
+    tmpDir: storage/framework/phpstan
+    ignoreErrors:
+        # Temporary (task P1-04): the User model of the Identity module does not exist yet, so the
+        # authenticated user type cannot be resolved. Remove this entry when the model is added;
+        # PHPStan fails if the entry no longer matches, so it cannot be forgotten.
+        -
+            message: '#unknown class App\\Models\\User#'
+            identifier: class.notFound
+            path: app/Shared/MultiTenancy/Middleware/IdentifyTenant.php

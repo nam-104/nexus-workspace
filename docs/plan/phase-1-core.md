@@ -27,7 +27,13 @@ P1-00 ─┬─ P1-01 ─┬─ P1-03 ── P1-04 ── P1-05 ─┬─ P1-06
 - **Kiểm tra chéo:** không có (task đầu tiên).
 - **Xong khi:** một lệnh dựng được môi trường từ máy sạch; README đủ bước; phiên bản các thành phần đã được ghi lại.
 
-### P1-01 · Khởi tạo Laravel, công cụ chất lượng, CI — `Chưa làm`
+### P1-01 · Khởi tạo Laravel, công cụ chất lượng, CI — `Chờ kiểm tra`
+
+> **Ghi nhận khi thực hiện (31/10/2026):** Laravel 13.39, Pest 5.3, Larastan 3.13 (mức 8), Deptrac 4.7 (gói `deptrac/deptrac`; `qossmic/deptrac` 2.x đã cũ, không chạy ổn trên PHP 8.5), Infection 0.35, Scribe 5.11.
+> - `skip_violations` cho `IdentifyTenant` **không cần**: nó đọc bảng bằng `DB::table`, Deptrac không thấy (không có phụ thuộc class). Vi phạm được canh bằng test `tests/Architecture/ModuleBoundariesTest.php` với danh sách ngoại lệ có ghi chú, gỡ ở P1-05.
+> - Độ phủ `app/Shared` **chưa chặn `--min=90` ở CI**: `IdentifyTenant` chưa có test (cần CSDL, làm ở P1-05). `composer coverage` hiện chỉ báo cáo; P1-05 bật `--min=90`.
+> - Các script `test:db|rls|tenant|sec|auth|rbac|scope|contract` dùng `--do-not-fail-on-empty-test-suite` vì nhóm còn rỗng; **Gate P1-16 kiểm tra mỗi nhóm có ít nhất một test**.
+> - PCOV chưa cài trên máy dev (Windows), độ phủ đo ở CI (Linux). CI chưa chạy cho tới khi push.
 - **Phụ thuộc:** P1-00.
 - **Việc làm:**
   1. Tạo dự án Laravel **trong `backend/`**, giữ nguyên `backend/app/Shared/MultiTenancy/...`, `backend/database/migrations/...`, `docs/` đã có (repo gồm `backend/`, `frontend/`, `docs/`, `docker/` theo [architecture-blueprint.md](../architecture/architecture-blueprint.md)).
@@ -100,7 +106,7 @@ P1-00 ─┬─ P1-01 ─┬─ P1-03 ── P1-04 ── P1-05 ─┬─ P1-06
   - Context không rò giữa hai request liên tiếp (cùng worker và qua PgBouncer).
   - Exception giữa request thì transaction rollback và container sạch.
 - **Kiểm tra chéo:** `arch` xanh (`Shared` không còn phụ thuộc module); `db`, `rls`, `tenant` (mức model) xanh; `TenantScope` và `BelongsToTenant` hoạt động trong request thật; transaction bọc request không làm hỏng test dùng `RefreshDatabase`.
-- **Xong khi:** thẻ `tenant` xanh kể cả qua PgBouncer.
+- **Xong khi:** thẻ `tenant` xanh kể cả qua PgBouncer; `IdentifyTenant` có test và `composer coverage` bật `--min=90` cho `app/Shared`; test `ModuleBoundariesTest` không còn ngoại lệ cho `IdentifyTenant`.
 
 ### P1-06 · Cache, queue, storage theo tenant — `Chưa làm`
 - **Phụ thuộc:** P1-05.
@@ -215,4 +221,4 @@ P1-00 ─┬─ P1-01 ─┬─ P1-03 ── P1-04 ── P1-05 ─┬─ P1-06
 - **Việc làm:** chạy toàn bộ test trên matrix trình duyệt (Chromium, Firefox, WebKit); Infection cho `app/Shared` và lớp phân quyền; **route sweep truy cập chéo tenant** (mọi route có tham số resource, mục tiêu 100% bị chặn, thẻ `sec`); đo đường cơ sở hiệu năng (k6, `EXPLAIN ANALYZE` trên bộ dữ liệu lớn chuẩn ở [performance-guidelines.md](../architecture/performance-guidelines.md), ghi số đo vào bằng chứng); kịch bản tấn công thủ công (giả mạo tenant, IDOR, SQL injection qua header, mass assignment, token chéo tenant, brute force); k6 tải cơ bản nhiều tenant song song; rà tài liệu (kiến trúc, schema, OpenAPI, README) khớp code; cập nhật `architecture_review.md` và bảng tiến độ.
 - **Kiểm tra task:** MSI ≥ 70% ở phần đã nêu; không lẫn dữ liệu tenant dưới tải; mọi mục ở mục 6 của tài liệu nguyên tắc đạt cho mọi bảng, endpoint, màn hình của phase.
 - **Kiểm tra chéo:** chạy `all` từ máy sạch (xoá volume, dựng lại, `migrate:fresh`, seed, test) để chắc chắn kết quả không phụ thuộc trạng thái cũ.
-- **Xong khi:** báo cáo `docs/evidence/P1-16/` đầy đủ; gắn tag `v0.1.0` (khi bạn cho phép).
+- **Xong khi:** báo cáo `docs/evidence/P1-16/` đầy đủ; **mỗi nhóm test (`smoke`, `arch`, `db`, `rls`, `tenant`, `sec`, `auth`, `rbac`, `scope`, `contract`) có ít nhất một test** (các script `test:*` đang cho phép nhóm rỗng); gắn tag `v0.1.0` (khi bạn cho phép).

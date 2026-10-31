@@ -1,0 +1,93 @@
+{
+    "$schema": "https://getcomposer.org/schema.json",
+    "name": "nexus/backend",
+    "type": "project",
+    "description": "Nexus Workspace API (Laravel, PostgreSQL, multi-tenant).",
+    "keywords": ["laravel", "saas", "multi-tenant"],
+    "license": "proprietary",
+    "require": {
+        "php": "^8.3",
+        "laravel/framework": "^13.17",
+        "laravel/tinker": "^3.0"
+    },
+    "require-dev": {
+        "deptrac/deptrac": "^4.7",
+        "fakerphp/faker": "^1.23",
+        "infection/infection": "^0.35.8",
+        "knuckleswtf/scribe": "^5.11",
+        "larastan/larastan": "^3.13",
+        "laravel/pail": "^1.2.5",
+        "laravel/pao": "^1.0.6",
+        "laravel/pint": "^1.27",
+        "mockery/mockery": "^1.6",
+        "nunomaduro/collision": "^8.6",
+        "pestphp/pest": "^5.3",
+        "pestphp/pest-plugin-laravel": "^5.0"
+    },
+    "autoload": {
+        "psr-4": {
+            "App\\": "app/",
+            "Database\\Factories\\": "database/factories/",
+            "Database\\Seeders\\": "database/seeders/"
+        }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "Tests\\": "tests/"
+        }
+    },
+    "scripts": {
+        "lint": [
+            "pint --test",
+            "phpstan analyse --memory-limit=1G --no-progress",
+            "deptrac analyse --no-progress"
+        ],
+        "fix": "pint",
+        "test:smoke": "pest --group=smoke",
+        "test:arch": [
+            "pest --group=arch",
+            "deptrac analyse --no-progress"
+        ],
+        "test:db": "pest --group=db --do-not-fail-on-empty-test-suite",
+        "test:rls": "pest --group=rls --do-not-fail-on-empty-test-suite",
+        "test:tenant": "pest --group=tenant --do-not-fail-on-empty-test-suite",
+        "test:sec": "pest --group=sec --do-not-fail-on-empty-test-suite",
+        "test:auth": "pest --group=auth --do-not-fail-on-empty-test-suite",
+        "test:rbac": "pest --group=rbac --do-not-fail-on-empty-test-suite",
+        "test:scope": "pest --group=scope --do-not-fail-on-empty-test-suite",
+        "test:contract": "pest --group=contract --do-not-fail-on-empty-test-suite",
+        "test:all": "pest",
+        "coverage": "pest --coverage",
+        "mutation": "infection --threads=4 --show-mutations",
+        "post-autoload-dump": [
+            "Illuminate\\Foundation\\ComposerScripts::postAutoloadDump",
+            "@php artisan package:discover --ansi"
+        ],
+        "post-root-package-install": [
+            "@php -r \"file_exists('.env') || copy('.env.example', '.env');\""
+        ],
+        "post-create-project-cmd": [
+            "@php artisan key:generate --ansi"
+        ],
+        "pre-package-uninstall": [
+            "Illuminate\\Foundation\\ComposerScripts::prePackageUninstall"
+        ]
+    },
+    "extra": {
+        "laravel": {
+            "dont-discover": []
+        }
+    },
+    "config": {
+        "optimize-autoloader": true,
+        "preferred-install": "dist",
+        "sort-packages": true,
+        "allow-plugins": {
+            "pestphp/pest-plugin": true,
+            "php-http/discovery": true,
+            "infection/extension-installer": true
+        }
+    },
+    "minimum-stability": "stable",
+    "prefer-stable": true
+}

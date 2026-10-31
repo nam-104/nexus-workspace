@@ -19,15 +19,15 @@ trait BelongsToTenant
     protected static function bootBelongsToTenant(): void
     {
         // 1. Register global scope for query filtering
-        static::addGlobalScope(new TenantScope());
+        static::addGlobalScope(new TenantScope);
 
         // 2. Automatically set tenant_id when creating new record
         static::creating(function ($model) {
             if (empty($model->tenant_id)) {
                 $tenantId = app()->bound('current_tenant_id') ? app('current_tenant_id') : null;
 
-                if (!$tenantId) {
-                    throw new TenantContextNotFoundException('Cannot create ' . $model::class . ' without a tenant context.');
+                if (! $tenantId) {
+                    throw new TenantContextNotFoundException('Cannot create '.$model::class.' without a tenant context.');
                 }
 
                 $model->tenant_id = $tenantId;

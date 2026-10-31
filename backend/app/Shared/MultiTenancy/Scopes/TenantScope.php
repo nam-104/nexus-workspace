@@ -15,6 +15,9 @@ use Illuminate\Database\Eloquent\Scope;
  *
  * Fails closed: without a tenant context the query is refused instead of running unfiltered.
  */
+/**
+ * @implements Scope<Model>
+ */
 class TenantScope implements Scope
 {
     /**
@@ -24,10 +27,10 @@ class TenantScope implements Scope
     {
         $tenantId = app()->bound('current_tenant_id') ? app('current_tenant_id') : null;
 
-        if (!$tenantId) {
-            throw new TenantContextNotFoundException();
+        if (! $tenantId) {
+            throw new TenantContextNotFoundException;
         }
 
-        $builder->where($model->getTable() . '.tenant_id', '=', $tenantId);
+        $builder->where($model->getTable().'.tenant_id', '=', $tenantId);
     }
 }

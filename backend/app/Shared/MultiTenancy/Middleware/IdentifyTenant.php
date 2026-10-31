@@ -27,16 +27,16 @@ class IdentifyTenant
     {
         $tenantId = $this->resolveTenantId($request);
 
-        if (!$tenantId) {
+        if (! $tenantId) {
             return response()->json([
                 'error' => 'Tenant identification failed',
-                'message' => 'A valid X-Tenant-ID header or active tenant subdomain is required'
+                'message' => 'A valid X-Tenant-ID header or active tenant subdomain is required',
             ], Response::HTTP_BAD_REQUEST);
         }
 
         $user = $request->user();
 
-        if (!$user) {
+        if (! $user) {
             return response()->json(['error' => 'Unauthenticated'], Response::HTTP_UNAUTHORIZED);
         }
 
@@ -55,7 +55,7 @@ class IdentifyTenant
                     ->whereNull('deleted_at')
                     ->exists();
 
-                if (!$isMember) {
+                if (! $isMember) {
                     return response()->json(['error' => 'Forbidden'], Response::HTTP_FORBIDDEN);
                 }
 
@@ -79,7 +79,7 @@ class IdentifyTenant
         if ($request->hasHeader('X-Tenant-ID')) {
             $id = $request->header('X-Tenant-ID');
 
-            if (!is_string($id) || !Str::isUuid($id)) {
+            if (! is_string($id) || ! Str::isUuid($id)) {
                 return null;
             }
 

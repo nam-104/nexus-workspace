@@ -34,6 +34,23 @@ powershell -File scripts\dev-down.ps1   # tắt (thêm -Volumes để xoá dữ 
 
 Tất cả chỉ mở trên `127.0.0.1`. Mật khẩu nằm trong `.env`.
 
+## Backend (`backend/`)
+
+Laravel 13 (PHP 8.5), Pest 5, Larastan (mức 8), Deptrac, Infection, Scribe. Chạy trong `backend/`:
+
+```powershell
+composer install
+copy .env.example .env; php artisan key:generate   # đặt DB_PASSWORD trong .env
+composer lint            # Pint + PHPStan + Deptrac
+composer test:smoke      # bộ nhanh, chạy sau mọi thay đổi
+composer test:arch       # ranh giới module (Pest arch + Deptrac)
+composer test:all        # toàn bộ test (nhóm db, rls, tenant... cần PostgreSQL, xem docker-compose)
+composer fix             # Pint tự sửa định dạng
+php artisan scribe:generate   # sinh tài liệu OpenAPI vào public/docs (không commit)
+```
+
+Các nhóm test (`test:db`, `test:rls`, `test:tenant`, `test:sec`, `test:auth`, `test:rbac`, `test:scope`, `test:contract`) và ý nghĩa của chúng: [docs/plan/00-nguyen-tac-va-kiem-thu.md](docs/plan/00-nguyen-tac-va-kiem-thu.md). Quy ước API: [docs/architecture/api-conventions.md](docs/architecture/api-conventions.md). CI: [.github/workflows/ci.yml](.github/workflows/ci.yml).
+
 ## Xử lý sự cố
 
 - **Container dừng sau một lúc không dùng:** WSL tự tắt khi rảnh. Kiểm tra `vmIdleTimeout` trong `.wslconfig`, rồi chạy lại `scripts\dev-up.ps1`.

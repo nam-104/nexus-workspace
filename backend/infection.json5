@@ -1,0 +1,16 @@
+{
+    "$schema": "vendor/infection/infection/resources/schema.json",
+    "source": {
+        "directories": ["app/Shared", "app/Modules"]
+    },
+    "logs": {
+        "text": "storage/logs/infection.log"
+    },
+    // Targets (docs/plan/00-nguyen-tac-va-kiem-thu.md): MSI >= 70% for app/Shared and the authorization layer,
+    // checked at each phase Gate. Run: composer mutation (needs a coverage driver: pcov or xdebug).
+    "minMsi": 70,
+    "minCoveredMsi": 70,
+    "mutators": {
+        "@default": true
+    }
+}

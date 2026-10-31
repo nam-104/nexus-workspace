@@ -29,7 +29,7 @@ Mỗi phase kết thúc bằng một **task Gate** (kiểm tra toàn phase, ch�
 | Task | Tên | Phụ thuộc | Trạng thái | Bằng chứng |
 | :-: | :--- | :--- | :-: | :--- |
 | P1-00 | Chuẩn bị môi trường | - | Xong | 11/11 kiểm tra đạt (`scripts\check-env.ps1`): PHP 8.5.12, Composer 2.11.1, Node 24, Docker Engine 29.9.2 trong WSL2, PostgreSQL 18.6 trực tiếp và qua PgBouncer, Redis, Mailpit; README và `docker-compose.yml` đã có |
-| P1-01 | Khởi tạo Laravel, công cụ chất lượng, CI | P1-00 | Chưa làm | |
+| P1-01 | Khởi tạo Laravel, công cụ chất lượng, CI | P1-00 | Chờ kiểm tra | Local: `composer lint` (Pint, PHPStan mức 8, Deptrac) và 34 test đạt; test kiến trúc đã thử vi phạm cố ý và bắt được. Chờ CI chạy thật sau khi push; chưa đo độ phủ (PCOV chỉ có ở CI) |
 | P1-02 | Provisioning role và quyền CSDL | P1-00 | Chưa làm | |
 | P1-03 | Migration, constraint, RLS (kèm test CSDL) | P1-01, P1-02 | Chưa làm | |
 | P1-04 | Model, factory, trait | P1-03 | Chưa làm | |
