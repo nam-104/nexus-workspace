@@ -1,6 +1,6 @@
 # Bằng chứng P1-06 - Cache, queue, storage theo tenant
 
-Trạng thái: **đang làm**. Đã xong (CI xanh): 06.1 (cache + Redis), 06.2 (storage). Xong cục bộ, chờ CI: 06.3 (queue). Chưa làm: 06.4 scheduler/command.
+Trạng thái: **đang làm**. Đã xong (CI xanh): 06.1 (cache + Redis), 06.2 (storage), 06.3 (queue). Xong cục bộ, chờ CI: 06.4 (scheduler/command).
 
 ## P1-06.1 - Tenant cache trên Redis thật (cục bộ và CI xanh ở 965b359: 203 test, độ phủ `app/Shared` 98,4%, Redis chạy thật không skip)
 
@@ -76,7 +76,7 @@ Vùng không chứa tenant id (6 lỗi), bỏ kiểm tra symlink (2), cho phép 
 - Ổ không phải local (S3...) chưa thử: bỏ qua kiểm tra link vì không có thư mục thật; kiểm tra đường dẫn vẫn áp dụng. Kiểm tra MIME/nội dung và signed URL để P3-08.
 - Chưa hạn chế dung lượng/số file mỗi tenant (thuộc giới hạn gói, Phase 5).
 
-## P1-06.3 - Tenant queue và vòng đời worker (cục bộ; chờ CI)
+## P1-06.3 - Tenant queue và vòng đời worker (cục bộ và CI xanh ở 5801eab: 270 test, độ phủ `app/Shared` 96,7%, test `queue:work` tiến trình riêng chạy đạt trên Linux)
 
 Thiết kế: tenant **không** do job mang mà do hook của hàng đợi ghi vào payload lúc dispatch (`tenant_id` ở ngoài và trong `data`, vì hook `failed()` chỉ nhận `data`). Worker dùng `TenantAwareCallQueuedHandler` (thay `CallQueuedHandler` của Laravel trong container) để khôi phục tenant bằng `TenantContext::run` (một transaction) cho cả lúc chạy job lẫn `failed()`, rồi dọn.
 
@@ -118,7 +118,48 @@ Không ghi tenant lúc dispatch (2 test), không ghi `data.tenant_id` (9), cho d
 
 ### Điều chưa kiểm chứng
 
-- CI chưa chạy cho 06.3.
 - `queue:work` thật chỉ được thử bằng lệnh `--stop-when-empty` (không thử chế độ chạy lâu dài với `--max-jobs` hay tín hiệu dừng).
 - Job có `ShouldBeUnique`, batch, chain, `SerializesModels` với model có tenant chưa thử.
 - Job bị kill giữa chừng do timeout: transaction của PostgreSQL tự rollback khi kết nối đóng; chưa thử.
+
+## P1-06.4 - Chạy việc cho từng tenant: `TenantRunner` (cục bộ; chờ CI)
+
+Thiết kế: `Shared\Contracts\TenantLister` (module Tenant cài đặt, chỉ liệt kê tenant `ACTIVE`, đọc lười theo từng đoạn 100) cho `Shared\MultiTenancy\TenantRunner`; callback nhận `string $tenantId`, không biết model `Tenant`. Lệnh console dùng trait `RunsForEachTenant` (tùy chọn `--tenant=*` và `--fail-fast`).
+
+Chính sách lỗi: **mặc định chạy tiếp các tenant còn lại**, gom lỗi, kết thúc bằng mã thoát khác 0; `--fail-fast` dừng ở lỗi đầu tiên và liệt kê các tenant chưa tới là "skipped". Mỗi tenant chạy trong một `TenantContext::run` riêng nên việc ghi dữ liệu của tenant lỗi được rollback.
+
+Test ở `tests/Tenancy/TenantRunnerTest.php` (14 test) trên schema thật, qua lệnh Artisan thật và có một ca qua PgBouncer.
+
+| Yêu cầu | Kết quả |
+| :--- | :--- |
+| Mỗi tenant có context độc lập; chỉ tenant `ACTIVE` | Đạt: 3 tenant active được thăm đúng một lần, mỗi lần thấy đúng tenant ở container **và** ở phiên CSDL; `SUSPENDED`/`PENDING`/`EXPIRED` không được thăm; sau cùng context rỗng, `transactionLevel = 0` |
+| Một tenant lỗi không làm rò context sang tenant kế tiếp, không bỏ dở lịch | Đạt: tenant sau tenant lỗi vẫn chạy trong context của chính nó; dữ liệu tenant lỗi được rollback; mã thoát 1 và đầu ra nêu tenant lỗi |
+| Chính sách fail-fast | Đạt: dừng ở lỗi đầu, "0 succeeded, 1 failed, 2 skipped (stopped at the first failure)", không ghi gì |
+| Không chạy lồng trong context của tenant khác | Đạt: từ chối, không chạy gì |
+| `--tenant`: chỉ chạy các tenant được nêu | Đạt: theo thứ tự nêu, bỏ trùng và chuẩn hóa chữ hoa; tenant được nêu mà không active (hoặc không tồn tại) bị ghi là lỗi nhưng các tenant khác vẫn chạy; giá trị sai định dạng bị từ chối **trước khi chạy bất cứ gì** |
+| Tenant bị khóa sau khi danh sách đã đọc | Đạt: được bỏ qua (kiểm tra lại từng tenant ngay trước khi chạy) |
+| Log xác định tenant đang xử lý | Đạt: mỗi dòng log trong lúc chạy có `tenant_id` đúng; báo cáo lỗi được ghi trong context của tenant lỗi nên nêu đúng tenant; sau khi chạy không còn `tenant_id`, giá trị chung có sẵn (request id) vẫn còn, kể cả với kênh log tạo sau đó |
+| Số lượng lớn | Đạt: 120 tenant, mỗi tenant một lần, đúng thứ tự, đọc lười |
+| Qua PgBouncer | Đạt: 6 tenant, một tenant lỗi ở giữa, mỗi lần thấy đúng tenant, phiên sạch sau cùng |
+| Không đường nào khác duyệt danh sách tenant | Đạt: test kiến trúc `TenantIterationRulesTest` |
+
+Tổng cục bộ: `composer lint` sạch; `pest` **285 test, 1155 assertion đạt, 0 bỏ qua** (trước đó 270); `composer audit` sạch; không để sót file tạm.
+
+### Làm hỏng có chủ đích (12 phép; 12 bị bắt sau khi bổ sung 1 test)
+
+Callback chạy ngoài context (6 test), lỗi đầu luôn dừng (3), bỏ fail-fast (1), bỏ từ chối chạy lồng (1), bỏ kiểm tra lại tenant active (2), không đưa tenant vào log (1), không khôi phục context log chung (ban đầu **không** bắt được; xem dưới), bỏ kiểm tra UUID của `--tenant` (3 lỗi), lister liệt kê mọi trạng thái (1), mã thoát luôn thành công (4), không báo cáo lỗi trong context tenant (1), một module tự duyệt tenant (1 test kiến trúc).
+
+### Lỗi và bài học
+
+1. **Phép làm hỏng "không khôi phục context log chung" lúc đầu không bị bắt**: các kênh log đã tạo giữ bản sao riêng của context nên `request_id` còn đó dù mình không khôi phục; phần khôi phục chỉ có tác dụng với kênh tạo sau. Đã thêm kiểm tra bằng một kênh log mới sau khi chạy.
+2. Hằng số khai báo trong trait không truy cập được qua tên trait (PHP); chuyển chuỗi tùy chọn sang lớp `ForEachTenantOptions`.
+3. Hai lỗi trong test của mình: `Artisan::output()` chỉ đọc được một lần (lần gọi thứ hai trả chuỗi rỗng), và thứ tự chạy của `--tenant` là thứ tự được nêu chứ không phải thứ tự sắp xếp.
+4. Báo cáo lỗi lúc đầu bị ghi hai lần (một lần trong context tenant, một lần ở vòng ngoài); đã bỏ lần thứ hai.
+5. Test kiến trúc ban đầu báo nhầm vào chính provider đăng ký contract `TenantLister`; đã thêm provider vào danh sách cho phép, có ghi chú.
+
+### Điều chưa kiểm chứng
+
+- CI chưa chạy cho 06.4.
+- Chưa có tác vụ lập lịch thật dùng trait (mới có lệnh thử nghiệm); `Schedule` của Laravel gọi lệnh bằng tên như bình thường, chưa thử bằng `schedule:run`.
+- Chưa có giới hạn thời gian cho mỗi tenant (một tenant chạy quá lâu giữ cả lịch); cân nhắc khi có tác vụ thật đầu tiên.
+- Chưa chạy song song giữa các tenant (chạy tuần tự có chủ đích).
