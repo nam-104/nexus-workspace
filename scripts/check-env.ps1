@@ -20,7 +20,7 @@ Check "PHP extensions" {
   $missing = $need | Where-Object { $have -notcontains $_ }
   if ($missing) { throw "thiếu: $($missing -join ', ')" }; "đủ $($need.Count)"
 }
-Check "Composer" { (composer --version) -replace ' \d{4}-.*$', '' }
+Check "Composer" { (cmd /c "composer --version 2>nul") -replace ' \d{4}-.*$', '' }
 Check "Node"     { (node -v) }
 Check "Docker Engine + Compose" { "$(docker info --format '{{.ServerVersion}}') / $(docker compose version --short)" }
 Check "Compose services healthy" {
