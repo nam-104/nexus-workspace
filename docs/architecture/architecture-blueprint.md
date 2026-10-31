@@ -198,7 +198,7 @@ Cùng tinh thần feature-based: `frontend/src/modules/<module>/` phản chiếu
 | Thành phần | Vị trí hiện tại | Ghi chú |
 | :--- | :--- | :--- |
 | `TenantScope`, `BelongsToTenant`, `IdentifyTenant`, `TenantContextNotFoundException` | `backend/app/Shared/MultiTenancy/...` | Namespace `App\Shared\MultiTenancy\...` |
-| `IdentifyTenant` đang đọc `tenants`/`tenant_users` bằng `DB::table` | cần đổi (P1-05) | Phải gọi interface trong `Shared\Contracts` (`TenantResolver`, `MembershipVerifier`) do module Tenant cài đặt, để `Shared` không dính module |
+| `IdentifyTenant` đọc `tenants`/`tenant_users` bằng `DB::table` | đã đổi (P1-05) | Gọi interface trong `Shared\Contracts` (`TenantResolver`, `MembershipVerifier`) do module Tenant cài đặt, để `Shared` không dính module |
 | Quan hệ `tenant()` trong `BelongsToTenant` | đã gỡ | `Shared` không được biết model của module; từng model tự khai báo quan hệ tới `Tenant` qua contract hoặc quan hệ ở module Tenant |
 | Migration lõi | `backend/database/migrations/` | Một file, sẽ tách theo module khi thêm bảng |
 | Module nào cũng chưa có code | - | Tạo dần theo [docs/plan/](../plan/README.md) |

@@ -4,9 +4,8 @@
 # - Shared depends on no module.
 # - Layers are listed per module. When a module is added (docs/plan), add its two layers and its ruleset block.
 #
-# Known violation: none is suppressed here. IdentifyTenant reads tenants/tenant_users with DB::table, which
-# Deptrac cannot see (no class dependency); it is tracked by tests/Architecture/ModuleBoundariesTest.php
-# and removed in task P1-05.
+# No violation is suppressed here. Shared reaches module data only through Shared\Contracts (TenantResolver,
+# MembershipVerifier); table reads that Deptrac cannot see are caught by tests/Architecture/ModuleBoundariesTest.php.
 deptrac:
   paths:
     - ./app

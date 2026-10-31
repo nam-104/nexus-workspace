@@ -2,6 +2,10 @@
 
 namespace App\Modules\Tenant\Infrastructure\Providers;
 
+use App\Modules\Tenant\Infrastructure\Services\EloquentMembershipVerifier;
+use App\Modules\Tenant\Infrastructure\Services\EloquentTenantResolver;
+use App\Shared\Contracts\MembershipVerifier;
+use App\Shared\Contracts\TenantResolver;
 use Illuminate\Support\ServiceProvider;
 
 /**
@@ -12,6 +16,7 @@ class ModuleServiceProvider extends ServiceProvider
 {
     public function register(): void
     {
-        //
+        $this->app->bind(TenantResolver::class, EloquentTenantResolver::class);
+        $this->app->bind(MembershipVerifier::class, EloquentMembershipVerifier::class);
     }
 }

@@ -16,6 +16,10 @@ $postgres = [
     'prefix_indexes' => true,
     'search_path' => 'public',
     'sslmode' => env('DB_SSLMODE', 'prefer'),
+    // Behind PgBouncer (transaction pooling) the driver's own DEALLOCATE of a server-side prepared statement fails
+    // and aborts the surrounding transaction (and with it the tenant context). Set DB_EMULATE_PREPARES=true whenever
+    // DB_PORT points to a pooler; pgsql_pooled below always does.
+    'options' => [PDO::ATTR_EMULATE_PREPARES => (bool) env('DB_EMULATE_PREPARES', false)],
 ];
 
 return [
@@ -126,6 +130,7 @@ return [
             'port' => env('DB_POOL_PORT', '6432'),
             'username' => env('DB_USERNAME', 'nexus_app'),
             'password' => env('DB_PASSWORD'),
+            'options' => [PDO::ATTR_EMULATE_PREPARES => true],
         ],
 
         'sqlsrv' => [

@@ -2,6 +2,7 @@
 
 namespace App\Shared\Exceptions;
 
+use App\Shared\MultiTenancy\Exceptions\TenantNotIdentifiedException;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Auth\AuthenticationException;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
@@ -37,6 +38,7 @@ class ApiErrorRenderer
     {
         return match (true) {
             $e instanceof BusinessException => [$e->status, $e->errorCode, $e->getMessage(), $e->details],
+            $e instanceof TenantNotIdentifiedException => [400, 'tenant_not_identified', $e->getMessage(), []],
             $e instanceof ValidationException => [422, 'validation_failed', 'The given data was invalid.', ['fields' => $e->errors()]],
             $e instanceof AuthenticationException => [401, 'unauthenticated', 'Authentication is required.', []],
             $e instanceof AuthorizationException => [403, 'forbidden', 'This action is not permitted.', []],

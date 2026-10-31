@@ -1,0 +1,15 @@
+<?php
+
+namespace App\Shared\Contracts;
+
+/**
+ * Tells whether a user may act in a tenant. Implemented by the Tenant module.
+ * Called on every request; the answer is never cached across requests.
+ */
+interface MembershipVerifier
+{
+    /**
+     * True only for a membership that is ACTIVE and not soft-deleted. Must run inside a tenant context.
+     */
+    public function isActiveMember(string $tenantId, string $userId): bool;
+}

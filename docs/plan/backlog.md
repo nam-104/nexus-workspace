@@ -9,4 +9,3 @@ Mỗi mục có lý do chưa làm và thời điểm nên xem lại. Chuyển th
 | Nâng phiên bản action trong CI (`actions/checkout`, `actions/cache`, `shivammathur/setup-php`) | GitHub cảnh báo Node 20 đang bị ép lên Node 24; chưa ảnh hưởng | Khi tới P1-13 hoặc khi có cảnh báo mới |
 | Nhãn `ubuntu-latest` chuyển sang Ubuntu 26 | GitHub thông báo; chưa ảnh hưởng. Cân nhắc ghim phiên bản runner | Khi CI có thay đổi lớn |
 | Đo độ phủ ở máy dev (cài PCOV trên Windows) | Hệ thống chặn việc tải và nạp DLL; hiện đo độ phủ ở CI Linux | Khi cần, user quyết |
-| Ngưỡng độ phủ `app/Shared` ≥ 90% | `IdentifyTenant` chưa có test (cần CSDL) | P1-05 |

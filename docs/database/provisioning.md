@@ -48,7 +48,7 @@ Script SQL **idempotent**: chạy lại bất cứ lúc nào (đặt lại mật
 
 ## 4. PgBouncer
 
-PgBouncer không giữ mật khẩu superuser. Nó đăng nhập bằng `pgbouncer_auth` và gọi `pgbouncer.get_auth($1)` để lấy băm mật khẩu của `nexus_owner`, `nexus_app`, `nexus_rls_bypass`, rồi xác thực khách theo SCRAM. Hệ quả: **superuser không đăng nhập được qua PgBouncer**, chỉ ba role ứng dụng. Chế độ pool là `transaction` (cần cho thiết kế `set_config(..., true)` theo transaction), có `max_prepared_statements = 100` để prepared statement hoạt động.
+PgBouncer không giữ mật khẩu superuser. Nó đăng nhập bằng `pgbouncer_auth` và gọi `pgbouncer.get_auth($1)` để lấy băm mật khẩu của `nexus_owner`, `nexus_app`, `nexus_rls_bypass`, rồi xác thực khách theo SCRAM. Hệ quả: **superuser không đăng nhập được qua PgBouncer**, chỉ ba role ứng dụng. Chế độ pool là `transaction` (cần cho thiết kế `set_config(..., true)` theo transaction), có `max_prepared_statements = 100`. **Vẫn phải bật `PDO::ATTR_EMULATE_PREPARES` khi ứng dụng đi qua PgBouncer** (kết nối `pgsql_pooled` luôn bật; với `pgsql` đặt `DB_EMULATE_PREPARES=true` khi `DB_PORT` trỏ tới pooler): driver PDO gửi `DEALLOCATE pdo_stmt_N` bằng câu lệnh thường, PgBouncer không theo dõi tên đó nên PostgreSQL báo lỗi và **hủy cả transaction** (mất tenant context). Phát hiện ở P1-05 bằng test qua pooler.
 
 ## 5. Kiểm tra
 

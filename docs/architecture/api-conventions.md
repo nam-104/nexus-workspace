@@ -6,7 +6,8 @@
 
 - Tiền tố `/api/v1`. Route của mỗi module nằm ở `app/Modules/<Module>/Presentation/Http/routes.php` và được nạp tự động dưới tiền tố này.
 - Mọi phản hồi là JSON (kể cả lỗi và 404 của route lạ).
-- Tenant: header `X-Tenant-ID` hoặc subdomain, chỉ là **yêu cầu chọn workspace**; quyền luôn kiểm tra lại mỗi request. Không nhận `tenant_id` từ body hay query.
+- Mỗi phản hồi của nhóm `api` có header `X-Request-ID` (id do client gửi chỉ được giữ nếu 8-64 ký tự `A-Za-z0-9._-`, nếu không thì sinh UUID); id này và `tenant_id` nằm trong mọi dòng log của request.
+- Tenant: header `X-Tenant-ID` hoặc subdomain của `BASE_DOMAIN` (một nhãn duy nhất trước tên miền gốc; header sai định dạng không rơi về subdomain), chỉ là **yêu cầu chọn workspace**; quyền luôn kiểm tra lại mỗi request. Không nhận `tenant_id` từ body hay query.
 - Dữ liệu trả về **có cấu trúc** (xem [shared-foundation.md](shared-foundation.md) mục 5): thời điểm ở UTC ISO 8601, tiền là số nguyên đơn vị nhỏ nhất kèm mã tiền tệ. Chỉ trả dữ liệu qua API Resource, không trả thẳng Model.
 
 ## 2. Định dạng lỗi thống nhất
@@ -20,7 +21,9 @@
 | HTTP | `code` | Khi nào |
 | :-: | :--- | :--- |
 | 422 | `validation_failed` | Dữ liệu không hợp lệ; `details.fields` liệt kê từng trường |
+| 400 | `tenant_not_identified` | Thiếu, sai định dạng, không tồn tại hoặc không `ACTIVE` ở `X-Tenant-ID`/subdomain (một câu trả lời cho mọi trường hợp, không lộ tenant nào tồn tại) |
 | 401 | `unauthenticated` | Chưa đăng nhập hoặc token hết hạn |
+| 403 | `not_a_member` | Đã đăng nhập nhưng không phải thành viên `ACTIVE` của tenant được yêu cầu |
 | 403 | `forbidden` | Có tenant nhưng thiếu permission hoặc ngoài data scope |
 | 404 | `not_found` | Không có resource, **hoặc resource của tenant khác** (không lộ sự tồn tại) |
 | 405 | `method_not_allowed` | Sai phương thức HTTP |

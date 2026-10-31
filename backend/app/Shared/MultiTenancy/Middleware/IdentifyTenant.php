@@ -2,101 +2,108 @@
 
 namespace App\Shared\MultiTenancy\Middleware;
 
+use App\Shared\Contracts\MembershipVerifier;
+use App\Shared\Contracts\TenantResolver;
+use App\Shared\Exceptions\BusinessException;
+use App\Shared\MultiTenancy\Exceptions\RequestRolledBackException;
+use App\Shared\MultiTenancy\Exceptions\TenantNotIdentifiedException;
+use App\Shared\MultiTenancy\TenantContext;
 use Closure;
+use Illuminate\Auth\AuthenticationException;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
- * IdentifyTenant Middleware
+ * Chooses the tenant of a request and proves the user may use it (docs/security/tenant-isolation.md, mục 2).
  *
- * Extracts current tenant from request header (X-Tenant-ID) or HTTP host/subdomain,
- * verifies the authenticated user is an ACTIVE member of that tenant, binds
- * `current_tenant_id` into the Laravel container and sets the PostgreSQL setting used by RLS.
+ * X-Tenant-ID (or the workspace subdomain) is only a request to use a workspace: the tenant must exist and be
+ * ACTIVE, and the authenticated user must be an ACTIVE member of it, checked on every request. Nothing from the
+ * body or query string is used. The request then runs inside TenantContext (one transaction that carries the
+ * row-level security setting), which is rolled back when the request ends in a 5xx.
  *
- * Must run after authentication. The whole request runs in one transaction so the
- * transaction-local setting is visible to every query and never leaks to pooled connections.
+ * Must run after authentication.
  */
 class IdentifyTenant
 {
-    /**
-     * Handle an incoming request.
-     */
+    private const HEADER = 'X-Tenant-ID';
+
+    private const SLUG_PATTERN = '/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/';
+
+    public function __construct(
+        private readonly TenantContext $context,
+        private readonly TenantResolver $tenants,
+        private readonly MembershipVerifier $memberships,
+    ) {}
+
     public function handle(Request $request, Closure $next): Response
     {
-        $tenantId = $this->resolveTenantId($request);
-
-        if (! $tenantId) {
-            return response()->json([
-                'error' => 'Tenant identification failed',
-                'message' => 'A valid X-Tenant-ID header or active tenant subdomain is required',
-            ], Response::HTTP_BAD_REQUEST);
-        }
-
         $user = $request->user();
 
-        if (! $user) {
-            return response()->json(['error' => 'Unauthenticated'], Response::HTTP_UNAUTHORIZED);
+        if ($user === null) {
+            throw new AuthenticationException;
         }
 
+        $tenantId = $this->resolveTenantId($request) ?? throw new TenantNotIdentifiedException;
+
         try {
-            return DB::transaction(function () use ($request, $next, $tenantId, $user) {
-                // 1. Set PostgreSQL setting for Row-Level Security (is_local = true == SET LOCAL, parameter-bound)
-                if (config('database.default') === 'pgsql') {
-                    DB::statement("SELECT set_config('app.current_tenant_id', ?, true)", [$tenantId]);
+            return $this->context->run($tenantId, function () use ($request, $next, $tenantId, $user) {
+                if (! $this->memberships->isActiveMember($tenantId, (string) $user->getAuthIdentifier())) {
+                    throw new BusinessException('not_a_member', 'You are not a member of this workspace.', 403);
                 }
 
-                // 2. Membership check (RLS already narrows tenant_users to this tenant)
-                $isMember = DB::table('tenant_users')
-                    ->where('tenant_id', $tenantId)
-                    ->where('user_id', $user->getAuthIdentifier())
-                    ->where('status', 'ACTIVE')
-                    ->whereNull('deleted_at')
-                    ->exists();
+                Log::shareContext(['tenant_id' => $tenantId]);
 
-                if (! $isMember) {
-                    return response()->json(['error' => 'Forbidden'], Response::HTTP_FORBIDDEN);
+                $response = $next($request);
+
+                if ($response->getStatusCode() >= 500) {
+                    throw new RequestRolledBackException($response);
                 }
 
-                // 3. Bind current tenant ID into Laravel container
-                app()->instance('current_tenant_id', $tenantId);
-
-                return $next($request);
+                return $response;
             });
-        } finally {
-            // Octane / long-lived workers: never keep the tenant between requests
-            app()->forgetInstance('current_tenant_id');
+        } catch (RequestRolledBackException $e) {
+            return $e->response;
         }
     }
 
     /**
-     * Resolve Tenant ID from HTTP Request (Header or Subdomain). Only ACTIVE tenants resolve.
+     * The header wins over the subdomain; a malformed header is never repaired by falling back.
      */
-    protected function resolveTenantId(Request $request): ?string
+    private function resolveTenantId(Request $request): ?string
     {
-        // Strategy A: Custom HTTP Header
-        if ($request->hasHeader('X-Tenant-ID')) {
-            $id = $request->header('X-Tenant-ID');
+        if ($request->headers->has(self::HEADER)) {
+            $id = $request->headers->get(self::HEADER);
 
-            if (! is_string($id) || ! Str::isUuid($id)) {
-                return null;
-            }
-
-            return DB::table('tenants')->where('id', $id)->where('status', 'ACTIVE')->value('id');
+            return is_string($id) && Str::isUuid($id) ? $this->tenants->activeIdById(strtolower($id)) : null;
         }
 
-        // Strategy B: Subdomain Resolution
-        $host = $request->getHost();
-        $parts = explode('.', $host);
+        $slug = $this->subdomain($request->getHost());
 
-        if (count($parts) >= 3) {
-            return DB::table('tenants')
-                ->where('slug', $parts[0])
-                ->where('status', 'ACTIVE')
-                ->value('id');
+        return $slug === null ? null : $this->tenants->activeIdBySlug($slug);
+    }
+
+    /**
+     * The single label in front of the base domain ("acme" for "acme.example.com"), or null.
+     */
+    private function subdomain(string $host): ?string
+    {
+        $base = config('tenancy.base_domain');
+
+        if (! is_string($base) || $base === '') {
+            return null;
         }
 
-        return null;
+        $suffix = '.'.strtolower($base);
+        $host = strtolower($host);
+
+        if (! str_ends_with($host, $suffix)) {
+            return null;
+        }
+
+        $slug = substr($host, 0, -strlen($suffix));
+
+        return preg_match(self::SLUG_PATTERN, $slug) === 1 ? $slug : null;
     }
 }

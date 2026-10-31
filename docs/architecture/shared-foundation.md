@@ -58,7 +58,7 @@ Danh sách dưới đây là **bản đồ**, không phải checklist phải xon
 | `Observability/Logging` | Ngữ cảnh log `tenant_id`, `request_id`; không ghi dữ liệu nhạy cảm | P1-05 |
 | `Infrastructure/Cache` | Cache key builder có tiền tố tenant, vô hiệu cache theo phiên bản | P1-06 |
 | `Database/Query` | Phân trang (`per_page` tối đa 100), bộ lọc và sắp xếp qua whitelist | P1-01 chỉ chốt **quy ước** (định dạng `{data, meta}`, giới hạn, mã lỗi 422); **mã helper viết ở P1-10**, khi có endpoint danh sách đầu tiên (không tạo interface khi chưa có triển khai) |
-| `Contracts/TenantResolver`, `Contracts/MembershipVerifier` | Interface để `IdentifyTenant` không đọc bảng của module Tenant; module Tenant cài đặt | P1-05 |
+| `Contracts/TenantResolver`, `Contracts/MembershipVerifier` | Interface để `IdentifyTenant` không đọc bảng của module Tenant; module Tenant cài đặt (`Infrastructure/Services/Eloquent*`) và bind ở `ModuleServiceProvider` | P1-05 (xong, chờ CI) |
 | `Contracts/AuditLogger` | Interface ghi audit log; module Audit cài đặt | P1-12 |
 | `Contracts/ApprovalGateway` | Interface gọi engine phê duyệt; module Attendance gọi, engine cài đặt | P4-03 |
 | `Contracts/LimitChecker` | Interface kiểm giới hạn gói; module Subscription cài đặt, các module khác gọi | P5-03 |
@@ -106,6 +106,6 @@ Không viết sẵn: `Clock` (đủ dùng `Carbon::setTestNow` cho đồng hồ 
 | Vấn đề | Phương án | Chốt ở |
 | :--- | :--- | :-: |
 | Cách sinh khoá chính UUID | **Đã chốt ở P1-04: UUIDv7 ở cả hai phía.** Ứng dụng sinh bằng `HasUuids` (Laravel 13 dùng `Str::uuid7()`), CSDL mặc định `uuidv7()` cho insert thô; bỏ extension `uuid-ossp`. Lý do: `uuid_generate_v4()` ngẫu nhiên làm phân mảnh B-tree trên bảng lớn, UUIDv7 có thứ tự thời gian. Hệ quả: **yêu cầu PostgreSQL ≥ 18** (đã là phiên bản của compose và CI); nhà cung cấp CSDL thấp hơn phải xử lý trước (có thể thay default bằng giá trị do ứng dụng luôn cung cấp). Đo lại ở Gate P2 bằng bộ dữ liệu lớn | P1-04 (xong) |
-| Cơ chế log có ngữ cảnh (`tenant_id`, `request_id`) | Đặt **một lần** ở `IdentifyTenant` qua Monolog Processor (hoặc `Log::shareContext`/facade `Context` nếu bản Laravel đang dùng có), không gắn `withContext` tay vào từng lệnh gọi (dễ quên); processor che trường nhạy cảm theo `Security/Masking`; job đưa `tenant_id`, `request_id` vào payload để log của job có cùng ngữ cảnh | P1-05 |
+| Cơ chế log có ngữ cảnh (`tenant_id`, `request_id`) | Đặt **một lần** qua `Log::shareContext` (không gắn `withContext` tay vào từng lệnh gọi (dễ quên); processor che trường nhạy cảm theo `Security/Masking`; job đưa `tenant_id`, `request_id` vào payload để log của job có cùng ngữ cảnh | P1-05 |
 | Thư viện làm sạch HTML | Chọn một thư viện đã kiểm chứng, ghi lý do | P3-06 |
 | Tách `Shared` thành package Composer | Chỉ khi có ứng dụng thứ hai dùng chung hoặc một nhóm thành phần đã ổn định và có vòng đời riêng; không tách ở MVP vì phát sinh quản lý phiên bản và tương thích | Sau Phase 7 |

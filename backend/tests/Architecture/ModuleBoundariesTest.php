@@ -94,17 +94,10 @@ it('keeps controllers thin: no direct database access', function () {
     expect($violations)->toBe([]);
 });
 
-it('does not let Shared read tables owned by a module, except known cases', function () {
-    // Known violation, removed in task P1-05 (TenantResolver / MembershipVerifier contracts).
-    $known = ['app/Shared/MultiTenancy/Middleware/IdentifyTenant.php'];
-
+it('does not let Shared read tables owned by a module', function () {
     $violations = [];
 
     foreach (SourceScanner::files('app/Shared') as $path => $source) {
-        if (in_array($path, $known, true)) {
-            continue;
-        }
-
         if (preg_match('/table\(\s*[\'"](tenants|tenant_users|users|employees|departments|roles|permissions)[\'"]/', $source) === 1) {
             $violations[] = "$path reads a module-owned table directly";
         }

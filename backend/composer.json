@@ -58,7 +58,8 @@
         "test:scope": "pest --group=scope --do-not-fail-on-empty-test-suite",
         "test:contract": "pest --group=contract --do-not-fail-on-empty-test-suite",
         "test:all": "pest",
-        "coverage": "pest --coverage",
+        "coverage": "pest --configuration=phpunit.coverage.xml --coverage --min=90",
+        "coverage:all": "pest --coverage",
         "mutation": "infection --threads=4 --show-mutations",
         "post-autoload-dump": [
             "Illuminate\\Foundation\\ComposerScripts::postAutoloadDump",

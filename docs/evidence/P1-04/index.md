@@ -1,6 +1,6 @@
 # Bằng chứng P1-04 - Model, factory, trait
 
-Trạng thái: **kiểm tra cục bộ đạt; chờ CI chạy thật**.
+Trạng thái: **Xong** (kiểm tra cục bộ đạt; CI xanh ở commit 20c0f96: backend, frontend, compose).
 
 ## Kiểm tra theo yêu cầu của task (cục bộ, PostgreSQL 18; ứng dụng chạy bằng `nexus_app`)
 
@@ -47,5 +47,5 @@ Sau khi khôi phục, các file giống hệt bản gốc (so hash) và toàn b�
 
 ## Điều chưa kiểm chứng
 
-- CI chưa chạy cho thay đổi này (migration đổi sang `uuidv7()`, test `tests/Schema` mới, factory và seeder).
+- (Đã xử lý) CI chạy thật cho thay đổi này và xanh.
 - Hiệu năng của UUIDv7 so với UUIDv4 chưa đo; đo ở Gate P2 trên bộ dữ liệu lớn như kế hoạch.
