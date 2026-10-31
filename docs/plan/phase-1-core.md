@@ -47,9 +47,9 @@ P1-00 ─┬─ P1-01 ─┬─ P1-03 ── P1-04 ── P1-05 ─┬─ P1-06
 - **Kiểm tra chéo:** các file đã có (`IdentifyTenant`, `TenantScope`, `BelongsToTenant`) qua được Larastan, Pint và Deptrac; chưa có file nào bị bỏ sót hoặc đặt sai thư mục; `IdentifyTenant` đang đọc bảng bằng `DB::table` là vi phạm đã biết, ghi nhận để sửa ở P1-05.
 - **Xong khi:** CI xanh; cấu trúc thư mục khớp blueprint; Deptrac và arch test có rule và chạy được.
 
-### P1-02 · Provisioning role và quyền CSDL — `Chờ kiểm tra`
+### P1-02 · Provisioning role và quyền CSDL — `Xong`
 
-> **Ghi nhận khi thực hiện (31/10/2026):** thêm role thứ tư `pgbouncer_auth` để PgBouncer tra mật khẩu bằng `auth_query` (trước đó PgBouncer dùng thẳng tài khoản superuser); superuser không còn đăng nhập được qua PgBouncer. Thêm kết nối `pgsql_pooled` (role app qua PgBouncer) để test pool. Mật khẩu đi qua stdin, sinh bởi `scripts/ensure-env.ps1`. CI được cập nhật (provision, service PgBouncer, `NEXUS_REQUIRE_POOL=1`). Bằng chứng và các lỗi tìm ra khi làm: [docs/evidence/P1-02/index.md](../evidence/P1-02/index.md). Chờ CI xanh để đánh dấu Xong.
+> **Ghi nhận khi thực hiện (31/10/2026):** thêm role thứ tư `pgbouncer_auth` để PgBouncer tra mật khẩu bằng `auth_query` (trước đó PgBouncer dùng thẳng tài khoản superuser); superuser không còn đăng nhập được qua PgBouncer. Thêm kết nối `pgsql_pooled` (role app qua PgBouncer) để test pool. Mật khẩu đi qua stdin, sinh bởi `scripts/ensure-env.ps1`. CI được cập nhật (provision, service PgBouncer, `NEXUS_REQUIRE_POOL=1`). Bằng chứng và các lỗi tìm ra khi làm: [docs/evidence/P1-02/index.md](../evidence/P1-02/index.md). CI xanh ở commit `f07cdac`.
 - **Phụ thuộc:** P1-00.
 - **Việc làm:**
   1. Script tạo 3 role: `nexus_owner` (chạy migration), `nexus_app` (ứng dụng, không owner, không superuser, không `BYPASSRLS`), `nexus_rls_bypass` (`BYPASSRLS`, dùng cho super-admin và sở hữu `list_user_tenants`).
@@ -61,7 +61,9 @@ P1-00 ─┬─ P1-01 ─┬─ P1-03 ── P1-04 ── P1-05 ─┬─ P1-06
 - **Kiểm tra chéo:** kết nối qua PgBouncer vẫn dùng đúng 3 role; `composer test:smoke` vẫn xanh.
 - **Xong khi:** hai nhóm kết nối app và admin tách bạch; `nexus_owner` có thể gán owner hàm cho `nexus_rls_bypass`; có tài liệu cách provisioning cho môi trường mới.
 
-### P1-03 · Migration, constraint, RLS (kèm test CSDL) — `Chưa làm`
+### P1-03 · Migration, constraint, RLS (kèm test CSDL) — `Chờ kiểm tra`
+
+> **Ghi nhận khi thực hiện (31/10/2026):** migration chạy được ngay lần đầu trên PostgreSQL 18. Test CSDL nằm ở `backend/tests/Schema/` (lớp `SchemaTestCase`, mỗi test bắt đầu bằng `migrate:fresh` qua `nexus_owner`). Test catalog phát hiện thêm index khoá ngoại ngoài danh sách kế hoạch (`role_permissions(permission_id)`); test đối chiếu phát hiện lệch kiểu và default cột thời gian giữa migration và file SQL (đã thống nhất `timestamptz(6) NOT NULL DEFAULT CURRENT_TIMESTAMP`). Đã làm hỏng có chủ đích 4 lần và test bắt được cả 4. Bằng chứng: [docs/evidence/P1-03/index.md](../evidence/P1-03/index.md). Chờ CI.
 - **Phụ thuộc:** P1-01, P1-02.
 - **Việc làm:**
   1. Chạy migration hiện có bằng `nexus_owner`; sửa lỗi phát sinh khi chạy thật lần đầu.

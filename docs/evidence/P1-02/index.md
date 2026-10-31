@@ -1,6 +1,12 @@
 # Bằng chứng P1-02 - Provisioning role và quyền CSDL
 
-Trạng thái: **kiểm tra cục bộ đạt; chờ CI chạy thật** (workflow đã được cập nhật để provision role và chạy PgBouncer). Tài liệu: [docs/database/provisioning.md](../../database/provisioning.md).
+Trạng thái: **Xong** (kiểm tra cục bộ đạt và CI xanh). Tài liệu: [docs/database/provisioning.md](../../database/provisioning.md).
+
+## Kết quả CI (GitHub Actions, Linux)
+
+- Commit `c51e3af`: job Backend xanh (provision role, lint, smoke, arch, 44 test gồm 3 test pooler chạy thật qua service PgBouncer và các test canh gác role); job Docker Compose config **đỏ** vì job này chưa truyền `PGBOUNCER_AUTH_PASSWORD` mà compose giờ yêu cầu.
+- Commit `f07cdac` (sửa job compose): [lần chạy 41166925649](https://github.com/nam-104/nexus-workspace/actions/runs/41166925649) **xanh toàn bộ**: Backend (47s), Docker Compose config, Frontend.
+- Provision trên Linux dùng `scripts/provision-db.sh` với PostgreSQL 18 và PgBouncer làm service; `NEXUS_REQUIRE_POOL=1` nên test pooler không thể bị bỏ qua.
 
 ## Kiểm tra theo yêu cầu của task (cục bộ, PostgreSQL 18 + PgBouncer 1.26 trong WSL2)
 
@@ -25,7 +31,8 @@ Thuộc tính role (từ `pg_roles`): `nexus_app` (không superuser, không `BYP
 3. Kiểm tra thông điệp lỗi bằng chuỗi (`permission denied`) không ổn định (PostgreSQL báo `must be owner of table` cho `DROP`); đổi sang kiểm SQLSTATE `42501`.
 4. Một lần sửa file bằng PowerShell làm mất một dòng trong `Set-EnvValue` (dấu phẩy ưu tiên cao hơn `+`); phát hiện nhờ kiểm tra kích thước file sau khi chạy.
 
+5. Job compose trên CI đỏ lần đầu vì thiếu biến mới (xem mục CI). Khi thử cục bộ, biến môi trường đặt trong Windows **không** tự sang WSL nơi `docker compose` chạy; phải truyền qua `WSLENV`. Ban đầu phép thử cục bộ vì thế không phân biệt được trường hợp lỗi với trường hợp đạt.
+
 ## Điều chưa kiểm chứng
 
-- **CI:** workflow mới (provision role, service PgBouncer, ba role, `NEXUS_REQUIRE_POOL=1`) chưa chạy thật cho tới khi push. Cú pháp YAML chưa được kiểm tra bằng CI; đã kiểm tra `scripts/provision-db.sh` trên Linux bằng container.
 - **Môi trường thật:** việc có cấp được `BYPASSRLS` tuỳ nhà cung cấp CSDL, cần xử lý trước khi lên môi trường thật (ghi trong provisioning.md).

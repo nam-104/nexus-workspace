@@ -19,8 +19,8 @@ CREATE TABLE tenants (
     slug VARCHAR(100) NOT NULL UNIQUE,
     status VARCHAR(50) NOT NULL DEFAULT 'ACTIVE' CHECK (status IN ('ACTIVE', 'SUSPENDED', 'PENDING', 'EXPIRED')),
     plan_code VARCHAR(50) NOT NULL DEFAULT 'STARTER',
-    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
-    updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+    created_at TIMESTAMP(6) WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP(6) WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
 -- 2. USERS TABLE (Global System Identity)
@@ -31,8 +31,8 @@ CREATE TABLE users (
     full_name VARCHAR(255) NOT NULL,
     avatar_url TEXT,
     status VARCHAR(50) NOT NULL DEFAULT 'ACTIVE' CHECK (status IN ('ACTIVE', 'INACTIVE', 'BLOCKED')),
-    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
-    updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+    created_at TIMESTAMP(6) WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP(6) WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
 -- 3. DEPARTMENTS TABLE (Tenant-Scoped Tree Structure)
@@ -42,13 +42,14 @@ CREATE TABLE departments (
     parent_id UUID,
     name VARCHAR(255) NOT NULL,
     code VARCHAR(50) NOT NULL,
-    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
-    updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
-    deleted_at TIMESTAMP WITH TIME ZONE,
+    created_at TIMESTAMP(6) WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP(6) WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    deleted_at TIMESTAMP(6) WITH TIME ZONE,
     CONSTRAINT uq_departments_tenant_id_id UNIQUE (tenant_id, id),
     CONSTRAINT fk_departments_parent FOREIGN KEY (tenant_id, parent_id) REFERENCES departments(tenant_id, id)
 );
 CREATE UNIQUE INDEX uq_departments_code ON departments (tenant_id, code) WHERE deleted_at IS NULL;
+CREATE INDEX idx_departments_tenant_parent ON departments (tenant_id, parent_id);
 
 -- 4. EMPLOYEES TABLE (Tenant-Scoped HR Profile)
 CREATE TABLE employees (
@@ -62,13 +63,15 @@ CREATE TABLE employees (
     phone VARCHAR(50),
     status VARCHAR(50) NOT NULL DEFAULT 'ACTIVE' CHECK (status IN ('ACTIVE', 'LEAVE', 'TERMINATED')),
     joined_date DATE,
-    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
-    updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
-    deleted_at TIMESTAMP WITH TIME ZONE,
+    created_at TIMESTAMP(6) WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP(6) WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    deleted_at TIMESTAMP(6) WITH TIME ZONE,
     CONSTRAINT uq_employees_tenant_id_id UNIQUE (tenant_id, id),
     CONSTRAINT fk_employees_department FOREIGN KEY (tenant_id, department_id) REFERENCES departments(tenant_id, id)
 );
 CREATE UNIQUE INDEX uq_employees_code ON employees (tenant_id, employee_code) WHERE deleted_at IS NULL;
+CREATE INDEX idx_employees_tenant_department ON employees (tenant_id, department_id);
+CREATE INDEX idx_employees_user ON employees (user_id);
 
 -- 5. TENANT_USERS TABLE (Membership Link & Lifecycle)
 CREATE TABLE tenant_users (
@@ -78,14 +81,15 @@ CREATE TABLE tenant_users (
     employee_id UUID,
     status VARCHAR(50) NOT NULL DEFAULT 'INVITED' CHECK (status IN ('INVITED', 'ACTIVE', 'SUSPENDED')),
     is_owner BOOLEAN NOT NULL DEFAULT FALSE,
-    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
-    updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
-    deleted_at TIMESTAMP WITH TIME ZONE,
+    created_at TIMESTAMP(6) WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP(6) WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    deleted_at TIMESTAMP(6) WITH TIME ZONE,
     CONSTRAINT uq_tenant_users_tenant_id_id UNIQUE (tenant_id, id),
     CONSTRAINT fk_tenant_users_employee FOREIGN KEY (tenant_id, employee_id) REFERENCES employees(tenant_id, id)
 );
 CREATE UNIQUE INDEX uq_tenant_user ON tenant_users (tenant_id, user_id) WHERE deleted_at IS NULL;
 CREATE INDEX idx_tenant_users_user ON tenant_users (user_id);
+CREATE INDEX idx_tenant_users_tenant_employee ON tenant_users (tenant_id, employee_id);
 
 -- 6. ROLES TABLE
 CREATE TABLE roles (
@@ -94,8 +98,8 @@ CREATE TABLE roles (
     name VARCHAR(100) NOT NULL,
     code VARCHAR(100) NOT NULL,
     is_system BOOLEAN NOT NULL DEFAULT FALSE,
-    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
-    updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    created_at TIMESTAMP(6) WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP(6) WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
     CONSTRAINT uq_roles_tenant_id_id UNIQUE (tenant_id, id),
     CONSTRAINT uq_roles_code UNIQUE (tenant_id, code)
 );
@@ -106,7 +110,7 @@ CREATE TABLE permissions (
     module VARCHAR(50) NOT NULL, -- employee, project, task, etc.
     action VARCHAR(100) NOT NULL UNIQUE, -- employee.view, task.create, etc.
     description TEXT,
-    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+    created_at TIMESTAMP(6) WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
 -- 8. ROLE_PERMISSIONS TABLE (Binding Role + Permission + Data Scope)
@@ -118,6 +122,7 @@ CREATE TABLE role_permissions (
     PRIMARY KEY (tenant_id, role_id, permission_id),
     CONSTRAINT fk_role_permissions_role FOREIGN KEY (tenant_id, role_id) REFERENCES roles(tenant_id, id) ON DELETE CASCADE
 );
+CREATE INDEX idx_role_permissions_permission ON role_permissions (permission_id);
 
 -- 9. USER_ROLES TABLE
 CREATE TABLE user_roles (
@@ -127,6 +132,8 @@ CREATE TABLE user_roles (
     PRIMARY KEY (tenant_id, user_id, role_id),
     CONSTRAINT fk_user_roles_role FOREIGN KEY (tenant_id, role_id) REFERENCES roles(tenant_id, id) ON DELETE CASCADE
 );
+CREATE INDEX idx_user_roles_tenant_role ON user_roles (tenant_id, role_id);
+CREATE INDEX idx_user_roles_user ON user_roles (user_id);
 
 -- =============================================================================
 -- POSTGRESQL ROW-LEVEL SECURITY (RLS) POLICIES
@@ -201,6 +208,7 @@ AS $$
       AND tu.status IN ('INVITED', 'ACTIVE');
 $$;
 
+-- Grants first, then the hand-over to the BYPASSRLS role (roles: docs/database/provisioning.md).
 REVOKE ALL ON FUNCTION list_user_tenants(UUID) FROM PUBLIC;
--- ALTER FUNCTION list_user_tenants(UUID) OWNER TO nexus_rls_bypass;
--- GRANT EXECUTE ON FUNCTION list_user_tenants(UUID) TO nexus_app;
+GRANT EXECUTE ON FUNCTION list_user_tenants(UUID) TO nexus_app;
+ALTER FUNCTION list_user_tenants(UUID) OWNER TO nexus_rls_bypass;

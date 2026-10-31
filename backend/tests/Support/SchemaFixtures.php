@@ -1,0 +1,109 @@
+<?php
+
+namespace Tests\Support;
+
+use Closure;
+use Illuminate\Database\ConnectionInterface;
+use Illuminate\Database\QueryException;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+
+/**
+ * Seeds rows through the BYPASSRLS connection, so row-level security does not hide or block the set-up,
+ * and gives the helpers used by the schema tests.
+ */
+final class SchemaFixtures
+{
+    public static function db(): ConnectionInterface
+    {
+        return DB::connection('pgsql_admin');
+    }
+
+    public static function tenant(string $status = 'ACTIVE'): string
+    {
+        $id = (string) Str::uuid();
+        self::db()->table('tenants')->insert(['id' => $id, 'name' => 'Tenant '.Str::random(5), 'slug' => 't-'.Str::lower(Str::random(10)), 'status' => $status]);
+
+        return $id;
+    }
+
+    public static function user(string $status = 'ACTIVE'): string
+    {
+        $id = (string) Str::uuid();
+        self::db()->table('users')->insert(['id' => $id, 'email' => Str::lower(Str::random(10)).'@example.test', 'password_hash' => 'x', 'full_name' => 'User', 'status' => $status]);
+
+        return $id;
+    }
+
+    public static function department(string $tenantId, string $code = 'ENG', ?string $parentId = null): string
+    {
+        $id = (string) Str::uuid();
+        self::db()->table('departments')->insert(['id' => $id, 'tenant_id' => $tenantId, 'parent_id' => $parentId, 'name' => 'Dept '.$code, 'code' => $code]);
+
+        return $id;
+    }
+
+    public static function employee(string $tenantId, string $code = 'E-1', ?string $departmentId = null): string
+    {
+        $id = (string) Str::uuid();
+        self::db()->table('employees')->insert(['id' => $id, 'tenant_id' => $tenantId, 'department_id' => $departmentId, 'employee_code' => $code, 'full_name' => 'Emp '.$code, 'email' => Str::lower(Str::random(8)).'@example.test']);
+
+        return $id;
+    }
+
+    public static function membership(string $tenantId, string $userId, string $status = 'ACTIVE', ?string $employeeId = null, bool $deleted = false): string
+    {
+        $id = (string) Str::uuid();
+        self::db()->table('tenant_users')->insert(['id' => $id, 'tenant_id' => $tenantId, 'user_id' => $userId, 'employee_id' => $employeeId, 'status' => $status, 'deleted_at' => $deleted ? now() : null]);
+
+        return $id;
+    }
+
+    public static function role(string $tenantId, string $code = 'admin'): string
+    {
+        $id = (string) Str::uuid();
+        self::db()->table('roles')->insert(['id' => $id, 'tenant_id' => $tenantId, 'name' => 'Role '.$code, 'code' => $code]);
+
+        return $id;
+    }
+
+    public static function permission(string $action = 'employee.view'): string
+    {
+        $id = (string) Str::uuid();
+        self::db()->table('permissions')->insert(['id' => $id, 'module' => 'employee', 'action' => $action.'.'.Str::lower(Str::random(4))]);
+
+        return $id;
+    }
+
+    /**
+     * Run $callback on the application connection with the tenant context set for the current transaction only,
+     * the same way IdentifyTenant does (set_config with is_local = true).
+     *
+     * @template T
+     *
+     * @param  Closure(ConnectionInterface): T  $callback
+     * @return T
+     */
+    public static function asTenant(string $tenantId, Closure $callback, string $connection = 'pgsql'): mixed
+    {
+        return DB::connection($connection)->transaction(function (ConnectionInterface $db) use ($tenantId, $callback) {
+            $db->statement("select set_config('app.current_tenant_id', ?, true)", [$tenantId]);
+
+            return $callback($db);
+        });
+    }
+
+    /**
+     * SQLSTATE of the error raised by $statement, or null when it succeeds.
+     */
+    public static function sqlState(Closure $statement): ?string
+    {
+        try {
+            $statement();
+        } catch (QueryException $e) {
+            return (string) $e->getCode();
+        }
+
+        return null;
+    }
+}

@@ -63,6 +63,7 @@ PgBouncer không giữ mật khẩu superuser. Nó đăng nhập bằng `pgbounc
 
 ## 6. Lưu ý cho các task sau
 
-- **P1-03:** migration tạo `list_user_tenants`, chạy `ALTER FUNCTION ... OWNER TO nexus_rls_bypass`, `GRANT EXECUTE ... TO nexus_app`. Bảng `migrations` của Laravel mặc định cũng được cấp quyền cho `nexus_app` qua default privileges; migration nên `REVOKE` quyền đó nếu muốn tối thiểu hoá.
+- **P1-03 (đã làm):** migration tạo `list_user_tenants`, `GRANT EXECUTE ... TO nexus_app` rồi `ALTER FUNCTION ... OWNER TO nexus_rls_bypass` (cấp quyền trước, đổi chủ sau, vì sau khi đổi chủ `nexus_owner` không còn quyền cấp), và thu hồi quyền của `nexus_app`/`nexus_rls_bypass` trên bảng `migrations`. Vì `migrate:fresh` không chạy `down()`, bản hàm cũ (thuộc `nexus_rls_bypass`) được xoá bằng `SET LOCAL ROLE nexus_rls_bypass` trước khi tạo lại. Migration báo lỗi có hướng dẫn nếu role chưa được provision.
+- Test cần schema nằm ở `backend/tests/Schema/` (lớp cơ sở `SchemaTestCase`, mỗi test bắt đầu bằng `migrate:fresh` qua `nexus_owner`, dữ liệu được tạo bằng kết nối `nexus_rls_bypass` và đọc lại bằng `nexus_app`).
 - Khi thêm bảng, không cần cấp quyền thủ công: default privileges của `nexus_owner` lo cho `nexus_app` và `nexus_rls_bypass`.
 - Seeder và factory chạy bằng `nexus_app` vẫn phải đặt tenant context trong transaction (xem P1-04).

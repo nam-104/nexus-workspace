@@ -1,0 +1,129 @@
+<?php
+
+use Illuminate\Support\Str;
+use Tests\Support\SchemaFixtures as Fx;
+
+// Task P1-03: composite foreign keys, partial unique indexes (soft delete) and CHECK constraints.
+// Rows are seeded through the BYPASSRLS connection so row-level security never explains a result.
+
+const FOREIGN_KEY_VIOLATION = '23503';
+const UNIQUE_VIOLATION = '23505';
+const CHECK_VIOLATION = '23514';
+
+it('rejects a reference to another tenant on every composite foreign key', function (string $name, Closure $crossTenant, Closure $sameTenant) {
+    $a = Fx::tenant();
+    $b = Fx::tenant();
+
+    // Control, in a tenant of its own (the codes would otherwise collide): the same reference inside one tenant
+    // is accepted, so the failure below is caused by the tenant mismatch and nothing else.
+    expect(Fx::sqlState(fn () => $sameTenant(Fx::tenant())))->toBeNull($name.' (same tenant)');
+
+    expect(Fx::sqlState(fn () => $crossTenant($a, $b)))->toBe(FOREIGN_KEY_VIOLATION, $name);
+})->with([
+    'departments.parent_id' => [
+        'departments.parent_id',
+        fn (string $a, string $b) => Fx::department($b, 'CHILD', Fx::department($a, 'PARENT')),
+        fn (string $a) => Fx::department($a, 'CHILD', Fx::department($a, 'PARENT')),
+    ],
+    'employees.department_id' => [
+        'employees.department_id',
+        fn (string $a, string $b) => Fx::employee($b, 'E-1', Fx::department($a)),
+        fn (string $a) => Fx::employee($a, 'E-1', Fx::department($a)),
+    ],
+    'tenant_users.employee_id' => [
+        'tenant_users.employee_id',
+        fn (string $a, string $b) => Fx::membership($b, Fx::user(), 'ACTIVE', Fx::employee($a)),
+        fn (string $a) => Fx::membership($a, Fx::user(), 'ACTIVE', Fx::employee($a)),
+    ],
+    'role_permissions.role_id' => [
+        'role_permissions.role_id',
+        fn (string $a, string $b) => Fx::db()->table('role_permissions')->insert(['tenant_id' => $b, 'role_id' => Fx::role($a), 'permission_id' => Fx::permission()]),
+        fn (string $a) => Fx::db()->table('role_permissions')->insert(['tenant_id' => $a, 'role_id' => Fx::role($a), 'permission_id' => Fx::permission()]),
+    ],
+    'user_roles.role_id' => [
+        'user_roles.role_id',
+        fn (string $a, string $b) => Fx::db()->table('user_roles')->insert(['tenant_id' => $b, 'user_id' => Fx::user(), 'role_id' => Fx::role($a)]),
+        fn (string $a) => Fx::db()->table('user_roles')->insert(['tenant_id' => $a, 'user_id' => Fx::user(), 'role_id' => Fx::role($a)]),
+    ],
+])->group('db', 'sec');
+
+it('keeps a business key unique among live rows only (soft delete frees the key)', function (string $table, Closure $make) {
+    $a = Fx::tenant();
+    $b = Fx::tenant();
+
+    $first = $make($a, 'K-1');
+
+    // Two live rows with the same key in one tenant are refused ...
+    expect(Fx::sqlState(fn () => $make($a, 'K-1')))->toBe(UNIQUE_VIOLATION);
+
+    // ... the same key in another tenant is fine ...
+    expect(Fx::sqlState(fn () => $make($b, 'K-1')))->toBeNull();
+
+    // ... and once the first row is soft-deleted, the key can be used again.
+    Fx::db()->table($table)->where('id', $first)->update(['deleted_at' => now()]);
+    expect(Fx::sqlState(fn () => $make($a, 'K-1')))->toBeNull();
+})->with([
+    'departments.code' => ['departments', fn (string $tenant, string $key) => Fx::department($tenant, $key)],
+    'employees.employee_code' => ['employees', fn (string $tenant, string $key) => Fx::employee($tenant, $key)],
+])->group('db');
+
+it('allows a user to be re-invited to a tenant after the membership was soft-deleted', function () {
+    $tenant = Fx::tenant();
+    $user = Fx::user();
+
+    $membership = Fx::membership($tenant, $user, 'ACTIVE');
+    expect(Fx::sqlState(fn () => Fx::membership($tenant, $user, 'INVITED')))->toBe(UNIQUE_VIOLATION);
+
+    Fx::db()->table('tenant_users')->where('id', $membership)->update(['deleted_at' => now()]);
+    expect(Fx::sqlState(fn () => Fx::membership($tenant, $user, 'INVITED')))->toBeNull();
+})->group('db');
+
+it('rejects values outside the allowed status and scope lists', function (string $name, Closure $insertInvalid, Closure $insertValid) {
+    expect(Fx::sqlState($insertValid))->toBeNull($name.' (valid)')
+        ->and(Fx::sqlState($insertInvalid))->toBe(CHECK_VIOLATION, $name);
+})->with([
+    'tenants.status' => [
+        'tenants.status',
+        fn () => Fx::tenant('DELETED'),
+        fn () => Fx::tenant('SUSPENDED'),
+    ],
+    'users.status' => [
+        'users.status',
+        fn () => Fx::user('ADMIN'),
+        fn () => Fx::user('BLOCKED'),
+    ],
+    'employees.status' => [
+        'employees.status',
+        fn () => Fx::db()->table('employees')->insert(['id' => (string) Str::uuid(), 'tenant_id' => Fx::tenant(), 'employee_code' => 'X', 'full_name' => 'x', 'email' => 'x@example.test', 'status' => 'PROBATION']),
+        fn () => Fx::db()->table('employees')->insert(['id' => (string) Str::uuid(), 'tenant_id' => Fx::tenant(), 'employee_code' => 'X', 'full_name' => 'x', 'email' => 'x@example.test', 'status' => 'TERMINATED']),
+    ],
+    'tenant_users.status' => [
+        'tenant_users.status',
+        fn () => Fx::membership(Fx::tenant(), Fx::user(), 'ENABLED'),
+        fn () => Fx::membership(Fx::tenant(), Fx::user(), 'SUSPENDED'),
+    ],
+    'role_permissions.data_scope' => [
+        'role_permissions.data_scope',
+        function () {
+            $t = Fx::tenant();
+            Fx::db()->table('role_permissions')->insert(['tenant_id' => $t, 'role_id' => Fx::role($t), 'permission_id' => Fx::permission(), 'data_scope' => 'GALAXY']);
+        },
+        function () {
+            $t = Fx::tenant();
+            Fx::db()->table('role_permissions')->insert(['tenant_id' => $t, 'role_id' => Fx::role($t), 'permission_id' => Fx::permission(), 'data_scope' => 'PARTICIPANT']);
+        },
+    ],
+])->group('db');
+
+it('removes a tenant together with everything it owns', function () {
+    $tenant = Fx::tenant();
+    $department = Fx::department($tenant);
+    Fx::employee($tenant, 'E-1', $department);
+    Fx::role($tenant);
+
+    Fx::db()->table('tenants')->where('id', $tenant)->delete();
+
+    foreach (['departments', 'employees', 'roles'] as $table) {
+        expect(Fx::db()->table($table)->where('tenant_id', $tenant)->count())->toBe(0, $table);
+    }
+})->group('db');
