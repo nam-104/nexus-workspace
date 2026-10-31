@@ -1,6 +1,21 @@
 # Bằng chứng P1-05 - Tenant kernel (context, IdentifyTenant)
 
-Trạng thái: **kiểm tra cục bộ đạt; chờ CI chạy thật** (độ phủ `app/Shared` ≥ 90% chỉ đo được ở CI vì máy dev không có PCOV).
+Trạng thái: **Xong** (kiểm tra cục bộ đạt; CI xanh ở commit a7f0be6).
+
+## Kết quả CI (đọc từ log, run 41180861935)
+
+| Hạng mục | Kết quả |
+| :--- | :--- |
+| Job Backend, Frontend, Docker Compose | Xanh |
+| Pint, PHPStan mức 8, Deptrac | Đạt (0 vi phạm) |
+| Test | 170 đạt, 553 assertion, 0 bỏ qua (`NEXUS_REQUIRE_POOL=1`, nên test qua PgBouncer chạy thật chứ không skip) |
+| Test kiến trúc | 11 đạt, không còn ngoại lệ `IdentifyTenant` |
+| Độ phủ `app/Shared` (ngưỡng `--min=90` đang chặn) | **97,9%**; `IdentifyTenant` 96,7%, `ApiErrorRenderer` 95,0%, các file còn lại 100% |
+| `composer audit --locked` | Không có lỗ hổng |
+
+## Regression case quan trọng: PDO + PgBouncer
+
+Ghi riêng vì dễ tái xuất hiện khi thêm transaction nhiều bước. **Dấu hiệu:** lỗi `SQLSTATE[25P02] current transaction is aborted` ở truy vấn đứng ngay sau một truy vấn có tham số trong transaction, chỉ khi đi qua PgBouncer; log PostgreSQL có `prepared statement "pdo_stmt_N" does not exist` từ câu `DEALLOCATE`. **Nguyên nhân:** PDO gửi `DEALLOCATE` như câu lệnh thường, PgBouncer chỉ theo dõi prepared statement ở mức giao thức. **Quy tắc:** mọi kết nối đi qua pooler phải bật `PDO::ATTR_EMULATE_PREPARES` (`pgsql_pooled` luôn bật; `pgsql` bật bằng `DB_EMULATE_PREPARES=true`, mặc định tắt để môi trường kết nối thẳng không bị đổi hành vi). **Canh gác:** test `keeps tenants apart over many alternating requests through PgBouncer` (tắt tùy chọn thì test đỏ, đã thử). Mọi test về transaction nhiều bước sau này phải có một ca chạy qua `pgsql_pooled`.
 
 ## Kiểm tra theo yêu cầu của task (cục bộ, PostgreSQL 18; request HTTP thật qua `nexus_app`)
 
