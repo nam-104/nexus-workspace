@@ -9,3 +9,4 @@ Mỗi mục có lý do chưa làm và thời điểm nên xem lại. Chuyển th
 | Nâng phiên bản action trong CI (`actions/checkout`, `actions/cache`, `shivammathur/setup-php`) | GitHub cảnh báo Node 20 đang bị ép lên Node 24; chưa ảnh hưởng | Khi tới P1-13 hoặc khi có cảnh báo mới |
 | Nhãn `ubuntu-latest` chuyển sang Ubuntu 26 | GitHub thông báo; chưa ảnh hưởng. Cân nhắc ghim phiên bản runner | Khi CI có thay đổi lớn |
 | Đo độ phủ ở máy dev (cài PCOV trên Windows) | Hệ thống chặn việc tải và nạp DLL; hiện đo độ phủ ở CI Linux | Khi cần, user quyết |
+| Nơi lưu job thất bại (`failed_jobs`) khi chuyển queue sang Redis | Mặc định của Laravel là bảng `failed_jobs` (chưa có trong schema); payload chứa dữ liệu của nhiều tenant nên cần quyết định: bảng nền tảng không RLS chỉ role admin đọc được, hoặc cột `tenant_id` + RLS + provider tùy chỉnh. `.env.example` vẫn để `QUEUE_CONNECTION=sync` cho tới khi chốt | Trước khi bật queue Redis ngoài test, chậm nhất ở Gate P1-16 |

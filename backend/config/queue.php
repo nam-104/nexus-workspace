@@ -70,7 +70,9 @@ return [
             'queue' => env('REDIS_QUEUE', 'default'),
             'retry_after' => (int) env('REDIS_QUEUE_RETRY_AFTER', 90),
             'block_for' => null,
-            'after_commit' => false,
+            // A job dispatched inside the request transaction must not run before that transaction commits (and must
+            // never run if it rolls back).
+            'after_commit' => true,
         ],
 
         'deferred' => [

@@ -3,7 +3,9 @@
 namespace Tests\Support;
 
 use Illuminate\Cache\RedisStore;
+use Illuminate\Queue\RedisQueue;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Redis;
 use Illuminate\Support\Str;
 use PHPUnit\Framework\Assert;
@@ -24,8 +26,40 @@ final class RedisFixture
         config(['cache.default' => 'redis', 'cache.prefix' => $prefix]);
         Cache::forgetDriver('redis');
 
+        self::assertReachable('cache');
+        Assert::assertInstanceOf(RedisStore::class, Cache::store()->getStore(), 'the cache store is not Redis');
+
+        return $prefix;
+    }
+
+    /**
+     * Points the queue at the real Redis under its own random queue name and returns that name. Queue keys of other
+     * tests and of a developer's data are never touched; the test clears its own queue with clearQueue().
+     */
+    public static function useRealQueue(): string
+    {
+        $queue = 'test-'.Str::lower(Str::random(10));
+        config(['queue.default' => 'redis', 'queue.connections.redis.queue' => $queue]);
+
+        self::assertReachable('default');
+        Assert::assertInstanceOf(RedisQueue::class, Queue::connection('redis'), 'the queue connection is not Redis');
+
+        return $queue;
+    }
+
+    public static function clearQueue(string $queue): void
+    {
+        $connection = Queue::connection('redis');
+
+        if ($connection instanceof RedisQueue) {
+            $connection->clear($queue);
+        }
+    }
+
+    private static function assertReachable(string $redisConnection): void
+    {
         try {
-            $reply = Redis::connection('cache')->ping();
+            $reply = Redis::connection($redisConnection)->ping();
         } catch (Throwable $e) {
             if (getenv('NEXUS_REQUIRE_REDIS')) {
                 throw $e;
@@ -36,9 +70,6 @@ final class RedisFixture
 
         Assert::assertContains((string) $reply, ['PONG', '1'], 'Redis did not answer PING');
         Assert::assertSame('predis', config('database.redis.client'), 'the tests are meant to run on Predis');
-        Assert::assertInstanceOf(RedisStore::class, Cache::store()->getStore(), 'the cache store is not Redis');
-
-        return $prefix;
     }
 
     /**

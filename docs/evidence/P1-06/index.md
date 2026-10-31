@@ -1,6 +1,6 @@
 # Bằng chứng P1-06 - Cache, queue, storage theo tenant
 
-Trạng thái: **đang làm**. Đã xong: 06.1 (cache + Redis, CI xanh). Xong cục bộ, chờ CI: 06.2 (storage). Chưa làm: 06.3 queue, 06.4 scheduler/command.
+Trạng thái: **đang làm**. Đã xong (CI xanh): 06.1 (cache + Redis), 06.2 (storage). Xong cục bộ, chờ CI: 06.3 (queue). Chưa làm: 06.4 scheduler/command.
 
 ## P1-06.1 - Tenant cache trên Redis thật (cục bộ và CI xanh ở 965b359: 203 test, độ phủ `app/Shared` 98,4%, Redis chạy thật không skip)
 
@@ -41,7 +41,7 @@ Khóa không chứa tenant (7 test đỏ), `flush()` xóa cả store (4 test, g�
 - Một lần đọc khóa phiên bản trước mỗi thao tác (thêm 1 vòng Redis cho mỗi lệnh); chưa đo, xem xét ở Gate P1-16 nếu cần.
 - Tenant nào có dữ liệu cache lớn thì bản cũ vẫn chiếm bộ nhớ tới hết TTL (đánh đổi đã chọn so với quét khóa).
 
-## P1-06.2 - Tenant storage (cục bộ; chờ CI)
+## P1-06.2 - Tenant storage (cục bộ và CI xanh ở fe0b4de: 246 test, độ phủ `app/Shared` 97,3%, hai test symlink chạy bằng symlink thật của Linux)
 
 Test ở `tests/Feature/Storage/TenantStorageTest.php` (42 test, nhóm `tenant`/`sec`) chạy trên một ổ local đặt trong thư mục tạm riêng của từng test, tự dọn sau test (đã kiểm không để sót thư mục hay link).
 
@@ -72,6 +72,53 @@ Vùng không chứa tenant id (6 lỗi), bỏ kiểm tra symlink (2), cho phép 
 
 ### Điều chưa kiểm chứng
 
-- CI chưa chạy; link thật (symlink) chỉ được thử ở CI Linux, ở máy dev chỉ là junction.
+- Link thật (symlink) chỉ được thử ở CI Linux (đã xanh); ở máy dev chỉ là junction.
 - Ổ không phải local (S3...) chưa thử: bỏ qua kiểm tra link vì không có thư mục thật; kiểm tra đường dẫn vẫn áp dụng. Kiểm tra MIME/nội dung và signed URL để P3-08.
 - Chưa hạn chế dung lượng/số file mỗi tenant (thuộc giới hạn gói, Phase 5).
+
+## P1-06.3 - Tenant queue và vòng đời worker (cục bộ; chờ CI)
+
+Thiết kế: tenant **không** do job mang mà do hook của hàng đợi ghi vào payload lúc dispatch (`tenant_id` ở ngoài và trong `data`, vì hook `failed()` chỉ nhận `data`). Worker dùng `TenantAwareCallQueuedHandler` (thay `CallQueuedHandler` của Laravel trong container) để khôi phục tenant bằng `TenantContext::run` (một transaction) cho cả lúc chạy job lẫn `failed()`, rồi dọn.
+
+Test ở `tests/Feature/Queue/TenantQueueTest.php` (21 test) chạy trên Redis thật, bằng chính đối tượng `Worker` của Laravel (dùng lại cho nhiều job như `queue:work`) và có một test chạy **tiến trình `php artisan queue:work` riêng**.
+
+| Yêu cầu | Kết quả |
+| :--- | :--- |
+| Job dispatch trong context tự mang `tenant_id` | Đạt: có ở payload và trong `data` |
+| Job tenant không có context thì không dispatch được | Đạt: ném lỗi, hàng đợi rỗng; job nền tảng (`PlatformJob`) dispatch không cần context và không có `tenant_id` |
+| Job không tự ghi đè tenant | Đạt: job mang thuộc tính `tenant_id` của tenant khác vẫn chạy ở tenant lúc dispatch |
+| Một worker chạy liên tiếp job của A, B, job nền tảng, A | Đạt: mỗi job thấy đúng tenant ở container **và** ở phiên CSDL; job nền tảng chen giữa không thừa hưởng tenant; sau cùng context rỗng, `transactionLevel = 0` |
+| Context dọn khi job ném lỗi | Đạt; job kế tiếp của tenant khác nhận đúng tenant |
+| Retry giữ tenant; `failed()` chạy đúng tenant; thất bại sau lần thử cuối | Đạt: 3 lần `handle` rồi `failed`, tất cả ở tenant A, và job được ghi vào nơi lưu job thất bại |
+| `queue:retry` giữ nguyên `tenant_id` | Đạt |
+| Payload thiếu tenant ở job tenant | Đạt: thất bại ngay, không chạy, không retry; job kế tiếp vẫn bình thường |
+| Payload có tenant sai định dạng (`../other`, `*`, số, rỗng) | Đạt: không chạy |
+| Job nền tảng không được khởi động trong context của người khác; sync queue từ chối đổi tenant lồng nhau | Đạt (`LogicException`); cùng tenant thì chạy được |
+| `after_commit` | Đạt: cấu hình bật; job chỉ vào Redis sau khi transaction ngoài cùng commit (kể cả khi dispatch trong transaction lồng/savepoint); transaction rollback thì không bao giờ vào Redis |
+| Tiến trình `queue:work` thật | Đạt: hai job của hai tenant chạy trong **cùng một tiến trình khác tiến trình test**, mỗi job thấy đúng tenant ở container và phiên CSDL |
+| Mọi class queued phải chọn `TenantScopedJob` hoặc `PlatformJob`; không đẩy vào hàng đợi đi vòng qua hook | Đạt: 3 test kiến trúc (`QueueRulesTest`) |
+
+Tổng cục bộ: `composer lint` sạch; `pest` **270 test, 1056 assertion đạt, 0 bỏ qua** (trước đó 246); `composer audit` sạch; không để sót file tạm.
+
+### Làm hỏng có chủ đích (12 phép; 11 bị bắt, 1 tương đương; file khôi phục)
+
+Không ghi tenant lúc dispatch (2 test), không ghi `data.tenant_id` (9), cho dispatch không context (1), không gắn handler (13), `call()` bỏ qua tenant (7), `failed()` bỏ qua tenant (1), job thiếu tenant vẫn chạy (1), bỏ kiểm tra context kế thừa (1), tắt `after_commit` (3), class queued không có marker (1 test kiến trúc), module đẩy thẳng vào hàng đợi (1 test kiến trúc). Hai phép làm hỏng chính (không gắn handler, `call()` bỏ qua tenant) cũng bị test tiến trình `queue:work` thật bắt. **Biến thể tương đương:** bỏ kiểm tra UUID của payload trong handler không làm test nào đỏ vì `TenantContext::run` vẫn từ chối id sai (hai lớp chồng nhau là chủ ý).
+
+### Lỗi và bài học
+
+1. **Hook bị Laravel xóa sau mỗi test**: `TestCase` gọi `Queue::createPayloadUsing(null)` khi dọn nên cờ "chỉ đăng ký một lần" khiến chỉ test đầu tiên có hook (10/20 đạt giả). Đăng ký ở mỗi lần `boot`.
+2. **Hook thấy đối tượng job, không phải tên lớp**: lúc chạy hook, `data.commandName` còn là object (được serialize sau), nên kiểm tra `is_string` bỏ qua mọi job tenant và cho dispatch không context. Test "không dispatch được khi thiếu context" bắt được; đã xử lý cả object lẫn chuỗi.
+3. **`PendingDispatch` chỉ gửi khi bị giải phóng**: test dùng arrow function nên đối tượng thoát khỏi closure và việc dispatch (kèm lỗi) xảy ra sau `toThrow`. Đổi sang closure dạng khối để câu lệnh kết thúc bên trong.
+4. **`Worker` không tự ghi job thất bại**: chỉ lệnh `queue:work` lắng nghe `JobFailed` rồi ghi vào nơi lưu job thất bại; test gọi trực tiếp `Worker` nên thêm đúng bộ lắng nghe đó. Việc này cũng cho thấy cần chốt nơi lưu job thất bại trước khi bật queue Redis ngoài test (xem mục dưới).
+5. **Test để sót 90 file `nexus-failed-*.log` trong thư mục tạm** vì quên dọn; đã xóa và thêm bước dọn trong `afterEach`.
+
+### Việc chưa chốt, cần user quyết
+
+- **Nơi lưu job thất bại.** Mặc định Laravel dùng bảng `failed_jobs` (chưa có trong schema), payload chứa dữ liệu nhiều tenant. Hai hướng: (a) bảng nền tảng không RLS, chỉ role admin (`nexus_rls_bypass`) đọc/ghi, `queue.failed.database = pgsql_admin`; (b) thêm cột `tenant_id` + RLS + provider tùy chỉnh. Vì chưa chốt, `.env.example` vẫn để `QUEUE_CONNECTION=sync` và test dùng nơi lưu dạng file. Đã ghi ở `docs/plan/backlog.md`.
+
+### Điều chưa kiểm chứng
+
+- CI chưa chạy cho 06.3.
+- `queue:work` thật chỉ được thử bằng lệnh `--stop-when-empty` (không thử chế độ chạy lâu dài với `--max-jobs` hay tín hiệu dừng).
+- Job có `ShouldBeUnique`, batch, chain, `SerializesModels` với model có tenant chưa thử.
+- Job bị kill giữa chừng do timeout: transaction của PostgreSQL tự rollback khi kết nối đóng; chưa thử.
