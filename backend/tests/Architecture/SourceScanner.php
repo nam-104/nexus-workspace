@@ -39,6 +39,26 @@ final class SourceScanner
     }
 
     /**
+     * The source without comments, so a comment that names a forbidden call is not mistaken for the call.
+     */
+    public static function code(string $source): string
+    {
+        $code = '';
+
+        foreach (token_get_all($source) as $token) {
+            if (is_array($token)) {
+                if ($token[0] !== T_COMMENT && $token[0] !== T_DOC_COMMENT) {
+                    $code .= $token[1];
+                }
+            } else {
+                $code .= $token;
+            }
+        }
+
+        return $code;
+    }
+
+    /**
      * Fully qualified names imported by `use` statements (functions and constants are ignored).
      *
      * @return list<string>

@@ -7,24 +7,6 @@ use Tests\Architecture\SourceScanner;
 
 const CACHE_HOME = 'app/Shared/Infrastructure/Cache/';
 
-/** The source without comments, so a comment that names a forbidden call is not mistaken for the call. */
-function codeOnly(string $source): string
-{
-    $code = '';
-
-    foreach (token_get_all($source) as $token) {
-        if (is_array($token)) {
-            if ($token[0] !== T_COMMENT && $token[0] !== T_DOC_COMMENT) {
-                $code .= $token[1];
-            }
-        } else {
-            $code .= $token;
-        }
-    }
-
-    return $code;
-}
-
 it('keeps the cache and Redis behind TenantCache and GlobalCache', function () {
     $violations = [];
 
@@ -55,7 +37,7 @@ it('never wipes or scans a shared Redis from application code', function () {
     $violations = [];
 
     foreach (SourceScanner::files('app') as $path => $source) {
-        if (preg_match('/flushdb|flushall|->keys\s*\(|[\'"]keys[\'"]|Cache::(?:store\([^)]*\)->)?flush\s*\(/i', codeOnly($source)) === 1) {
+        if (preg_match('/flushdb|flushall|->keys\s*\(|[\'"]keys[\'"]|Cache::(?:store\([^)]*\)->)?flush\s*\(/i', SourceScanner::code($source)) === 1) {
             $violations[] = "$path can wipe or scan Redis (FLUSHDB, FLUSHALL, KEYS or Cache::flush)";
         }
     }
@@ -67,7 +49,7 @@ it('does not give cache classes a way to write an entry without a time to live',
     $violations = [];
 
     foreach (SourceScanner::files('app/Shared/Infrastructure/Cache') as $path => $source) {
-        if (preg_match('/->forever\s*\(|function\s+forever\b|->rememberForever\s*\(/', codeOnly($source)) === 1) {
+        if (preg_match('/->forever\s*\(|function\s+forever\b|->rememberForever\s*\(/', SourceScanner::code($source)) === 1) {
             $violations[] = $path;
         }
     }

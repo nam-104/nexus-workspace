@@ -68,7 +68,7 @@ Danh sách dưới đây là **bản đồ**, không phải checklist phải xon
 | `Security/Masking` | Che email, số điện thoại, số tài khoản trong log, audit, giao diện | P1-12 |
 | `Security/Encryption` | Cast mã hoá, phiên bản khoá, blind index | P2-03 |
 | `Support/Formatters` | Chỉ cho xuất file, email, PDF (xem mục 5) | P2-08 |
-| `Infrastructure/Storage` | Lưu theo `tenants/{tenant_id}/...`, kiểm tra MIME và nội dung, tên file an toàn, signed URL | P3-08 |
+| `Infrastructure/Storage` | `TenantStorage` (lưu theo `tenants/{tenant_id}/...`, tenant lấy từ `TenantContext`, thiếu thì ném lỗi, đường dẫn chỉ gồm đoạn `A-Za-z0-9._-` không có `.`/`..`, trên ổ local từ chối link trỏ ra ngoài thư mục tenant, thư mục tạm riêng `_tmp` có `purgeTemporary`) và `GlobalStorage` (`shared/...` cho file không thuộc tenant); module không được dùng `Storage::`, `File::`, `storage_path()` hay hàm file gốc (test kiến trúc `StorageRulesTest`) — P1-06.2 (xong cục bộ). Kiểm tra MIME và nội dung, signed URL | P3-08 |
 | `Security/Sanitization` | Làm sạch HTML bình luận bằng **thư viện đã kiểm chứng** (chọn thư viện ở P3-06, ghi quyết định) | P3-06 |
 | `Data/ValueObjects` `DateRange` | Khoảng thời gian cho ca làm, nghỉ phép | P4-01 |
 | `Infrastructure/Http` | Client gọi API ngoài có timeout, retry, ánh xạ lỗi | P5-05 |

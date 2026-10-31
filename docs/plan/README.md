@@ -36,7 +36,7 @@ Mỗi phase kết thúc bằng một **task Gate** (kiểm tra toàn phase, ch�
 | P1-03 | Migration, constraint, RLS (kèm test CSDL) | P1-01, P1-02 | Xong | [Bằng chứng](../evidence/P1-03/index.md): migrate fresh/rollback lặp, 5 composite FK, partial unique, CHECK, RLS 6 bảng, `list_user_tenants`, schema khớp file SQL, mọi FK có index; 77 test; làm hỏng có chủ đích bắt được 4/4; CI xanh (d369c15) |
 | P1-04 | Model, factory, trait | P1-03 | Xong | [Bằng chứng](../evidence/P1-04/index.md): 7 model, 7 factory, seeder chạy ngoài transaction, `TenantContext`, UUIDv7 (chốt), đăng nhập bằng `password_hash`; 122 test, lint sạch; làm hỏng có chủ đích bắt được 4/4; CI xanh (20c0f96) |
 | P1-05 | Tenant kernel (context, IdentifyTenant) | P1-04 | Xong | [Bằng chứng](../evidence/P1-05/index.md): `IdentifyTenant` dùng `TenantContext` + `TenantResolver`/`MembershipVerifier` (hết `DB::table`), 48 test HTTP thật kể cả qua PgBouncer, rollback khi 5xx, log có `tenant_id`/`request_id`; 170 test, lint sạch; làm hỏng có chủ đích: 7 biến thể có hiệu lực đều bị bắt. CI xanh (a7f0be6): 170 test, độ phủ `Shared` 97,9% (ngưỡng 90% đang chặn), `composer audit` sạch |
-| P1-06 | Cache, queue, storage theo tenant | P1-05 | Đang làm | [Bằng chứng](../evidence/P1-06/index.md): 06.1 cache xong cục bộ; còn 06.2 storage, 06.3 queue, 06.4 scheduler/command |
+| P1-06 | Cache, queue, storage theo tenant | P1-05 | Đang làm | [Bằng chứng](../evidence/P1-06/index.md): 06.1 cache xong (CI xanh); 06.2 storage xong cục bộ, chờ CI; còn 06.3 queue, 06.4 scheduler/command |
 | P1-07 | Xác thực Web (Sanctum SPA) | P1-05 | Chưa làm | |
 | P1-08 | Xác thực Mobile và danh sách workspace | P1-07 | Chưa làm | |
 | P1-09 | Token tích hợp gắn tenant (External API) | P1-08 | Chưa làm | |

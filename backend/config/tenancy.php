@@ -8,4 +8,9 @@ return [
     */
     'base_domain' => env('BASE_DOMAIN'),
 
+    /*
+    | Disk of TenantStorage and GlobalStorage (a name from config/filesystems.php). Empty uses the default disk.
+    */
+    'storage_disk' => env('TENANT_STORAGE_DISK'),
+
 ];
