@@ -1,6 +1,6 @@
 # Bằng chứng P1-06 - Cache, queue, storage theo tenant
 
-Trạng thái: **đang làm**. Đã xong (CI xanh): 06.1 (cache + Redis), 06.2 (storage), 06.3 (queue). Xong cục bộ, chờ CI: 06.4 (scheduler/command).
+Trạng thái: **Xong** (cả 4 bước, CI xanh ở be22dbb: 285 test, 1155 assertion, độ phủ `app/Shared` 97,3% với `TenantRunner` 100%; nhóm `tenant` 191 test, `sec` 170, `redis` 51).
 
 ## P1-06.1 - Tenant cache trên Redis thật (cục bộ và CI xanh ở 965b359: 203 test, độ phủ `app/Shared` 98,4%, Redis chạy thật không skip)
 
@@ -122,7 +122,7 @@ Không ghi tenant lúc dispatch (2 test), không ghi `data.tenant_id` (9), cho d
 - Job có `ShouldBeUnique`, batch, chain, `SerializesModels` với model có tenant chưa thử.
 - Job bị kill giữa chừng do timeout: transaction của PostgreSQL tự rollback khi kết nối đóng; chưa thử.
 
-## P1-06.4 - Chạy việc cho từng tenant: `TenantRunner` (cục bộ; chờ CI)
+## P1-06.4 - Chạy việc cho từng tenant: `TenantRunner` (cục bộ và CI xanh ở be22dbb)
 
 Thiết kế: `Shared\Contracts\TenantLister` (module Tenant cài đặt, chỉ liệt kê tenant `ACTIVE`, đọc lười theo từng đoạn 100) cho `Shared\MultiTenancy\TenantRunner`; callback nhận `string $tenantId`, không biết model `Tenant`. Lệnh console dùng trait `RunsForEachTenant` (tùy chọn `--tenant=*` và `--fail-fast`).
 
@@ -159,7 +159,6 @@ Callback chạy ngoài context (6 test), lỗi đầu luôn dừng (3), bỏ fai
 
 ### Điều chưa kiểm chứng
 
-- CI chưa chạy cho 06.4.
 - Chưa có tác vụ lập lịch thật dùng trait (mới có lệnh thử nghiệm); `Schedule` của Laravel gọi lệnh bằng tên như bình thường, chưa thử bằng `schedule:run`.
 - Chưa có giới hạn thời gian cho mỗi tenant (một tenant chạy quá lâu giữ cả lịch); cân nhắc khi có tác vụ thật đầu tiên.
 - Chưa chạy song song giữa các tenant (chạy tuần tự có chủ đích).

@@ -116,7 +116,8 @@ P1-00 ─┬─ P1-01 ─┬─ P1-03 ── P1-04 ── P1-05 ─┬─ P1-06
 - **Kiểm tra chéo:** `arch` xanh (`Shared` không còn phụ thuộc module); `db`, `rls`, `tenant` (mức model) xanh; `TenantScope` và `BelongsToTenant` hoạt động trong request thật; transaction bọc request không làm hỏng test dùng `RefreshDatabase`.
 - **Xong khi:** thẻ `tenant` xanh kể cả qua PgBouncer; `IdentifyTenant` có test và `composer coverage` bật `--min=90` cho `app/Shared`; test `ModuleBoundariesTest` không còn ngoại lệ cho `IdentifyTenant`.
 
-### P1-06 · Cache, queue, storage theo tenant — `Chưa làm`
+### P1-06 · Cache, queue, storage theo tenant — `Xong`
+> **Ghi nhận khi thực hiện (31/10/2026):** làm theo 4 bước nhỏ, mỗi bước một commit và CI xanh: 06.1 cache (`TenantCache`/`GlobalCache`, Predis, Redis thật, khóa `t:{tenant}:v{n}:{key}`, xóa theo phiên bản, mọi mục có TTL), 06.2 storage (`TenantStorage`/`GlobalStorage`, `tenants/{tenant}/...`, chặn traversal và link, thư mục tạm riêng), 06.3 queue (hook ghi `tenant_id` vào payload, `TenantAwareCallQueuedHandler` khôi phục tenant cho job và `failed()`, `after_commit`, test cả tiến trình `queue:work` thật), 06.4 `TenantRunner` + `TenantLister` + trait `RunsForEachTenant`. CI cuối (be22dbb): 285 test, độ phủ `app/Shared` 97,3%; nhóm `tenant` 191 test, `sec` 170, `redis` 51. Bằng chứng: [docs/evidence/P1-06/index.md](../evidence/P1-06/index.md). Còn mở có chủ đích: nơi lưu job thất bại (`failed_jobs`) và chuyển `QUEUE_CONNECTION` mặc định sang Redis, ở [backlog.md](backlog.md).
 - **Phụ thuộc:** P1-05.
 - **Việc làm:**
   1. Tiền tố `t:{tenant_id}:` cho cache và đường dẫn storage.
