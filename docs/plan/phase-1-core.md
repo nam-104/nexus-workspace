@@ -27,13 +27,14 @@ P1-00 ─┬─ P1-01 ─┬─ P1-03 ── P1-04 ── P1-05 ─┬─ P1-06
 - **Kiểm tra chéo:** không có (task đầu tiên).
 - **Xong khi:** một lệnh dựng được môi trường từ máy sạch; README đủ bước; phiên bản các thành phần đã được ghi lại.
 
-### P1-01 · Khởi tạo Laravel, công cụ chất lượng, CI — `Chờ kiểm tra`
+### P1-01 · Khởi tạo Laravel, công cụ chất lượng, CI — `Xong`
 
 > **Ghi nhận khi thực hiện (31/10/2026):** Laravel 13.39, Pest 5.3, Larastan 3.13 (mức 8), Deptrac 4.7 (gói `deptrac/deptrac`; `qossmic/deptrac` 2.x đã cũ, không chạy ổn trên PHP 8.5), Infection 0.35, Scribe 5.11.
 > - `skip_violations` cho `IdentifyTenant` **không cần**: nó đọc bảng bằng `DB::table`, Deptrac không thấy (không có phụ thuộc class). Vi phạm được canh bằng test `tests/Architecture/ModuleBoundariesTest.php` với danh sách ngoại lệ có ghi chú, gỡ ở P1-05.
 > - Độ phủ `app/Shared` **chưa chặn `--min=90` ở CI**: `IdentifyTenant` chưa có test (cần CSDL, làm ở P1-05). `composer coverage` hiện chỉ báo cáo; P1-05 bật `--min=90`.
 > - Các script `test:db|rls|tenant|sec|auth|rbac|scope|contract` dùng `--do-not-fail-on-empty-test-suite` vì nhóm còn rỗng; **Gate P1-16 kiểm tra mỗi nhóm có ít nhất một test**.
-> - PCOV chưa cài trên máy dev (Windows), độ phủ đo ở CI (Linux). CI chưa chạy cho tới khi push.
+> - PCOV chưa cài trên máy dev (Windows), độ phủ đo ở CI (Linux).
+> - CI đã chạy thật và xanh, gồm bước `composer audit --locked` (thêm sau lần chạy đầu). Bằng chứng: [docs/evidence/P1-01/index.md](../evidence/P1-01/index.md).
 - **Phụ thuộc:** P1-00.
 - **Việc làm:**
   1. Tạo dự án Laravel **trong `backend/`**, giữ nguyên `backend/app/Shared/MultiTenancy/...`, `backend/database/migrations/...`, `docs/` đã có (repo gồm `backend/`, `frontend/`, `docs/`, `docker/` theo [architecture-blueprint.md](../architecture/architecture-blueprint.md)).
