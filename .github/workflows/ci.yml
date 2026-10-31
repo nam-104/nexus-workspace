@@ -156,4 +156,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Validate docker-compose.yml
-        run: POSTGRES_PASSWORD=ci-check docker compose config --quiet
+        env:
+          POSTGRES_PASSWORD: ci-check
+          PGBOUNCER_AUTH_PASSWORD: ci-check
+        run: docker compose config --quiet
