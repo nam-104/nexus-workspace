@@ -19,16 +19,17 @@ Docker Engine trong WSL2 (một lần): `wsl --install --no-distribution` (cần
 ## Dựng và dùng môi trường
 
 ```powershell
-copy .env.example .env          # rồi đặt POSTGRES_PASSWORD (không commit .env)
-powershell -File scripts\dev-up.ps1     # bật PostgreSQL, PgBouncer, Redis, Mailpit
+powershell -File scripts\dev-up.ps1     # sinh mật khẩu (.env, backend\.env), bật PostgreSQL, tạo role CSDL, bật PgBouncer, Redis, Mailpit
 powershell -File scripts\check-env.ps1  # kiểm tra toàn bộ môi trường
 powershell -File scripts\dev-down.ps1   # tắt (thêm -Volumes để xoá dữ liệu PostgreSQL)
 ```
 
+Lần đầu `dev-up` tự tạo `.env` từ `.env.example` và sinh mật khẩu ngẫu nhiên (không commit `.env`). Nếu `backend\.env` vừa được tạo, chạy `php artisan key:generate` trong `backend/`. Role và quyền CSDL: [docs/database/provisioning.md](docs/database/provisioning.md).
+
 | Dịch vụ | Địa chỉ trên máy | Ghi chú |
 | :--- | :--- | :--- |
-| PostgreSQL 18 | `127.0.0.1:5432` | Có sẵn `uuidv7()`. Role ứng dụng được tạo ở task P1-02 |
-| PgBouncer | `127.0.0.1:6432` | Transaction mode, dùng để test tenant không rò qua connection pool |
+| PostgreSQL 18 | `127.0.0.1:5432` | Có sẵn `uuidv7()`. Database `nexus` và `nexus_test`; ứng dụng dùng role `nexus_app`, không phải superuser |
+| PgBouncer | `127.0.0.1:6432` | Transaction mode, chỉ nhận 3 role ứng dụng (không nhận superuser); dùng để test tenant không rò qua connection pool |
 | Redis | `127.0.0.1:6379` | Không lưu đĩa (chỉ cho dev) |
 | Mailpit | SMTP `127.0.0.1:1025`, giao diện `http://127.0.0.1:8025` | Hộp thư giả cho mail dev |
 
@@ -46,6 +47,7 @@ composer test:smoke      # bộ nhanh, chạy sau mọi thay đổi
 composer test:arch       # ranh giới module (Pest arch + Deptrac)
 composer test:all        # toàn bộ test (nhóm db, rls, tenant... cần PostgreSQL, xem docker-compose)
 composer fix             # Pint tự sửa định dạng
+composer migrate         # chạy migration bằng role nexus_owner (--database=pgsql_migrate)
 php artisan scribe:generate   # sinh tài liệu OpenAPI vào public/docs (không commit)
 ```
 

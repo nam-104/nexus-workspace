@@ -4,7 +4,7 @@ $root = Split-Path $PSScriptRoot
 Set-Location $root
 
 $envMap = @{}
-if (Test-Path .env) { Get-Content .env | Where-Object { $_ -match '^\s*[^#=]+=' } | ForEach-Object { $k, $v = $_ -split '=', 2; $envMap[$k.Trim()] = $v.Trim() } }
+if (Test-Path .env) { [IO.File]::ReadAllLines((Join-Path (Get-Location) ".env"), [Text.Encoding]::UTF8) | Where-Object { $_ -match '^\s*[^#=]+=' } | ForEach-Object { $k, $v = $_ -split '=', 2; $envMap[$k.Trim()] = $v.Trim() } }
 function Cfg($k, $d) { if ($envMap.ContainsKey($k) -and $envMap[$k]) { $envMap[$k] } else { $d } }
 
 $script:fail = 0
@@ -33,13 +33,24 @@ $pgUser = Cfg 'POSTGRES_USER' 'postgres'; $pgPass = Cfg 'POSTGRES_PASSWORD' ''; 
 $pgCheck = Join-Path $PSScriptRoot 'pg-check.php'
 
 # Mật khẩu chỉ truyền qua biến môi trường PGPASSWORD (không đưa vào tham số dòng lệnh), và luôn được xoá sau khi dùng.
-$env:PGPASSWORD = $pgPass
 try {
-  Check "PostgreSQL trực tiếp (Windows -> localhost)" { $v = php $pgCheck (Cfg 'POSTGRES_PORT' '5432') $pgDb $pgUser; if ($LASTEXITCODE) { throw "không kết nối được" }; ($v -split ' on ')[0] }
-  Check "PostgreSQL qua PgBouncer"                   { $v = php $pgCheck (Cfg 'PGBOUNCER_PORT' '6432') $pgDb $pgUser; if ($LASTEXITCODE) { throw "không kết nối được" }; ($v -split ' on ')[0] }
+  $env:PGPASSWORD = $pgPass
+  Check "PostgreSQL trực tiếp (Windows -> localhost, superuser)" { $v = php $pgCheck (Cfg 'POSTGRES_PORT' '5432') $pgDb $pgUser; if ($LASTEXITCODE) { throw "không kết nối được" }; ($v -split ' on ')[0] }
+
+  # Ứng dụng đi qua PgBouncer bằng role nexus_app (PgBouncer không nhận superuser, xem docs/database/provisioning.md).
+  $env:PGPASSWORD = Cfg 'NEXUS_APP_PASSWORD' ''
+  Check "PostgreSQL qua PgBouncer (role nexus_app)" { $v = php $pgCheck (Cfg 'PGBOUNCER_PORT' '6432') $pgDb 'nexus_app'; if ($LASTEXITCODE) { throw "không kết nối được (đã chạy scripts\provision-db.ps1 chưa?)" }; ($v -split ' on ')[0] }
 }
 finally {
   Remove-Item Env:PGPASSWORD -ErrorAction SilentlyContinue
+}
+
+Check "Role CSDL đúng thiết kế" {
+  $q = "select string_agg(rolname || ':' || rolsuper::int || rolbypassrls::int, ' ' order by rolname) from pg_roles where rolname in ('nexus_owner','nexus_app','nexus_rls_bypass')"
+  $r = (docker compose exec -T postgres psql -U $pgUser -d $pgDb -tAc $q).Trim()
+  # định dạng: <role>:<superuser><bypassrls>
+  if ($r -ne 'nexus_app:00 nexus_owner:00 nexus_rls_bypass:01') { throw "role sai hoặc thiếu: $r" }
+  "nexus_app, nexus_owner (không bypass), nexus_rls_bypass (BYPASSRLS), không ai là superuser"
 }
 
 Check "uuidv7() có sẵn" { $r = docker compose exec -T postgres psql -U $pgUser -d $pgDb -tAc "select length(uuidv7()::text)"; if ($r.Trim() -ne '36') { throw "uuidv7 không dùng được" }; "có (PostgreSQL 18)" }

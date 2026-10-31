@@ -30,14 +30,21 @@ services:
     environment:
       DB_HOST: postgres
       DB_PORT: "5432"
-      DB_USER: ${POSTGRES_USER:-postgres}
-      DB_PASSWORD: ${POSTGRES_PASSWORD:?đặt POSTGRES_PASSWORD trong .env}
+      # PgBouncer does not hold the superuser password. It logs in as pgbouncer_auth and only calls
+      # pgbouncer.get_auth() to fetch the hashes of nexus_owner, nexus_app and nexus_rls_bypass
+      # (created by scripts/provision-db.ps1, see docs/database/provisioning.md).
+      DB_USER: pgbouncer_auth
+      DB_PASSWORD: ${PGBOUNCER_AUTH_PASSWORD:?đặt PGBOUNCER_AUTH_PASSWORD trong .env (chạy scripts/ensure-env.ps1)}
+      AUTH_USER: pgbouncer_auth
+      AUTH_QUERY: SELECT usename, passwd FROM pgbouncer.get_auth($$1)
+      ADMIN_USERS: pgbouncer_auth
       POOL_MODE: transaction
       AUTH_TYPE: scram-sha-256
       LISTEN_PORT: "6432"
       MAX_CLIENT_CONN: "200"
       DEFAULT_POOL_SIZE: "10"
-      ADMIN_USERS: ${POSTGRES_USER:-postgres}
+      # Lets prepared statements work in transaction pooling mode.
+      MAX_PREPARED_STATEMENTS: "100"
     ports:
       - "127.0.0.1:${PGBOUNCER_PORT:-6432}:6432"
     healthcheck:

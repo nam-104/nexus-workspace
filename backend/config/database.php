@@ -3,6 +3,21 @@
 use Illuminate\Support\Str;
 use Pdo\Mysql;
 
+// Shared by the four PostgreSQL connections below. Each connection differs only by role (and port for the pooler);
+// roles and privileges: docs/database/provisioning.md. DB_URL is deliberately not honored so a URL can never
+// swap the role.
+$postgres = [
+    'driver' => 'pgsql',
+    'host' => env('DB_HOST', '127.0.0.1'),
+    'port' => env('DB_PORT', '5432'),
+    'database' => env('DB_DATABASE', 'nexus'),
+    'charset' => env('DB_CHARSET', 'utf8'),
+    'prefix' => '',
+    'prefix_indexes' => true,
+    'search_path' => 'public',
+    'sslmode' => env('DB_SSLMODE', 'prefer'),
+];
+
 return [
 
     /*
@@ -17,7 +32,7 @@ return [
     |
     */
 
-    'default' => env('DB_CONNECTION', 'sqlite'),
+    'default' => env('DB_CONNECTION', 'pgsql'),
 
     /*
     |--------------------------------------------------------------------------
@@ -84,19 +99,33 @@ return [
             ]) : [],
         ],
 
+        // The running application: nexus_app (DML only, subject to row-level security).
         'pgsql' => [
-            'driver' => 'pgsql',
-            'url' => env('DB_URL'),
-            'host' => env('DB_HOST', '127.0.0.1'),
-            'port' => env('DB_PORT', '5432'),
-            'database' => env('DB_DATABASE', 'laravel'),
-            'username' => env('DB_USERNAME', 'root'),
-            'password' => env('DB_PASSWORD', ''),
-            'charset' => env('DB_CHARSET', 'utf8'),
-            'prefix' => '',
-            'prefix_indexes' => true,
-            'search_path' => 'public',
-            'sslmode' => env('DB_SSLMODE', 'prefer'),
+            ...$postgres,
+            'username' => env('DB_USERNAME', 'nexus_app'),
+            'password' => env('DB_PASSWORD'),
+        ],
+
+        // Migrations only: nexus_owner (owns the schema). Use: php artisan migrate --database=pgsql_migrate
+        'pgsql_migrate' => [
+            ...$postgres,
+            'username' => env('DB_MIGRATE_USERNAME', 'nexus_owner'),
+            'password' => env('DB_MIGRATE_PASSWORD'),
+        ],
+
+        // Super-admin only: nexus_rls_bypass (BYPASSRLS). Never used from tenant request paths.
+        'pgsql_admin' => [
+            ...$postgres,
+            'username' => env('DB_ADMIN_USERNAME', 'nexus_rls_bypass'),
+            'password' => env('DB_ADMIN_PASSWORD'),
+        ],
+
+        // The application role through PgBouncer (transaction pooling); used to test tenant isolation across the pool.
+        'pgsql_pooled' => [
+            ...$postgres,
+            'port' => env('DB_POOL_PORT', '6432'),
+            'username' => env('DB_USERNAME', 'nexus_app'),
+            'password' => env('DB_PASSWORD'),
         ],
 
         'sqlsrv' => [

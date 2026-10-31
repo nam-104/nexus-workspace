@@ -43,6 +43,7 @@
             "deptrac analyse --no-progress"
         ],
         "fix": "pint",
+        "migrate": "@php artisan migrate --database=pgsql_migrate",
         "test:smoke": "pest --group=smoke",
         "test:arch": [
             "pest --group=arch",
