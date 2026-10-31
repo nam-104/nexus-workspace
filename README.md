@@ -1,0 +1,41 @@
+# Nexus Workspace
+
+SaaS quản lý doanh nghiệp đa tenant (nhân sự, công việc, quản trị nền tảng). Laravel + PostgreSQL (RLS) ở `backend/`, Vue 3 ở `frontend/`.
+
+Tài liệu: [kế hoạch xây dựng](docs/plan/README.md), [kiến trúc](docs/architecture/architecture-blueprint.md), [bảo mật](docs/security/security-policy.md), [UI/UX](docs/ui-ux/ui-guidelines.md). Quy tắc cho AI agent: [AGENTS.md](AGENTS.md).
+
+## Yêu cầu môi trường dev (Windows)
+
+| Thành phần | Phiên bản đã dùng | Ghi chú |
+| :--- | :--- | :--- |
+| PHP | 8.5.12 (NTS) | `winget install PHP.PHP.NTS.8.5`; cần `php.ini` bật `pdo_pgsql`, `pgsql`, `mbstring`, `openssl`, `intl`, `sodium`, `zip`, `curl`, `fileinfo`, `gd` và đặt `curl.cainfo`, `openssl.cafile` (xem Xử lý sự cố) |
+| Composer | 2.11.1 | Tải `composer.phar` từ getcomposer.org, kiểm SHA-256 |
+| Node.js | 24.x | |
+| Docker Engine + Compose | 29.9.2 / 5.6.1 | Chạy **trong WSL2 (Ubuntu)**, không dùng Docker Desktop |
+| PostgreSQL / Redis / Mailpit | 18 / 8 / mới nhất | Chạy bằng Docker Compose |
+
+Docker Engine trong WSL2 (một lần): `wsl --install --no-distribution` (cần quyền admin, khởi động lại máy), `wsl --install -d Ubuntu --no-launch`, rồi cài `docker-ce`, `docker-compose-plugin` từ kho apt chính thức của Docker trong Ubuntu, bật systemd trong `/etc/wsl.conf` (`[boot] systemd=true`). Để gọi `docker` từ terminal Windows, tạo `docker.cmd` có nội dung `wsl -d Ubuntu -u root -e docker %*` trong một thư mục nằm trong PATH. Đặt `vmIdleTimeout=86400000` trong `%USERPROFILE%\.wslconfig` (mục `[wsl2]`) để WSL không tự tắt khi rảnh.
+
+## Dựng và dùng môi trường
+
+```powershell
+copy .env.example .env          # rồi đặt POSTGRES_PASSWORD (không commit .env)
+powershell -File scripts\dev-up.ps1     # bật PostgreSQL, PgBouncer, Redis, Mailpit
+powershell -File scripts\check-env.ps1  # kiểm tra toàn bộ môi trường
+powershell -File scripts\dev-down.ps1   # tắt (thêm -Volumes để xoá dữ liệu PostgreSQL)
+```
+
+| Dịch vụ | Địa chỉ trên máy | Ghi chú |
+| :--- | :--- | :--- |
+| PostgreSQL 18 | `127.0.0.1:5432` | Có sẵn `uuidv7()`. Role ứng dụng được tạo ở task P1-02 |
+| PgBouncer | `127.0.0.1:6432` | Transaction mode, dùng để test tenant không rò qua connection pool |
+| Redis | `127.0.0.1:6379` | Không lưu đĩa (chỉ cho dev) |
+| Mailpit | SMTP `127.0.0.1:1025`, giao diện `http://127.0.0.1:8025` | Hộp thư giả cho mail dev |
+
+Tất cả chỉ mở trên `127.0.0.1`. Mật khẩu nằm trong `.env`.
+
+## Xử lý sự cố
+
+- **Container dừng sau một lúc không dùng:** WSL tự tắt khi rảnh. Kiểm tra `vmIdleTimeout` trong `.wslconfig`, rồi chạy lại `scripts\dev-up.ps1`.
+- **Composer: `unable to get local issuer certificate`:** PHP chưa có kho chứng chỉ gốc. Xuất chứng chỉ gốc của Windows ra một file `.pem` và trỏ `curl.cainfo`, `openssl.cafile` trong `php.ini` tới file đó.
+- **Avast chặn `php.exe` hoặc file `.php` (`IDP.Generic`, Behavior Shield):** thường là cảnh báo nhầm với bản PHP không có chữ ký. Thêm ngoại lệ cho thư mục dự án nếu chính sách máy cho phép.
