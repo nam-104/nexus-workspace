@@ -1,0 +1,12 @@
+# Backlog (việc đã nhận diện, chưa xếp vào task)
+
+Mỗi mục có lý do chưa làm và thời điểm nên xem lại. Chuyển thành task khi được duyệt.
+
+| Mục | Vì sao chưa làm | Xem lại ở |
+| :--- | :--- | :-: |
+| Quét bí mật trong repo (ví dụ Gitleaks) trên CI | Cần thêm một action của bên thứ ba; phải đánh giá nguồn, phiên bản và quyền truy cập trước. Hiện chỉ có `composer audit --locked` và quy tắc không commit `.env` | Task bảo mật riêng, chậm nhất ở P7-06 |
+| Quét lỗ hổng cho phụ thuộc frontend (`npm audit`) | Chưa có `frontend/` | P1-13 |
+| Nâng phiên bản action trong CI (`actions/checkout`, `actions/cache`, `shivammathur/setup-php`) | GitHub cảnh báo Node 20 đang bị ép lên Node 24; chưa ảnh hưởng | Khi tới P1-13 hoặc khi có cảnh báo mới |
+| Nhãn `ubuntu-latest` chuyển sang Ubuntu 26 | GitHub thông báo; chưa ảnh hưởng. Cân nhắc ghim phiên bản runner | Khi CI có thay đổi lớn |
+| Đo độ phủ ở máy dev (cài PCOV trên Windows) | Hệ thống chặn việc tải và nạp DLL; hiện đo độ phủ ở CI Linux | Khi cần, user quyết |
+| Ngưỡng độ phủ `app/Shared` ≥ 90% | `IdentifyTenant` chưa có test (cần CSDL) | P1-05 |

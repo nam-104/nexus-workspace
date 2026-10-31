@@ -2,6 +2,8 @@
 
 Đây là **mục lục và bảng theo dõi tiến độ**. Quy tắc chung, chiến lược test, quy trình ảnh chụp giao diện nằm ở [00-nguyen-tac-va-kiem-thu.md](00-nguyen-tac-va-kiem-thu.md). Mỗi phase có file riêng, mỗi task có đủ: phụ thuộc, việc làm, kiểm tra task, kiểm tra chéo, tiêu chí xong.
 
+Việc đã nhận diện nhưng chưa xếp vào task: [backlog.md](backlog.md).
+
 Tiêu chuẩn bắt buộc về bảo mật và hiệu năng: [security-policy.md](../security/security-policy.md), [tenant-isolation.md](../security/tenant-isolation.md), [performance-guidelines.md](../architecture/performance-guidelines.md).
 
 Tài liệu liên quan: [Architecture Blueprint](../architecture/architecture-blueprint.md) (cấu trúc module, quy tắc phụ thuộc, quy ước đặt tên), [UI/UX guidelines](../ui-ux/ui-guidelines.md) (quy chuẩn giao diện và code frontend) và [AGENTS.md](../../AGENTS.md) (quy tắc cho AI agent, đọc trước khi làm).

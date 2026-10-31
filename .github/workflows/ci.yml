@@ -59,6 +59,9 @@ jobs:
       - name: Install dependencies
         run: composer install --no-interaction --prefer-dist --no-progress
 
+      - name: Security audit (Composer advisories)
+        run: composer audit --locked
+
       - name: Prepare environment
         run: |
           cp .env.example .env
