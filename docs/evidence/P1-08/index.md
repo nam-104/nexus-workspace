@@ -1,6 +1,6 @@
 # Bằng chứng P1-08 - Xác thực Mobile và danh sách workspace
 
-Trạng thái: **chờ kiểm tra** (kiểm tra cục bộ đạt; chờ CI).
+Trạng thái: **Xong** (CI xanh ở 1e80f51: 413 test, 1706 assertion, đúng bằng số test cục bộ; độ phủ `app/Shared` 97,6%; `BearerTokenTest`, `WorkspacesTest`, `ApiContractTest` đều chạy; `composer audit` sạch).
 
 ## Quyết định đã chốt với user
 
@@ -50,7 +50,6 @@ Token của user bị khóa vẫn chạy (2 test), thu hồi bỏ qua chủ sở
 
 ## Điều chưa kiểm chứng
 
-- CI chưa chạy cho P1-08.
 - `tokenable_type` lưu bí danh `user`; token không có khóa ngoại tới `users`, nên nếu sau này có xóa user thật (hiện chỉ đổi `status`) phải xóa token cùng lúc.
 - `last_used_at` được cập nhật ở mỗi request dùng token (một lần ghi); chưa đo, xem lại ở Gate nếu cần.
 - Chưa có chỉ mục theo `last_used_at` hay job dọn token hết hạn (token hết hạn bị xóa khi chính user đăng nhập thiết bị mới); cân nhắc job dọn định kỳ bằng `TenantRunner`-tương-đương cho dữ liệu nền tảng.
