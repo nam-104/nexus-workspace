@@ -47,7 +47,11 @@ return [
     |
     */
 
-    'expiration' => null,
+    // Lifetime of a token in minutes (30 days). Every token also gets its own expires_at when it is issued.
+    'expiration' => (int) env('SANCTUM_EXPIRATION', 43200),
+
+    // Tokens one user may hold at once (one per signed-in device).
+    'max_tokens_per_user' => (int) env('SANCTUM_MAX_TOKENS_PER_USER', 20),
 
     /*
     |--------------------------------------------------------------------------

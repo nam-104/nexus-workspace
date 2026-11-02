@@ -14,6 +14,8 @@
 
 - Quên và đặt lại mật khẩu (không cần đăng nhập): `POST /api/v1/auth/forgot-password` (`email`) luôn trả 202 dù email có tài khoản hay không (mail gửi sau phản hồi, link `FRONTEND_URL/reset-password?token=...&email=...` có hạn 30 phút); `POST /api/v1/auth/reset-password` (`email`, `token`, `password` tối thiểu 12 ký tự, `password_confirmation`) trả 204; mọi trường hợp token sai trả cùng 422 `invalid_reset_token`; token dùng một lần; đổi mật khẩu hủy các phiên khác.
 
+- Xác thực mobile (token Bearer): `POST /api/v1/auth/tokens` (`email`, `password`, `device_name`) trả 201 kèm `token` (chỉ hiện đúng một lần, dạng `id|secret`), hết hạn sau 30 ngày; gửi `Authorization: Bearer <token>` và chọn workspace bằng `X-Tenant-ID` ở mỗi request. `GET /api/v1/auth/tokens` liệt kê thiết bị của mình (không có secret), `DELETE /api/v1/auth/tokens/{token}` thu hồi (token của người khác trả 404), `POST /api/v1/auth/logout` thu hồi token đang dùng. Một thiết bị một token (đăng nhập lại thay token cũ); tối đa 20 thiết bị mỗi tài khoản (409 `token_limit_reached`). `GET /api/v1/workspaces` liệt kê workspace của người dùng (cookie hoặc Bearer, không cần `X-Tenant-ID`); `id` của workspace là giá trị cho `X-Tenant-ID`.
+
 ## 2. Định dạng lỗi thống nhất
 
 ```json

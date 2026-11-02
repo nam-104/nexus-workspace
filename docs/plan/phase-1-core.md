@@ -139,7 +139,7 @@ P1-00 ─┬─ P1-01 ─┬─ P1-03 ── P1-04 ── P1-05 ─┬─ P1-06
 - **Kiểm tra chéo:** `IdentifyTenant` (P1-05) nhận đúng user từ phiên cookie; `tenant` xanh; `smoke` xanh.
 - **Xong khi:** thẻ `auth` xanh cho luồng web; OpenAPI mô tả các endpoint mới.
 
-### P1-08 · Xác thực Mobile và danh sách workspace — `Chưa làm`
+### P1-08 · Xác thực Mobile và danh sách workspace — `Chờ kiểm tra`
 - **Phụ thuộc:** P1-07.
 - **Việc làm:**
   1. Cấp token Bearer có hạn, tên thiết bị; liệt kê và thu hồi token theo thiết bị.

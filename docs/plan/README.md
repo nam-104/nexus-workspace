@@ -38,7 +38,7 @@ Mỗi phase kết thúc bằng một **task Gate** (kiểm tra toàn phase, ch�
 | P1-05 | Tenant kernel (context, IdentifyTenant) | P1-04 | Xong | [Bằng chứng](../evidence/P1-05/index.md): `IdentifyTenant` dùng `TenantContext` + `TenantResolver`/`MembershipVerifier` (hết `DB::table`), 48 test HTTP thật kể cả qua PgBouncer, rollback khi 5xx, log có `tenant_id`/`request_id`; 170 test, lint sạch; làm hỏng có chủ đích: 7 biến thể có hiệu lực đều bị bắt. CI xanh (a7f0be6): 170 test, độ phủ `Shared` 97,9% (ngưỡng 90% đang chặn), `composer audit` sạch |
 | P1-06 | Cache, queue, storage theo tenant | P1-05 | Xong | [Bằng chứng](../evidence/P1-06/index.md): 4 bước 06.1 cache, 06.2 storage, 06.3 queue, 06.4 scheduler/command, mỗi bước CI xanh; cuối (be22dbb) 285 test, độ phủ `Shared` 97,3%; nhóm `tenant` 191, `sec` 170, `redis` 51 test. Còn mở: nơi lưu `failed_jobs` (backlog) |
 | P1-07 | Xác thực Web (Sanctum SPA) | P1-05 | Xong | [Bằng chứng](../evidence/P1-07/index.md): 07.1 nền và 07.2 đăng nhập/đăng xuất/`/me` đã push (CI xanh, 333 test); 07.3 quên/đặt lại mật khẩu và hợp đồng OpenAPI (nhóm `contract` có test đầu tiên) CI xanh (03d9438): 370 test, độ phủ `Shared` 97,6%, nhóm `auth` 70, `contract` 9 |
-| P1-08 | Xác thực Mobile và danh sách workspace | P1-07 | Chưa làm | |
+| P1-08 | Xác thực Mobile và danh sách workspace | P1-07 | Chờ kiểm tra | [Bằng chứng](../evidence/P1-08/index.md): token Bearer 30 ngày theo thiết bị (cấp, liệt kê, thu hồi, đăng xuất), `GET /workspaces`, bảng `personal_access_tokens` (UUID, chưa có `tenant_id`, để P1-09); 413 test, lint sạch, làm hỏng có chủ đích bắt 13/13. Chờ CI |
 | P1-09 | Token tích hợp gắn tenant (External API) | P1-08 | Chưa làm | |
 | P1-10 | RBAC | P1-08 | Chưa làm | |
 | P1-11 | DataScopeEvaluator | P1-10 | Chưa làm | |

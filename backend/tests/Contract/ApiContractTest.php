@@ -71,6 +71,7 @@ it('enforces the request fields the documentation marks as required', function (
         'password' => 'a long enough password',
         'token' => str_repeat('0', 64),
         'password_confirmation' => 'a long enough password',
+        'device_name' => 'Pixel 9',
     ];
 
     foreach ($required as $field) {
@@ -84,6 +85,7 @@ it('enforces the request fields the documentation marks as required', function (
     ['POST', '/api/v1/auth/login'],
     ['POST', '/api/v1/auth/forgot-password'],
     ['POST', '/api/v1/auth/reset-password'],
+    ['POST', '/api/v1/auth/tokens'],
 ])->group('contract');
 
 /**
@@ -169,3 +171,34 @@ it('documents every error status the endpoints can answer with the shared error 
         }
     }
 })->group('contract');
+
+it('answers the device token and workspace endpoints as documented', function () {
+    $user = activeUser();
+    $device = fn (string $email, string $password, string $name = 'Pixel 9') => Http::send('POST', '/api/v1/auth/tokens', [], ['email' => $email, 'password' => $password, 'device_name' => $name]);
+    $bearer = fn (string $token, string $method, string $uri) => Http::send($method, $uri, ['Authorization' => 'Bearer '.$token]);
+
+    $issued = $device($user->email, 'password');
+    expectDocumented('POST', '/api/v1/auth/tokens', $issued);
+    $token = (string) $issued->json('data.token');
+    $id = (string) $issued->json('data.id');
+
+    expectDocumented('POST', '/api/v1/auth/tokens', $device($user->email, 'wrong password'));
+    expectDocumented('POST', '/api/v1/auth/tokens', $device(activeUser('BLOCKED')->email, 'password'));
+
+    config(['sanctum.max_tokens_per_user' => 1]);
+    expectDocumented('POST', '/api/v1/auth/tokens', $device($user->email, 'password', 'a second device'));
+    config(['sanctum.max_tokens_per_user' => 20]);
+
+    expectDocumented('GET', '/api/v1/auth/tokens', $bearer($token, 'GET', '/api/v1/auth/tokens'));
+    expectDocumented('GET', '/api/v1/auth/tokens', Http::send('GET', '/api/v1/auth/tokens'));
+    expectDocumented('GET', '/api/v1/workspaces', $bearer($token, 'GET', '/api/v1/workspaces'));
+    expectDocumented('GET', '/api/v1/workspaces', Http::send('GET', '/api/v1/workspaces'));
+
+    expectDocumented('DELETE', '/api/v1/auth/tokens/{token}', $bearer($token, 'DELETE', '/api/v1/auth/tokens/0198a1c2-0000-7000-8000-0000000000ff'));
+    expectDocumented('DELETE', '/api/v1/auth/tokens/{token}', Http::send('DELETE', '/api/v1/auth/tokens/'.$id));
+    expectDocumented('DELETE', '/api/v1/auth/tokens/{token}', $bearer($token, 'DELETE', '/api/v1/auth/tokens/'.$id));
+
+    config(['auth.login_throttle.per_account_and_ip' => 1]);
+    $device($user->email, 'wrong password', 'x');
+    expectDocumented('POST', '/api/v1/auth/tokens', $device($user->email, 'wrong password', 'x'));
+})->group('contract', 'auth');

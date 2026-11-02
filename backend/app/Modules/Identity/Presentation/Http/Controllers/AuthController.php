@@ -3,6 +3,7 @@
 namespace App\Modules\Identity\Presentation\Http\Controllers;
 
 use App\Modules\Identity\Application\Auth\AuthenticateUser;
+use App\Modules\Identity\Infrastructure\Persistence\Models\PersonalAccessToken;
 use App\Modules\Identity\Presentation\Http\Requests\LoginRequest;
 use App\Modules\Identity\Presentation\Http\Resources\UserResource;
 use App\Shared\Exceptions\BusinessException;
@@ -50,13 +51,22 @@ class AuthController
     /**
      * Sign out
      *
-     * Ends the session of the cookie. Needs a signed-in session and the CSRF header.
+     * Ends the session of the cookie (needs the CSRF header), or revokes the Bearer token that made the request.
      *
      * @response 204 scenario="Signed out"
      * @response 401 {"error": {"code": "unauthenticated", "message": "Authentication is required."}}
      */
     public function logout(Request $request): Response
     {
+        // A device signed in with a token: revoke that token. A cookie session is ended below.
+        $token = $request->user()?->currentAccessToken();
+
+        if ($token instanceof PersonalAccessToken) {
+            $token->delete();
+
+            return response()->noContent();
+        }
+
         Auth::guard('web')->logout();
 
         if ($request->hasSession()) {

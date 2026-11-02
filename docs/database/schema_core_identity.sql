@@ -210,3 +210,25 @@ $$;
 REVOKE ALL ON FUNCTION list_user_tenants(UUID) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION list_user_tenants(UUID) TO nexus_app;
 ALTER FUNCTION list_user_tenants(UUID) OWNER TO nexus_rls_bypass;
+
+-- =============================================================================
+-- API TOKENS (Laravel Sanctum): mobile devices (P1-08), integrations (P1-09)
+-- tokenable is polymorphic (today only users, stored as the alias "user"), so it has no foreign key.
+-- There is no tenant_id yet: a mobile token belongs to a person and works in every workspace that person
+-- belongs to. P1-09 adds tenant_id for integration tokens, together with its row-level security policy.
+-- =============================================================================
+CREATE TABLE personal_access_tokens (
+    id UUID PRIMARY KEY DEFAULT uuidv7(),
+    tokenable_type VARCHAR(100) NOT NULL,
+    tokenable_id UUID NOT NULL,
+    name VARCHAR(255) NOT NULL,
+    token VARCHAR(64) NOT NULL,
+    abilities TEXT,
+    last_used_at TIMESTAMPTZ(6),
+    expires_at TIMESTAMPTZ(6),
+    created_at TIMESTAMPTZ(6) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMPTZ(6) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT uq_personal_access_tokens_token UNIQUE (token)
+);
+CREATE INDEX idx_personal_access_tokens_tokenable ON personal_access_tokens (tokenable_type, tokenable_id);
+CREATE INDEX idx_personal_access_tokens_expires ON personal_access_tokens (expires_at);

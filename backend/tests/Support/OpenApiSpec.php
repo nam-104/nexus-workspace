@@ -49,8 +49,9 @@ final class OpenApiSpec
         $operations = [];
 
         foreach ((array) (self::load()['paths'] ?? []) as $path => $methods) {
-            foreach (array_keys((array) $methods) as $method) {
-                $operations[] = strtoupper((string) $method).' '.$path;
+            // A path item also holds keys that are not operations (parameters shared by its operations, ...).
+            foreach (array_intersect(array_keys((array) $methods), ['get', 'put', 'post', 'delete', 'patch', 'head', 'options']) as $method) {
+                $operations[] = strtoupper($method).' '.$path;
             }
         }
 
