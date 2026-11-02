@@ -1,15 +1,23 @@
 <?php
 
+use App\Modules\Tenant\Presentation\Http\Controllers\IntegrationTokenController;
 use App\Modules\Tenant\Presentation\Http\Controllers\WorkspaceController;
 use Illuminate\Support\Facades\Route;
 
 // Routes of the Tenant module, loaded under /api/v1 by App\Providers\ModulesServiceProvider.
 
 // The workspaces of the signed-in user. No tenant is chosen yet, so no `tenant` middleware.
-Route::middleware('auth:sanctum')->get('workspaces', [WorkspaceController::class, 'index']);
+Route::middleware(['auth:sanctum', 'human'])->get('workspaces', [WorkspaceController::class, 'index']);
+
+// Integration tokens of the workspace named by X-Tenant-ID; only a person (not a token) who may manage them.
+Route::middleware(['auth:sanctum', 'human', 'tenant'])->prefix('integration-tokens')->group(function () {
+    Route::post('/', [IntegrationTokenController::class, 'store']);
+    Route::get('/', [IntegrationTokenController::class, 'index']);
+    Route::delete('{token}', [IntegrationTokenController::class, 'destroy'])->whereUuid('token');
+});
 
 // Probe of the tenant kernel: answers with the tenant the request was verified for.
 // Cookie session of the SPA or a Bearer token, through Sanctum.
-Route::middleware(['auth:sanctum', 'tenant'])->get('ping-tenant', fn () => [
+Route::middleware(['auth:sanctum', 'abilities:workspace:read', 'tenant'])->get('ping-tenant', fn () => [
     'data' => ['tenant_id' => app('current_tenant_id')],
 ]);

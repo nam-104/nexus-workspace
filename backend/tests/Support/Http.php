@@ -27,6 +27,9 @@ final class Http
         $test = self::test();
         $test->flushHeaders();
         app('auth')->forgetGuards();
+        // The authentication middleware makes its guard the default one, and in a test that outlives the request: start
+        // every request from the configured default, as a new process would.
+        app('auth')->shouldUse('web');
         self::forgetSessionOfPreviousRequest();
 
         if ($actingAs !== null) {

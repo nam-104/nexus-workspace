@@ -36,10 +36,21 @@ class ModuleServiceProvider extends ServiceProvider
         // A token is only as good as its owner: a blocked or inactive user's tokens stop working at once (session
         // users are checked by ActiveEloquentUserProvider, but a token reaches its user through the relation).
         Sanctum::authenticateAccessTokensUsing(function (mixed $token, bool $valid): bool {
-            return $valid
-                && $token instanceof PersonalAccessToken
-                && $token->tokenable instanceof User
-                && $token->tokenable->status === 'ACTIVE';
+            if (! $valid || ! $token instanceof PersonalAccessToken) {
+                return false;
+            }
+
+            $owner = $token->tokenable;
+
+            if ($token->tenant_id === null) {
+                return $owner instanceof User && $owner->status === 'ACTIVE';
+            }
+
+            // An integration token is owned by its tenant and works while that tenant is active, whoever made it.
+            return $token->tokenable_type === 'tenant'
+                && $owner !== null
+                && (string) $owner->getKey() === $token->tenant_id
+                && $owner->getAttribute('status') === 'ACTIVE';
         });
     }
 }

@@ -8,6 +8,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Carbon;
+use Laravel\Sanctum\HasApiTokens;
 
 /**
  * A customer company (workspace). Global table: it is the owner of the tenant_id values, so it has no tenant scope.
@@ -23,7 +24,8 @@ use Illuminate\Support\Carbon;
 class Tenant extends Model
 {
     /** @use HasFactory<TenantFactory> */
-    use HasFactory, HasUuids;
+    // HasApiTokens: a tenant owns its integration tokens (P1-09), so the caller of such a token is the tenant itself.
+    use HasApiTokens, HasFactory, HasUuids;
 
     protected $table = 'tenants';
 

@@ -50,6 +50,15 @@ return [
     // Lifetime of a token in minutes (30 days). Every token also gets its own expires_at when it is issued.
     'expiration' => (int) env('SANCTUM_EXPIRATION', 43200),
 
+    // Integration tokens (P1-09): what a token may be given, how many a workspace may hold, and how long they last.
+    'integration' => [
+        // "*" means everything a token can do inside its own workspace.
+        'abilities' => ['*', 'workspace:read', 'departments:read', 'employees:read'],
+        'max_tokens_per_tenant' => (int) env('SANCTUM_MAX_INTEGRATION_TOKENS', 50),
+        'default_days' => (int) env('SANCTUM_INTEGRATION_DEFAULT_DAYS', 365),
+        'max_days' => (int) env('SANCTUM_INTEGRATION_MAX_DAYS', 730),
+    ],
+
     // Tokens one user may hold at once (one per signed-in device).
     'max_tokens_per_user' => (int) env('SANCTUM_MAX_TOKENS_PER_USER', 20),
 

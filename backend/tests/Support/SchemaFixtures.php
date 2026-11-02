@@ -59,6 +59,27 @@ final class SchemaFixtures
         return $id;
     }
 
+    /**
+     * An integration token of the tenant. Returns its id; the secret part of the token is the id reversed, so tests
+     * that need a usable token build it with tokenFor().
+     */
+    public static function integrationToken(string $tenantId, string $name = 'ERP', ?string $createdBy = null, ?string $secret = null): string
+    {
+        $id = (string) Str::uuid();
+        self::db()->table('personal_access_tokens')->insert([
+            'id' => $id,
+            'tokenable_type' => 'tenant',
+            'tokenable_id' => $tenantId,
+            'tenant_id' => $tenantId,
+            'name' => $name,
+            'token' => hash('sha256', $secret ?? Str::random(40)),
+            'abilities' => json_encode(['*']),
+            'created_by_user_id' => $createdBy,
+        ]);
+
+        return $id;
+    }
+
     public static function role(string $tenantId, string $code = 'admin'): string
     {
         $id = (string) Str::uuid();

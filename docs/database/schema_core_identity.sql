@@ -214,8 +214,9 @@ ALTER FUNCTION list_user_tenants(UUID) OWNER TO nexus_rls_bypass;
 -- =============================================================================
 -- API TOKENS (Laravel Sanctum): mobile devices (P1-08), integrations (P1-09)
 -- tokenable is polymorphic (today only users, stored as the alias "user"), so it has no foreign key.
--- There is no tenant_id yet: a mobile token belongs to a person and works in every workspace that person
--- belongs to. P1-09 adds tenant_id for integration tokens, together with its row-level security policy.
+-- A mobile token (tenant_id NULL) belongs to a person and works in every workspace that person belongs to.
+-- An integration token (P1-09) belongs to one tenant: its tokenable is the tenant itself, so it keeps working
+-- when the person who created it leaves (created_by_user_id only records who made it).
 -- =============================================================================
 CREATE TABLE personal_access_tokens (
     id UUID PRIMARY KEY DEFAULT uuidv7(),
@@ -228,7 +229,37 @@ CREATE TABLE personal_access_tokens (
     expires_at TIMESTAMPTZ(6),
     created_at TIMESTAMPTZ(6) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMPTZ(6) NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    CONSTRAINT uq_personal_access_tokens_token UNIQUE (token)
+    tenant_id UUID REFERENCES tenants (id) ON DELETE CASCADE,
+    created_by_user_id UUID REFERENCES users (id) ON DELETE SET NULL,
+    CONSTRAINT uq_personal_access_tokens_token UNIQUE (token),
+    CONSTRAINT chk_personal_access_tokens_owner CHECK (
+        (tenant_id IS NULL AND tokenable_type = 'user')
+        OR (tenant_id IS NOT NULL AND tokenable_type = 'tenant' AND tokenable_id = tenant_id)
+    )
 );
 CREATE INDEX idx_personal_access_tokens_tokenable ON personal_access_tokens (tokenable_type, tokenable_id);
 CREATE INDEX idx_personal_access_tokens_expires ON personal_access_tokens (expires_at);
+CREATE INDEX idx_personal_access_tokens_tenant ON personal_access_tokens (tenant_id);
+CREATE INDEX idx_personal_access_tokens_created_by ON personal_access_tokens (created_by_user_id);
+
+-- Integration tokens are visible only inside their own tenant; mobile tokens (no tenant) as before.
+ALTER TABLE personal_access_tokens ENABLE ROW LEVEL SECURITY;
+ALTER TABLE personal_access_tokens FORCE ROW LEVEL SECURITY;
+CREATE POLICY tenant_isolation_personal_access_tokens ON personal_access_tokens
+    USING (tenant_id IS NULL OR tenant_id = NULLIF(current_setting('app.current_tenant_id', true), '')::uuid);
+
+-- Sanctum looks a token up before any tenant is chosen, so the lookup goes through this function, owned by the
+-- BYPASSRLS role like list_user_tenants. It can only answer for a SHA-256 value, which nobody can produce
+-- without holding the secret.
+CREATE OR REPLACE FUNCTION find_personal_access_token(p_token VARCHAR)
+RETURNS SETOF personal_access_tokens
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $$
+    SELECT * FROM personal_access_tokens WHERE token = p_token LIMIT 1;
+$$;
+REVOKE ALL ON FUNCTION find_personal_access_token(VARCHAR) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION find_personal_access_token(VARCHAR) TO nexus_app;
+ALTER FUNCTION find_personal_access_token(VARCHAR) OWNER TO nexus_rls_bypass;

@@ -149,7 +149,7 @@ P1-00 ─┬─ P1-01 ─┬─ P1-03 ── P1-04 ── P1-05 ─┬─ P1-06
 - **Kiểm tra chéo:** luồng web (P1-07) vẫn xanh; `rls` xanh với `list_user_tenants` dùng thật; `tenant` xanh.
 - **Xong khi:** thẻ `auth` xanh cho web và mobile; hợp đồng OpenAPI khớp.
 
-### P1-09 · Token tích hợp gắn tenant (External API) — `Chưa làm`
+### P1-09 · Token tích hợp gắn tenant (External API) — `Chờ kiểm tra`
 - **Phụ thuộc:** P1-08.
 - **Việc làm:**
   1. Migration thêm `tenant_id` (UUID, nullable, FK) vào `personal_access_tokens`; thêm vào RLS nếu cần.
