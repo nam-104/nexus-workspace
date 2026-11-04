@@ -4,6 +4,7 @@ namespace App\Modules\Authorization\Application\Catalog;
 
 use App\Modules\Authorization\Domain\PermissionDefinition;
 use App\Modules\Authorization\Domain\SystemRole;
+use App\Modules\Authorization\Infrastructure\Services\PermissionCacheVersion;
 use Illuminate\Database\ConnectionInterface;
 use Illuminate\Support\Facades\DB;
 use LogicException;
@@ -22,6 +23,8 @@ final class SyncPermissions
 {
     public const CONNECTION = 'pgsql_migrate';
 
+    public function __construct(private readonly PermissionCacheVersion $version) {}
+
     /** Sees the roles of every tenant; the migration role may switch to it (docs/database/provisioning.md). */
     private const BYPASS_ROLE = 'nexus_rls_bypass';
 
@@ -36,7 +39,7 @@ final class SyncPermissions
 
         $db = DB::connection($connection);
 
-        return $db->transaction(function () use ($db, $definitions): PermissionSyncResult {
+        $result = $db->transaction(function () use ($db, $definitions): PermissionSyncResult {
             // One sync at a time: two deployments starting together must not both insert the same new code.
             $db->statement('LOCK TABLE permissions IN SHARE ROW EXCLUSIVE MODE');
 
@@ -91,6 +94,13 @@ final class SyncPermissions
 
             return new PermissionSyncResult($created, $updated, $deprecated, $restored, $granted);
         });
+
+        // Cached permission sets may hold a code that is now deprecated, or miss a newly granted one.
+        if (! $result->changedNothing()) {
+            $this->version->bumpGlobal();
+        }
+
+        return $result;
     }
 
     /**

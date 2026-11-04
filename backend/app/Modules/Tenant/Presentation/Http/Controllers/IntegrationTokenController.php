@@ -23,7 +23,7 @@ class IntegrationTokenController
      * Create an integration token
      *
      * For another system (ERP, a script) to call this workspace's API. Needs `X-Tenant-ID` and a signed-in person who
-     * is allowed to manage integration tokens (the owner of the workspace). The token belongs to the workspace, not to
+     * holds the `integration_token.manage` permission (the owner, or a role with it). The token belongs to the workspace, not to
      * you: it keeps working if you leave, while the workspace is active. It works only in this workspace and only
      * for the `abilities` given. The token is shown **only in this answer**.
      *
@@ -35,7 +35,7 @@ class IntegrationTokenController
      */
     public function store(IssueIntegrationTokenRequest $request, IssueIntegrationToken $issue): JsonResponse
     {
-        Gate::authorize('manage-integration-tokens');
+        Gate::authorize('integration_token.manage');
 
         $days = $request->validated('expires_in_days');
         $token = $issue(
@@ -67,7 +67,7 @@ class IntegrationTokenController
      */
     public function index(ManageIntegrationTokens $tokens): JsonResponse
     {
-        Gate::authorize('manage-integration-tokens');
+        Gate::authorize('integration_token.manage');
 
         return response()->json([
             'data' => $tokens->list($this->tenantId()),
@@ -88,7 +88,7 @@ class IntegrationTokenController
      */
     public function destroy(Request $request, ManageIntegrationTokens $tokens, string $token): Response
     {
-        Gate::authorize('manage-integration-tokens');
+        Gate::authorize('integration_token.manage');
 
         abort_unless($tokens->revoke($this->tenantId(), $token), 404);
 

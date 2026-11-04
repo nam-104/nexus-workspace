@@ -2,6 +2,7 @@
 
 namespace App\Modules\Authorization\Infrastructure\Persistence\Models;
 
+use App\Modules\Authorization\Infrastructure\Services\PermissionCacheVersion;
 use App\Shared\MultiTenancy\Concerns\BelongsToTenant;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
@@ -27,6 +28,12 @@ class UserRole extends Model
 
     /** tenant_id comes from the current tenant (BelongsToTenant), never from input. */
     protected $fillable = ['user_id', 'role_id'];
+
+    protected static function booted(): void
+    {
+        static::saved(fn () => app(PermissionCacheVersion::class)->bumpTenant());
+        static::deleted(fn () => app(PermissionCacheVersion::class)->bumpTenant());
+    }
 
     /**
      * @return BelongsTo<Role, $this>

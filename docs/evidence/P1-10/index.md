@@ -1,6 +1,57 @@
 # Bằng chứng P1-10 - RBAC
 
-Trạng thái: **đang làm**. Bước 10.1 xong: CI xanh ở 00f2c4e (510 test, đúng bằng máy local, độ phủ `app/Shared` 97,4%). Bước 10.2 xong cục bộ, chờ CI. Kế hoạch và quyết định: [p1-10-rbac-ke-hoach.md](../../plan/p1-10-rbac-ke-hoach.md).
+Trạng thái: **đang làm**. Bước 10.1 xong: CI xanh ở 00f2c4e (510 test, đúng bằng máy local, độ phủ `app/Shared` 97,4%). Bước 10.2 xong: CI xanh ở fb01891 (528 test, đúng bằng máy local). Bước 10.3 xong cục bộ, chờ CI. Kế hoạch và quyết định: [p1-10-rbac-ke-hoach.md](../../plan/p1-10-rbac-ke-hoach.md).
+
+## Bước 10.3 - Kiểm tra quyền: PermissionChecker, cache theo phiên bản, Gate, middleware
+
+### Thay đổi
+
+- Contract `Shared\Contracts\PermissionChecker` (`allows`, `scope`), cài đặt `RolePermissionChecker` ở module Authorization:
+  - không phải thành viên `ACTIVE` (mời, đình chỉ, đã rời): không có quyền gì, kể cả khi có cờ owner hay có role;
+  - Owner (`is_owner`, thành viên `ACTIVE`): mọi quyền của catalog ở scope `TENANT`, không cần role;
+  - người khác: hợp các role trong **tenant đang xét**, scope rộng nhất thắng, bỏ quyền đã ngưng dùng;
+  - mã không có trong catalog: ném lỗi (lỗi lập trình, không âm thầm từ chối); ngoài context tenant: không cho gì.
+- `MembershipVerifier` thêm `isActiveOwner`. Membership và cờ owner đọc **mỗi lần** (không cache, như `IdentifyTenant`); chỉ tập quyền suy ra từ role được cache (`TenantCache`, 10 phút).
+- `PermissionCacheVersion`: khóa cache gồm phiên bản toàn cục (catalog) và phiên bản của tenant. Đổi phiên bản bằng token ngẫu nhiên, **chỉ sau khi transaction commit**; người đọc lấy phiên bản trước khi truy vấn, nên tập quyền tính từ dữ liệu cũ nằm dưới phiên bản cũ và không bao giờ được trả sau thay đổi. Rollback không đổi phiên bản.
+  - Tenant: lưu/xóa `RolePermission` (attach, detach, sync, updateExistingPivot), lưu/xóa `UserRole`, xóa `Role` (cascade).
+  - Toàn cục: `SyncPermissions` khi có thay đổi.
+- Gate: mỗi mã của catalog là một ability (`Gate::authorize('role.view')`), cùng quy tắc với middleware; người gọi không phải người (token tích hợp) bị từ chối.
+- Middleware `permission:<mã>` (`RequirePermission`), chạy trong context tenant nhờ danh sách ưu tiên (đặt sau `IdentifyTenant`), kể cả khi route khai báo ngược thứ tự; nhiều `permission:` thì cần đủ tất cả; token tích hợp: 403.
+- Token tích hợp: controller dùng `integration_token.manage`; bỏ Gate tạm `manage-integration-tokens` (P1-09). Owner vẫn được; giờ Admin cũng được (mặc định có quyền này), Member thì không.
+
+### Kiểm tra (cục bộ)
+
+`tests/Schema/PermissionCheckerTest.php` (15 test) và `tests/Auth/PermissionRouteTest.php` (20 test):
+
+| Yêu cầu | Kết quả |
+| :--- | :--- |
+| Tính đúng khi nhiều role | Đạt: hợp quyền, scope rộng nhất thắng, chỉ role của tenant đang xét |
+| Owner có cả quyền mới thêm | Đạt: mọi mã của catalog ở `TENANT`, không cần role |
+| Thành viên không `ACTIVE` | Đạt: mời, đình chỉ, đã rời đều không có quyền (cả owner/admin); bị đình chỉ giữa chừng thì request kế bị 403 |
+| Cache bị vô hiệu ngay khi đổi | Đạt: cấp, thu, gán, gỡ, xóa role, đồng bộ catalog; đổi trên một request, request sau thấy ngay; thay đổi đi tắt (không qua model) thì không thấy, chứng minh cache thật sự được dùng; thông báo chỉ sau commit, rollback thì không |
+| Không rò giữa tenant | Đạt: phiên bản và tập quyền của A không ảnh hưởng B |
+| Qua PgBouncer | Đạt (10 vòng xen kẽ hai tenant) |
+| Số truy vấn cố định | Đạt: khi cache ấm, mỗi lần kiểm tra 2 truy vấn membership (owner: 1), không truy vấn role |
+| 3 loại client | Đạt: cookie và token mobile qua RBAC; token tích hợp (kể cả `*`) bị 403 ở route có `permission:` và Gate trả false |
+| Gate quản lý token tích hợp | Đạt: Owner, Admin 201/200; Member 403 |
+| Mã quyền trên route | Đạt: mọi `permission:` của các route đều có trong catalog; mỗi mã có một ability Gate |
+
+Tổng cục bộ: `composer lint` sạch; `pest` **563 test, 2458 assertion đạt** ở cả cấu hình mặc định và cấu hình CI (trước đó 528).
+
+### Làm hỏng có chủ đích (24 phép; 23 bị bắt, 1 tương đương)
+
+Không nhận Owner, bỏ yêu cầu membership, kiểm owner bỏ qua trạng thái và tenant, cho mã lạ, ngoài context cho tất cả, scope hẹp nhất thắng, tính quyền ngưng dùng, khóa cache thiếu phiên bản, thiếu user, bỏ cache, đổi phiên bản trước commit, bỏ phiên bản toàn cục, pivot lưu/xóa không đổi phiên bản, gán/gỡ không đổi, xóa role không đổi, đồng bộ không đổi, middleware cho token tích hợp qua, middleware cho mọi người, Gate cho token tích hợp, Gate cho mọi người, bỏ thứ tự ưu tiên sau `tenant`.
+
+- **Tương đương:** bỏ điều kiện `ur.tenant_id = <tenant>` trong truy vấn quyền: RLS của `user_roles`/`role_permissions` đã giới hạn trong tenant; điều kiện giữ lại làm lớp thứ hai.
+- **Lần đầu thoát:** "bỏ thứ tự ưu tiên" ban đầu không bị bắt vì nhóm `api` có `SubstituteBindings`, tự kéo `tenant` lên trước. Đã thêm route không thuộc nhóm `api`, khai báo `permission:` trước `tenant`.
+
+### Lỗi và bài học
+
+- Gate của Laravel **không** tự từ chối khi kiểu tham số không khớp người gọi: nó vẫn gọi callback với model `Tenant` của token tích hợp và gây lỗi 500. Test token tích hợp bắt được; callback nhận `object` và tự kiểm tra là người.
+
+### Chưa kiểm chứng
+
+- Ghi trực tiếp vào `user_roles`/`role_permissions` không qua model sẽ không đổi phiên bản (tối đa 10 phút cũ). Chưa có test kiến trúc cấm ghi như vậy; API ở 10.4/10.5 sẽ ghi qua model.
 
 ## Bước 10.2 - Role hệ thống của mỗi tenant
 

@@ -12,4 +12,10 @@ interface MembershipVerifier
      * True only for a membership that is ACTIVE and not soft-deleted. Must run inside a tenant context.
      */
     public function isActiveMember(string $tenantId, string $userId): bool;
+
+    /**
+     * True only for an ACTIVE, not soft-deleted membership that owns the workspace (tenant_users.is_owner).
+     * Must run inside a tenant context.
+     */
+    public function isActiveOwner(string $tenantId, string $userId): bool;
 }

@@ -3,6 +3,7 @@
 namespace App\Modules\Authorization\Infrastructure\Persistence\Models;
 
 use App\Modules\Authorization\Domain\SystemRole;
+use App\Modules\Authorization\Infrastructure\Services\PermissionCacheVersion;
 use App\Shared\Exceptions\BusinessException;
 use App\Shared\MultiTenancy\Concerns\BelongsToTenant;
 use Database\Factories\RoleFactory;
@@ -74,6 +75,9 @@ class Role extends Model
                 throw self::builtIn('A built-in role cannot be deleted.');
             }
         });
+
+        // Deleting a role removes its grants and assignments (database cascade): cached permission sets are stale.
+        static::deleted(fn () => app(PermissionCacheVersion::class)->bumpTenant());
     }
 
     /** The built-in role this row is, if any. */

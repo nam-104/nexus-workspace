@@ -3,6 +3,7 @@
 use App\Shared\Exceptions\ApiErrorRenderer;
 use App\Shared\Http\Middleware\AssignRequestId;
 use App\Shared\Http\Middleware\RequireHumanUser;
+use App\Shared\Http\Middleware\RequirePermission;
 use App\Shared\Http\Middleware\SecurityHeaders;
 use App\Shared\MultiTenancy\Middleware\IdentifyTenant;
 use Illuminate\Contracts\Auth\Middleware\AuthenticatesRequests;
@@ -30,12 +31,16 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->alias([
             'tenant' => IdentifyTenant::class,
             'human' => RequireHumanUser::class,
+            // RBAC (P1-10): permission:<code> from the permission catalog, checked inside the tenant context.
+            'permission' => RequirePermission::class,
             // Sanctum: the token must carry all (abilities) or any (ability) of the listed abilities.
             'abilities' => CheckAbilities::class,
             'ability' => CheckForAnyAbility::class,
         ]);
         // Route model binding queries tenant-bound models, so the tenant context must exist before it runs.
         $middleware->prependToPriorityList(before: SubstituteBindings::class, prepend: IdentifyTenant::class);
+        // Permissions are those of the request's tenant, so they are checked once its context exists.
+        $middleware->appendToPriorityList(after: IdentifyTenant::class, append: RequirePermission::class);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         $exceptions->shouldRenderJsonWhen(fn (Request $request) => true);

@@ -2,6 +2,7 @@
 
 namespace App\Modules\Authorization\Infrastructure\Persistence\Models;
 
+use App\Modules\Authorization\Infrastructure\Services\PermissionCacheVersion;
 use App\Shared\Contracts\DataScope;
 use App\Shared\MultiTenancy\Concerns\BelongsToTenant;
 use Illuminate\Database\Eloquent\Relations\Pivot;
@@ -29,5 +30,12 @@ class RolePermission extends Pivot
     protected function casts(): array
     {
         return ['data_scope' => DataScope::class];
+    }
+
+    protected static function booted(): void
+    {
+        // attach, detach, sync and updateExistingPivot go through this class (Role::permissions() uses it).
+        static::saved(fn () => app(PermissionCacheVersion::class)->bumpTenant());
+        static::deleted(fn () => app(PermissionCacheVersion::class)->bumpTenant());
     }
 }
