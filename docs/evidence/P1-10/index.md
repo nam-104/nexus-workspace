@@ -1,6 +1,33 @@
 # Bằng chứng P1-10 - RBAC
 
-Trạng thái: **đang làm**. Bước 10.1 xong: CI xanh ở 00f2c4e (510 test, đúng bằng máy local, độ phủ `app/Shared` 97,4%). Bước 10.2 xong: CI xanh ở fb01891 (528 test, đúng bằng máy local). Bước 10.3 xong cục bộ, chờ CI. Kế hoạch và quyết định: [p1-10-rbac-ke-hoach.md](../../plan/p1-10-rbac-ke-hoach.md).
+Trạng thái: **đang làm**. Bước 10.1 xong: CI xanh ở 00f2c4e (510 test, đúng bằng máy local, độ phủ `app/Shared` 97,4%). Bước 10.2 xong: CI xanh ở fb01891 (528 test, đúng bằng máy local). Bước 10.3 xong: CI xanh ở 18ba149 (563 test, đúng bằng máy local, độ phủ `app/Shared` 97,2%). Bước 10.4a xong cục bộ, chờ CI. Kế hoạch và quyết định: [p1-10-rbac-ke-hoach.md](../../plan/p1-10-rbac-ke-hoach.md).
+
+### Quyết định cho bước 10.4 (đã chốt với user)
+
+1. Chỉ được sửa hoặc xóa một role khi người sửa có **mọi quyền của role đó với scope bằng hoặc rộng hơn**, xét cả trước và sau khi sửa; không sửa role mình đang giữ (trừ Owner); role Admin chỉ Owner sửa; role Owner không sửa được. Dùng chung hàm kiểm tra với việc gán role (10.5).
+2. `code` của role cố định sau khi tạo: `PATCH` chỉ nhận `name`; `code` dạng `^[a-z][a-z0-9_]{1,49}$`, không trùng mã hệ thống.
+3. Tách 10.4a (công cụ danh sách dùng chung ở `Shared/Database/Query`, vì `GET /roles` là endpoint danh sách đầu tiên) và 10.4b (API role).
+
+## Bước 10.4a - Công cụ danh sách dùng chung (`Shared/Database/Query`)
+
+### Thay đổi
+
+- `ListQuery`: mỗi tài nguyên khai báo whitelist lọc và sắp xếp (tên công khai trỏ tới cột, client không bao giờ gọi tên cột), thứ tự mặc định, cột phá hòa (mặc định `id`). Cú pháp `?filter[field]=value&sort=-created_at,name&page=2&per_page=50`. Lọc bằng một giá trị. `per_page` mặc định 20, quá 100 thì cắt về 100. Thứ tự luôn kết thúc bằng cột phá hòa nên các trang không trùng hay sót dòng. Dùng được cho cả Eloquent và query builder.
+- Sai thì **422 `validation_failed`**, nêu tên trường (`sort`, `filter`, `filter.<field>`, `page`, `per_page`), không âm thầm bỏ qua. Thứ tự mặc định được kiểm theo cùng luật ngay khi khai báo (lỗi lập trình thì ném ngay, không để mọi request bị 422).
+- `ListResponse::of($page, Resource::class)`: `{ "data": [...], "meta": { "current_page", "per_page", "total" } }`, mỗi phần tử đi qua API Resource.
+
+### Kiểm tra (cục bộ)
+
+`tests/Schema/ListQueryTest.php` (30 test): mặc định 20 và meta đúng; cắt 100; sắp xếp tăng/giảm/nhiều trường; phá hòa đúng thứ tự `id` cả khi thứ tự vật lý trong bảng đã khác (sau UPDATE); lọc theo whitelist; 21 dạng tham số sai đều 422 đúng trường (cột ngoài whitelist, tên cột thay vì tên công khai, `--name`, dấu phẩy thừa, trùng trường, mảng, chuỗi SQL, trang 0/âm/chữ/thập phân/quá lớn, `per_page` 0/rỗng/mảng/âm...); số nguyên hợp lệ; Eloquent; thứ tự mặc định sai bị từ chối khi khai báo; `{data, meta}` qua Resource.
+
+Tổng cục bộ: `composer lint` sạch; `pest` **593 test, 2503 assertion đạt** ở cả cấu hình mặc định và cấu hình CI (trước đó 563).
+
+### Làm hỏng có chủ đích (15 phép, bắt 15)
+
+Bỏ cắt 100, đổi mặc định 20, bỏ qua sort lạ, cho `--`, cho trùng trường, bỏ chiều giảm, bỏ cột phá hòa, bỏ qua filter lạ, cho filter mảng, không áp filter, cho trang 0, regex trang lỏng, không kiểm thứ tự mặc định, `total` sai, phần tử không qua Resource.
+
+- **Lần đầu thoát (2):** "bỏ cột phá hòa" vì PostgreSQL trả theo thứ tự vật lý trùng thứ tự `id`, đã thêm UPDATE để xáo thứ tự vật lý; "cho trang 0" dạng số nguyên, đã thêm ca số nguyên.
+- **Lỗi tìm ra khi viết test:** thứ tự mặc định `name,-name` từng được chấp nhận khi khai báo nhưng làm mọi request không có `sort` bị 422; giờ kiểm theo cùng luật với `?sort=`.
 
 ## Bước 10.3 - Kiểm tra quyền: PermissionChecker, cache theo phiên bản, Gate, middleware
 

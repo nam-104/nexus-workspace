@@ -1,0 +1,153 @@
+<?php
+
+namespace App\Shared\Database\Query;
+
+use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Database\Eloquent\Builder as EloquentBuilder;
+use Illuminate\Database\Query\Builder as QueryBuilder;
+use Illuminate\Validation\ValidationException;
+use InvalidArgumentException;
+
+/**
+ * How one resource may be listed: which fields can be filtered and sorted (whitelists), and the default order
+ * (docs/architecture/api-conventions.md, mục 4).
+ *
+ *     ?filter[status]=ACTIVE&sort=-created_at,name&page=2&per_page=50
+ *
+ * - A field outside a whitelist, a malformed parameter, a page or per_page that is not a positive integer: 422
+ *   validation_failed (never silently ignored). per_page above MAX_PER_PAGE is cut down to it.
+ * - Filters are equality on one value. Public names map to columns, so the client never names a column.
+ * - The order always ends with the tie-breaker column, so pages do not overlap or skip rows when sort values repeat.
+ */
+final readonly class ListQuery
+{
+    public const DEFAULT_PER_PAGE = 20;
+
+    public const MAX_PER_PAGE = 100;
+
+    /**
+     * @param  array<string, string>  $sortable  public name => column
+     * @param  array<string, string>  $filterable  public name => column
+     * @param  string  $defaultSort  in the same syntax as ?sort=, for example "-created_at"
+     * @param  string  $tieBreaker  a unique column that ends every order
+     */
+    public function __construct(
+        private array $sortable,
+        private array $filterable = [],
+        private string $defaultSort = '',
+        private string $tieBreaker = 'id',
+    ) {
+        // Checked by the same rules as ?sort=, or every request without a sort would answer 422.
+        try {
+            $this->order($defaultSort);
+        } catch (ValidationException $e) {
+            throw new InvalidArgumentException("The default sort [{$defaultSort}] is invalid: ".$e->getMessage(), 0, $e);
+        }
+    }
+
+    /**
+     * Applies the filters and the order of the input (usually $request->query()) and returns one page.
+     *
+     * @param  EloquentBuilder<*>|QueryBuilder  $query
+     * @param  array<array-key, mixed>  $input
+     * @return LengthAwarePaginator<int, mixed>
+     */
+    public function paginate(EloquentBuilder|QueryBuilder $query, array $input): LengthAwarePaginator
+    {
+        $filters = $this->filters($input['filter'] ?? []);
+        $order = $this->order($input['sort'] ?? $this->defaultSort);
+        $perPage = $this->perPage($input['per_page'] ?? null);
+        $page = $this->positiveInteger('page', $input['page'] ?? 1);
+
+        foreach ($filters as $column => $value) {
+            $query->where($column, '=', $value);
+        }
+        foreach ($order as $column => $direction) {
+            $query->orderBy($column, $direction);
+        }
+        if (! array_key_exists($this->tieBreaker, $order)) {
+            $query->orderBy($this->tieBreaker);
+        }
+
+        return $query->paginate($perPage, ['*'], 'page', $page);
+    }
+
+    /**
+     * @return array<string, string> column => value
+     */
+    private function filters(mixed $filter): array
+    {
+        if (! is_array($filter)) {
+            $this->fail('filter', 'The filter must look like filter[field]=value.');
+        }
+
+        $applied = [];
+        foreach ($filter as $name => $value) {
+            if (! is_string($name) || ! array_key_exists($name, $this->filterable)) {
+                $this->fail('filter', "Filtering by [{$name}] is not allowed. Allowed: ".$this->allowed($this->filterable).'.');
+            }
+            if (! is_string($value) && ! is_int($value)) {
+                $this->fail("filter.{$name}", 'A filter takes exactly one value.');
+            }
+            $applied[$this->filterable[$name]] = (string) $value;
+        }
+
+        return $applied;
+    }
+
+    /**
+     * @return array<string, 'asc'|'desc'> column => direction, in order
+     */
+    private function order(mixed $sort): array
+    {
+        if (! is_string($sort)) {
+            $this->fail('sort', 'The sort must be a comma-separated list of fields, "-" in front for descending.');
+        }
+
+        $order = [];
+        foreach ($sort === '' ? [] : explode(',', $sort) as $part) {
+            $name = ltrim($part, '-');
+            if (! array_key_exists($name, $this->sortable) || strlen($part) - strlen($name) > 1) {
+                $this->fail('sort', "Sorting by [{$part}] is not allowed. Allowed: ".$this->allowed($this->sortable).'.');
+            }
+
+            $column = $this->sortable[$name];
+            if (array_key_exists($column, $order)) {
+                $this->fail('sort', "The field [{$name}] is listed twice.");
+            }
+            $order[$column] = str_starts_with($part, '-') ? 'desc' : 'asc';
+        }
+
+        return $order;
+    }
+
+    private function perPage(mixed $value): int
+    {
+        return $value === null ? self::DEFAULT_PER_PAGE : min($this->positiveInteger('per_page', $value), self::MAX_PER_PAGE);
+    }
+
+    private function positiveInteger(string $field, mixed $value): int
+    {
+        if (is_int($value) && $value > 0) {
+            return $value;
+        }
+        if (is_string($value) && preg_match('/^[1-9][0-9]{0,8}$/', $value) === 1) {
+            return (int) $value;
+        }
+
+        $this->fail($field, "The {$field} must be a positive whole number.");
+    }
+
+    /**
+     * @param  array<string, string>  $whitelist
+     */
+    private function allowed(array $whitelist): string
+    {
+        return $whitelist === [] ? 'none' : implode(', ', array_keys($whitelist));
+    }
+
+    private function fail(string $field, string $message): never
+    {
+        throw ValidationException::withMessages([$field => $message]);
+    }
+}
