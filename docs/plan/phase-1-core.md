@@ -149,7 +149,7 @@ P1-00 ─┬─ P1-01 ─┬─ P1-03 ── P1-04 ── P1-05 ─┬─ P1-06
 - **Kiểm tra chéo:** luồng web (P1-07) vẫn xanh; `rls` xanh với `list_user_tenants` dùng thật; `tenant` xanh.
 - **Xong khi:** thẻ `auth` xanh cho web và mobile; hợp đồng OpenAPI khớp.
 
-### P1-09 · Token tích hợp gắn tenant (External API) — `Chờ kiểm tra`
+### P1-09 · Token tích hợp gắn tenant (External API) — `Xong`
 - **Phụ thuộc:** P1-08.
 - **Việc làm:**
   1. Migration thêm `tenant_id` (UUID, nullable, FK) vào `personal_access_tokens`; thêm vào RLS nếu cần.
@@ -160,7 +160,7 @@ P1-00 ─┬─ P1-01 ─┬─ P1-03 ── P1-04 ── P1-05 ─┬─ P1-06
 - **Kiểm tra chéo:** `db` (migration mới không làm hỏng schema đã có), `auth` web/mobile, `tenant`; đối chiếu bảng "client x xác thực x tenant" ở tài liệu nguyên tắc, mỗi dòng đều có test.
 - **Xong khi:** cả 3 loại client đều có test đạt; tài liệu kiến trúc và OpenAPI đã cập nhật.
 
-### P1-10 · RBAC — `Chưa làm`
+### P1-10 · RBAC — `Chưa làm` (kế hoạch chi tiết: [p1-10-rbac-ke-hoach.md](p1-10-rbac-ke-hoach.md), đã duyệt)
 - **Phụ thuộc:** P1-08.
 - **Việc làm:**
   1. Seed danh sách permission toàn cục theo module, gồm permission riêng cho dữ liệu nhạy cảm (`employee.salary.view/update`, `employee.contract.view/update`, `employee.personal_data.view/update`) theo [security-policy.md](../security/security-policy.md) mục 2.

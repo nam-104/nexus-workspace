@@ -1,6 +1,6 @@
 # Bằng chứng P1-09 - Token tích hợp gắn tenant (External API)
 
-Trạng thái: **chờ kiểm tra** (kiểm tra cục bộ đạt; chờ CI).
+Trạng thái: **Xong** (CI xanh ở 60f66b7: 472 test, 1996 assertion, đúng bằng số test cục bộ; độ phủ `app/Shared` 97,3%; `IntegrationTokenTest` và `PersonalAccessTokenRlsTest` đều chạy; `composer audit` sạch).
 
 ## Quyết định đã chốt với user
 
@@ -55,7 +55,6 @@ Bỏ so khớp tenant của token (3 test), bỏ so khớp subdomain (1), token 
 
 ## Điều chưa kiểm chứng
 
-- CI chưa chạy cho P1-09.
 - Chưa có khái niệm Admin (chỉ Owner) cho tới P1-10; Gate là điểm duy nhất cần đổi.
 - Mới có `workspace:read` ở một route (thăm dò) để kiểm tra abilities; `departments:read` và `employees:read` chưa gắn với route thật nào (chưa có module nghiệp vụ), sẽ gắn ở P1-11 và các phase sau.
 - Chưa có giới hạn tần suất riêng cho token tích hợp (theo token hay theo tenant); nên làm trước khi mở ra bên ngoài.
