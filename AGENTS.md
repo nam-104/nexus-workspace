@@ -12,6 +12,11 @@ Stack: Laravel + PostgreSQL (RLS) backend in `backend/`; Vue 3 + TypeScript (str
 - "Hide" a feature = gate it behind a flag; do not delete code.
 - Read surrounding code first and follow its style (naming, comment density, structure).
 
+## Critical review after confirmation
+- After the user confirms a plan or approach, do not start implementing right away. First reply with a short critical review: risks, weak assumptions, missed edge cases (tenant isolation, permissions, performance, migrations), conflicts with `docs/plan/`, architecture or security rules, and a better alternative if one exists.
+- If a concern is significant, stop and wait for the user's decision. If concerns are minor, list them, say how they will be handled, then proceed.
+- If there are no real concerns, say so in one line and proceed. Do not invent objections.
+
 ## Backend architecture (Modular Monolith + feature modules + layers)
 - Code lives in `backend/app/Modules/<Module>/` with layers Presentation, Application, Domain, Infrastructure; shared kernel in `backend/app/Shared/`. Not every module needs every folder.
 - A module may use another module only through its public surface: `Modules\<X>\Contracts\*` and `Modules\<X>\Events\*`. Never import another module's Model, Repository, Application, Domain, Infrastructure or Presentation code.
