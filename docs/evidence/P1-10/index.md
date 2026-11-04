@@ -1,12 +1,47 @@
 # Bằng chứng P1-10 - RBAC
 
-Trạng thái: **đang làm**. Bước 10.1 xong: CI xanh ở 00f2c4e (510 test, đúng bằng máy local, độ phủ `app/Shared` 97,4%). Bước 10.2 xong: CI xanh ở fb01891 (528 test, đúng bằng máy local). Bước 10.3 xong: CI xanh ở 18ba149 (563 test, đúng bằng máy local, độ phủ `app/Shared` 97,2%). Bước 10.4a xong cục bộ, chờ CI. Kế hoạch và quyết định: [p1-10-rbac-ke-hoach.md](../../plan/p1-10-rbac-ke-hoach.md).
+Trạng thái: **đang làm**. Bước 10.1 xong: CI xanh ở 00f2c4e (510 test, đúng bằng máy local, độ phủ `app/Shared` 97,4%). Bước 10.2 xong: CI xanh ở fb01891 (528 test, đúng bằng máy local). Bước 10.3 xong: CI xanh ở 18ba149 (563 test, đúng bằng máy local, độ phủ `app/Shared` 97,2%). Bước 10.4a xong: CI xanh ở 67b2af9 (593 test, đúng bằng máy local, độ phủ `app/Shared` 97,5%). Bước 10.4b xong cục bộ, chờ CI. Kế hoạch và quyết định: [p1-10-rbac-ke-hoach.md](../../plan/p1-10-rbac-ke-hoach.md).
 
 ### Quyết định cho bước 10.4 (đã chốt với user)
 
 1. Chỉ được sửa hoặc xóa một role khi người sửa có **mọi quyền của role đó với scope bằng hoặc rộng hơn**, xét cả trước và sau khi sửa; không sửa role mình đang giữ (trừ Owner); role Admin chỉ Owner sửa; role Owner không sửa được. Dùng chung hàm kiểm tra với việc gán role (10.5).
 2. `code` của role cố định sau khi tạo: `PATCH` chỉ nhận `name`; `code` dạng `^[a-z][a-z0-9_]{1,49}$`, không trùng mã hệ thống.
 3. Tách 10.4a (công cụ danh sách dùng chung ở `Shared/Database/Query`, vì `GET /roles` là endpoint danh sách đầu tiên) và 10.4b (API role).
+
+## Bước 10.4b - API quản lý role
+
+### Thay đổi
+
+- Endpoints (cần `X-Tenant-ID`, người thật, quyền tương ứng): `GET /roles` (`role.view`), `POST /roles` (`role.create`), `GET /roles/{role}` (`role.view`), `PATCH /roles/{role}` (`role.update`, chỉ `name`), `PUT /roles/{role}/permissions` (`role.update`, thay toàn bộ danh sách), `DELETE /roles/{role}` (`role.delete`). Trong tài liệu OpenAPI, tham số là `{role_id}` (Scribe đổi tên tham số gắn model).
+- `RoleChangeGuard` (dùng chung với 10.5): role Owner không đổi được (409 `system_role_protected`); Owner của workspace đổi được mọi role khác; role Admin chỉ Owner đổi (403 `role_owner_only`); không đổi role mình đang giữ (403 `role_held_by_you`); còn lại phải có mọi quyền của role với scope bằng hoặc rộng hơn, **trước và sau** khi đổi (403 `role_exceeds_your_permissions`, `details.permissions` liệt kê quyền thiếu). `PermissionChecker` thêm `effective()` để lấy cả tập quyền một lần.
+- `ManageRoles`: tạo role không có quyền (tối đa 100 role mỗi workspace, 409 `role_limit_reached`; mã trùng 409 `role_code_taken`, có khóa advisory theo tenant và bắt cả lỗi UNIQUE của CSDL); đổi tên; thay quyền (chỉ thay quyền còn hiệu lực, giữ grant của quyền đã ngưng dùng để khi quyền quay lại thì như cũ); xóa (role hệ thống 409, role đang được gán 409 `role_in_use`). Mọi ghi qua model nên cache quyền được làm mới.
+- Validate: `code` `^[a-z][a-z0-9_]{1,49}$`, không phải `owner`/`admin`/`member`; tên không có ký tự điều khiển, tối đa 100; `PATCH` gửi `code` hay `is_system` thì 422; danh sách quyền: mã trong catalog, không trùng, mỗi phần tử chỉ có `code`/`data_scope`, quyền dữ liệu bắt buộc `data_scope` (`OWN`/`DEPARTMENT`/`TENANT`), quyền bật/tắt không nhận `data_scope`.
+- `RoleResource`: `id, name, code, is_system, editable, permissions[{code, data_scope}], created_at, updated_at`; role Owner hiện mọi quyền của catalog ở `TENANT` và `editable: false`. Danh sách nạp kèm quyền một lần (số truy vấn không đổi theo số role).
+- Test hợp đồng: helper đọc được nhiều ví dụ cho cùng một mã trạng thái (Scribe ghi thành `oneOf`), và danh sách route dùng cùng quy tắc đổi tên tham số gắn model như Scribe.
+- Test kiến trúc về file: bỏ qua **khai báo** method trùng tên hàm PHP (`function rename(`), vẫn bắt lời gọi thật (đã thử).
+
+### Kiểm tra (cục bộ)
+
+`tests/Auth/RoleApiTest.php` (46 test) và 1 test hợp đồng mới (mọi mã trạng thái của 6 endpoint): danh sách đúng tenant, sắp xếp/phân trang/422; số truy vấn cố định (10) dù thêm 10 role; xem role của tenant khác, id không tồn tại hay không phải UUID đều 404; Member và token tích hợp bị 403, thiếu đăng nhập 401, thiếu tenant 400; tạo role (10 dạng mã sai/trùng/dành riêng), cùng mã ở hai workspace được, giới hạn 100; đổi tên không đổi mã; luật đổi role cho cả đổi tên và thay quyền; không đổi role mình giữ (trừ Owner); không đụng role mạnh hơn mình (đổi tên, thay quyền, xóa); thay quyền và người giữ role thấy ngay; 11 dạng danh sách quyền sai đều 422 và không đổi gì; không cấp quyền mình không có hay scope rộng hơn; giữ grant của quyền đã ngưng dùng; xóa role không dùng, không xóa role hệ thống hay role đang gán; không đụng role của tenant khác; **ma trận endpoint x quyền**: mỗi endpoint chỉ cần đúng quyền của nó.
+
+Tổng cục bộ: `composer lint` sạch; `pest` **640 test, 2872 assertion đạt** ở cả cấu hình mặc định và cấu hình CI (trước đó 593).
+
+### Làm hỏng có chủ đích (30 phép; 28 bị bắt, 2 tương đương)
+
+Đổi được role Owner, Owner không được miễn, mở role Admin, đổi được role mình giữ, không kiểm "trước", không kiểm "sau", không so scope, bỏ giới hạn, bỏ grant quyền ngưng dùng, không gỡ quyền, không cập nhật scope, đổi tên/xóa/thay quyền bỏ qua guard, xóa role đang dùng, cho đổi `code`, nhận mã dành riêng, regex mã lỏng, quyền dữ liệu thiếu scope, quyền bật/tắt có scope, khóa thừa, trùng mã quyền, danh sách không cần quyền, tạo chỉ cần `role.view`, xóa chỉ cần `role.update`, role Owner hiện grant lưu trữ, danh sách N+1, xem role hiện quyền ngưng dùng.
+
+- **Tương đương:** (a) bỏ kiểm tra mã trùng trong use case: ràng buộc UNIQUE của CSDL vẫn cho 409 `role_code_taken`; (b) bỏ `whereUuid` trên route: `HasUuids` của Laravel đã trả 404 cho id không phải UUID.
+- **Lần đầu thoát:** "tạo chỉ cần `role.view`" và "xóa chỉ cần `role.update`" vì test chỉ dùng Admin (đủ quyền) và Member (không quyền); đã thêm ma trận endpoint x quyền.
+
+### Lỗi và bài học
+
+- `filter[system]=banana` sẽ thành lỗi ép kiểu của PostgreSQL (500): đã bỏ bộ lọc này (chưa cần); `ListQuery` chỉ nên lọc cột chuỗi cho tới khi có kiểm tra giá trị theo kiểu.
+- Test kiến trúc về file báo nhầm lần hai (sau `touch()` ở P1-09): sửa luật thay vì đổi tên method.
+- Test đếm truy vấn phải làm ấm trước (lần đầu có cập nhật `last_used_at` của token và cache quyền trống).
+
+### Chưa kiểm chứng
+
+- Hai người sửa cùng một role thì người sau thắng (chưa có khóa lạc quan); chưa ghi audit (P1-12).
 
 ## Bước 10.4a - Công cụ danh sách dùng chung (`Shared/Database/Query`)
 

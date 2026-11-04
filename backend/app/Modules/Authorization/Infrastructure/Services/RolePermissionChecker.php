@@ -44,22 +44,25 @@ final class RolePermissionChecker implements PermissionChecker
             throw new InvalidArgumentException("Unknown permission [{$permission}]: add it to PermissionCatalog.");
         }
 
+        return $this->effective($userId)[$permission] ?? null;
+    }
+
+    public function effective(string $userId): array
+    {
         $tenantId = $this->context->current();
         if ($tenantId === null) {
-            return null;
+            return [];
         }
 
         if ($this->memberships->isActiveOwner($tenantId, $userId)) {
-            return DataScope::Tenant;
+            return array_fill_keys(PermissionCatalog::codes(), DataScope::Tenant);
         }
 
         if (! $this->memberships->isActiveMember($tenantId, $userId)) {
-            return null;
+            return [];
         }
 
-        $scope = $this->granted($tenantId, $userId)[$permission] ?? null;
-
-        return $scope === null ? null : DataScope::from($scope);
+        return array_map(fn (string $scope) => DataScope::from($scope), $this->granted($tenantId, $userId));
     }
 
     /**

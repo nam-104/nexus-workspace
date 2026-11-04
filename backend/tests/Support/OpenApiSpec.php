@@ -86,16 +86,21 @@ final class OpenApiSpec
     }
 
     /**
-     * The shape of the documented JSON body of a response: the keys, nested, with "v" for any plain value and "[]"
-     * for any list. Null when the response is documented without a body.
+     * The shapes of the documented JSON body of a response: the keys, nested, with "v" for any plain value and "[]"
+     * for any list. Several when the status has several examples (Scribe writes them as a oneOf); empty when the
+     * response is documented without a body.
      *
-     * @return array<string, mixed>|string|null
+     * @return list<array<string, mixed>|string>
      */
-    public static function bodyShape(string $method, string $path, int $status): array|string|null
+    public static function bodyShapes(string $method, string $path, int $status): array
     {
         $schema = self::operation($method, $path)['responses'][$status]['content']['application/json']['schema'] ?? null;
 
-        return is_array($schema) ? self::shapeOfSchema($schema) : null;
+        if (! is_array($schema)) {
+            return [];
+        }
+
+        return array_values(array_map(fn (mixed $one) => self::shapeOfSchema((array) $one), (array) ($schema['oneOf'] ?? [$schema])));
     }
 
     /**

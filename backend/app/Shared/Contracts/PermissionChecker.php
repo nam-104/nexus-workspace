@@ -18,4 +18,12 @@ interface PermissionChecker
      * widest scope wins.
      */
     public function scope(string $userId, string $permission): ?DataScope;
+
+    /**
+     * Every permission the person holds, with its scope: what scope() answers for each code, in one go (for rules
+     * that compare whole sets, such as "you may only hand out what you hold yourself").
+     *
+     * @return array<string, DataScope> permission code => scope
+     */
+    public function effective(string $userId): array;
 }
