@@ -3,6 +3,8 @@
 namespace App\Modules\Authorization\Application\Catalog;
 
 use App\Modules\Authorization\Domain\PermissionDefinition;
+use App\Modules\Authorization\Domain\SystemRole;
+use Illuminate\Database\ConnectionInterface;
 use Illuminate\Support\Facades\DB;
 use LogicException;
 
@@ -10,11 +12,18 @@ use LogicException;
  * Copies the permission catalog into the permissions table. Running it again changes nothing. A code that left the
  * catalog is marked deprecated (rows that refer to it stay), and comes back to life if the code returns.
  *
+ * A permission that is new to the catalog is also granted, with its default scope, to the existing Admin and Member
+ * roles of every tenant, in the same transaction. Nothing else is granted again: a permission a workspace removed from
+ * one of these roles stays removed (a restored permission is not new).
+ *
  * The application role may only read the table, so this runs on the migration connection.
  */
 final class SyncPermissions
 {
     public const CONNECTION = 'pgsql_migrate';
+
+    /** Sees the roles of every tenant; the migration role may switch to it (docs/database/provisioning.md). */
+    private const BYPASS_ROLE = 'nexus_rls_bypass';
 
     /**
      * @param  list<PermissionDefinition>  $definitions
@@ -74,7 +83,50 @@ final class SyncPermissions
                 $db->table('permissions')->whereIn('action', $deprecated)->update(['deprecated_at' => $db->raw('CURRENT_TIMESTAMP')]);
             }
 
-            return new PermissionSyncResult($created, $updated, $deprecated, $restored);
+            $byCode = [];
+            foreach ($definitions as $definition) {
+                $byCode[$definition->code] = $definition;
+            }
+            $granted = $this->grantDefaults($db, array_map(fn (string $code) => $byCode[$code], $created));
+
+            return new PermissionSyncResult($created, $updated, $deprecated, $restored, $granted);
         });
+    }
+
+    /**
+     * @param  list<PermissionDefinition>  $new
+     * @return int number of role grants added
+     */
+    private function grantDefaults(ConnectionInterface $db, array $new): int
+    {
+        $granted = 0;
+        if ($new === []) {
+            return $granted;
+        }
+
+        // Row-level security hides every tenant's roles from a session without a tenant, so the grants run as the
+        // BYPASSRLS role; SET LOCAL never outlives the transaction.
+        $db->statement('SET LOCAL ROLE '.self::BYPASS_ROLE);
+
+        foreach ($new as $definition) {
+            foreach ([SystemRole::Admin, SystemRole::Member] as $system) {
+                if (($scope = $definition->defaultFor($system)) === null) {
+                    continue;
+                }
+
+                $granted += $db->affectingStatement(<<<'SQL'
+                    INSERT INTO role_permissions (tenant_id, role_id, permission_id, data_scope)
+                    SELECT r.tenant_id, r.id, p.id, ?
+                    FROM roles r
+                    JOIN permissions p ON p.action = ?
+                    WHERE r.is_system AND r.code = ?
+                    ON CONFLICT DO NOTHING
+                    SQL, [$scope->value, $definition->code, $system->value]);
+            }
+        }
+
+        $db->statement('RESET ROLE');
+
+        return $granted;
     }
 }

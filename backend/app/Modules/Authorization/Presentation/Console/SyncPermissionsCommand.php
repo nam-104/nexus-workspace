@@ -33,6 +33,10 @@ final class SyncPermissionsCommand extends Command
             }
         }
 
+        if ($result->defaultGrants > 0) {
+            $this->components->info("Granted the new permissions to existing built-in roles ({$result->defaultGrants}).");
+        }
+
         return self::SUCCESS;
     }
 }

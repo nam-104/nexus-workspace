@@ -1,6 +1,30 @@
 # Bằng chứng P1-10 - RBAC
 
-Trạng thái: **đang làm** (bước 10.1 xong cục bộ, chờ CI). Kế hoạch và quyết định: [p1-10-rbac-ke-hoach.md](../../plan/p1-10-rbac-ke-hoach.md).
+Trạng thái: **đang làm**. Bước 10.1 xong: CI xanh ở 00f2c4e (510 test, đúng bằng máy local, độ phủ `app/Shared` 97,4%). Bước 10.2 xong cục bộ, chờ CI. Kế hoạch và quyết định: [p1-10-rbac-ke-hoach.md](../../plan/p1-10-rbac-ke-hoach.md).
+
+## Bước 10.2 - Role hệ thống của mỗi tenant
+
+### Thay đổi
+
+- `ProvisionSystemRoles` (chạy trong context tenant): tạo Owner, Admin, Member (`is_system`) **nếu còn thiếu**, kèm quyền mặc định của catalog (chỉ quyền chưa bị đánh dấu ngưng dùng). Role đã có thì giữ nguyên như tenant đã chỉnh (tên, quyền, scope), nên chạy lại không hoàn tác tùy biến. Owner không có dòng quyền nào. Nếu một role tùy chỉnh đã dùng mã `owner`/`admin`/`member` thì từ chối (409 `role_code_reserved`) và không tạo gì.
+- Lệnh `authorization:provision-system-roles` (`--tenant=`, `--fail-fast`): chạy cho mọi tenant `ACTIVE`, báo từng tenant "created ..." hoặc "up to date", tenant lỗi không chặn tenant khác và lệnh trả mã lỗi.
+- Bất biến trên model `Role`: role hệ thống không xóa được, không đổi mã (409 `system_role_protected`); `is_system` không bao giờ đổi; mã `owner`/`admin`/`member` dành riêng cho role hệ thống (422 `role_code_reserved`); đổi tên role hệ thống thì được. Xóa tenant vẫn xóa các role của nó (cascade ở CSDL).
+- `SyncPermissions`: quyền **mới** trong catalog được cấp, với scope mặc định, cho Admin/Member hệ thống của mọi tenant ngay trong transaction đồng bộ (chuyển sang role BYPASSRLS bằng `SET LOCAL ROLE`). Quyền được khôi phục không tính là mới, và quyền tenant đã bỏ không bị cấp lại; role tùy chỉnh và Owner không nhận gì.
+
+### Kiểm tra (cục bộ)
+
+Test ở `tests/Schema/SystemRolesTest.php` (18 test): tạo đủ ba role với quyền đúng catalog; chạy lại không đổi gì và giữ tùy biến (bỏ quyền, nới scope, đổi tên); chỉ tạo role còn thiếu; không đụng tenant khác; từ chối role tùy chỉnh trùng mã; không cấp quyền ngưng dùng; không xóa/đổi mã/đổi `is_system`; mã dành riêng khi tạo và khi đổi tên; xóa tenant vẫn xóa role; quyền mới cấp cho Admin/Member của mọi tenant đúng một lần, không cấp lại sau khi tenant bỏ; quyền khôi phục không cấp lại; lệnh chạy cho tenant `ACTIVE` (bỏ qua `SUSPENDED`), chạy lại không đổi, báo lỗi tenant hỏng mà vẫn làm tenant khác.
+
+Tổng cục bộ: `composer lint` sạch; `pest` **528 test, 2294 assertion đạt** ở cả cấu hình mặc định và cấu hình CI (trước đó 510).
+
+### Làm hỏng có chủ đích (17 phép; 15 bị bắt, 2 tương đương)
+
+Cấp lại quyền cho role đã có, nhận role tùy chỉnh làm role hệ thống, Owner nhận quyền mặc định, cấp quyền ngưng dùng, sai scope mặc định, cho xóa role hệ thống, cho đổi mã, cho đổi `is_system`, bỏ kiểm mã dành riêng khi tạo, khi đổi tên, đồng bộ không cấp quyền mới, cấp cho role tùy chỉnh, cấp cả quyền khôi phục, bỏ `SET LOCAL ROLE`, lệnh nuốt lỗi. **Tương đương:** (a) bỏ transaction riêng của `ProvisionSystemRoles`: nó luôn chạy trong `TenantContext::run`, vốn đã là một transaction; giữ lại để an toàn khi được gọi ở chỗ khác; (b) đồng bộ duyệt cả Owner: catalog không cho khai báo mặc định cho Owner nên không có gì để cấp.
+
+### Chưa kiểm chứng
+
+- Lệnh chỉ chạy cho tenant `ACTIVE` (theo `TenantRunner`); tenant đang bị khóa sẽ thiếu role cho tới khi được mở lại và chạy lệnh. Từ P1-12, tenant mới được cấp role khi tạo.
+- Chưa chặn ghi quyền vào role Owner ở mức CSDL; API ở 10.4 sẽ từ chối.
 
 ## Bước 10.1 - Danh sách quyền (catalog) và model bảng nối
 

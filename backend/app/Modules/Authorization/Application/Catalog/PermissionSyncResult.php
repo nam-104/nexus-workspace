@@ -8,16 +8,18 @@ namespace App\Modules\Authorization\Application\Catalog;
 final readonly class PermissionSyncResult
 {
     /**
-     * @param  list<string>  $created  new in the catalog; built-in roles receive their defaults for these (P1-10.2)
+     * @param  list<string>  $created  new in the catalog
      * @param  list<string>  $updated  module or description changed
      * @param  list<string>  $deprecated  no longer in the catalog
      * @param  list<string>  $restored  back in the catalog after being deprecated
+     * @param  int  $defaultGrants  grants of the new permissions added to existing Admin and Member roles
      */
     public function __construct(
         public array $created = [],
         public array $updated = [],
         public array $deprecated = [],
         public array $restored = [],
+        public int $defaultGrants = 0,
     ) {}
 
     public function changedNothing(): bool

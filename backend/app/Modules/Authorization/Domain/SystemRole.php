@@ -13,4 +13,14 @@ enum SystemRole: string
     case Owner = 'owner';
     case Admin = 'admin';
     case Member = 'member';
+
+    /** Name shown until the workspace renames the role. */
+    public function label(): string
+    {
+        return match ($this) {
+            self::Owner => 'Owner',
+            self::Admin => 'Admin',
+            self::Member => 'Member',
+        };
+    }
 }
