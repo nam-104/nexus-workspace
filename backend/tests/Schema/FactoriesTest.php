@@ -45,11 +45,13 @@ it('generates unique business keys so many records can be created together', fun
         Role::factory()->count(20)->create();
     });
 
-    Permission::factory()->count(20)->create();
+    // The permission list is global and read-only for the application role (P1-10): written as the platform role.
+    $catalog = Permission::count();
+    Permission::factory()->count(20)->connection('pgsql_admin')->create();
     User::factory()->count(20)->create();
 
     expect(Department::withoutGlobalScopes()->count())->toBe(0, 'invisible outside the context')
-        ->and(Permission::count())->toBe(20)
+        ->and(Permission::count())->toBe($catalog + 20)
         ->and(User::count())->toBe(20)
         ->and(Tenant::count())->toBe(5);
 })->group('db');

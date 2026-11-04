@@ -1,0 +1,104 @@
+<?php
+
+use App\Modules\Authorization\Domain\PermissionCatalog;
+use App\Modules\Authorization\Domain\PermissionDefinition;
+use App\Modules\Authorization\Domain\SystemRole;
+use App\Shared\Contracts\DataScope;
+
+// Task P1-10 (step 10.1): the permission catalog in code, the source of truth of the permissions table.
+
+it('names every permission object.action, once', function () {
+    $codes = PermissionCatalog::codes();
+
+    expect($codes)->toHaveCount(count(array_unique($codes)))
+        ->and($codes)->each->toMatch('/^[a-z][a-z_]*(\.[a-z][a-z_]*)+$/');
+})->group('rbac');
+
+it('lists the permissions agreed in the plan, including the three sensitive pairs', function () {
+    expect(PermissionCatalog::codes())->toEqualCanonicalizing([
+        'workspace.view', 'workspace.update', 'member.view', 'member.invite', 'member.update', 'member.remove',
+        'role.view', 'role.create', 'role.update', 'role.delete', 'role.assign',
+        'integration_token.manage',
+        'department.view', 'department.create', 'department.update', 'department.delete',
+        'employee.view', 'employee.create', 'employee.update', 'employee.delete',
+        'employee.salary.view', 'employee.salary.update', 'employee.contract.view', 'employee.contract.update',
+        'employee.personal_data.view', 'employee.personal_data.update',
+        'audit.view',
+    ]);
+})->group('rbac');
+
+it('gives a data scope only to business data permissions', function () {
+    foreach (PermissionCatalog::all() as $definition) {
+        $business = in_array($definition->module(), ['department', 'employee'], true);
+
+        expect($definition->scoped)->toBe($business, $definition->code)
+            ->and($definition->allowedScopes())->toBe($business ? [DataScope::Own, DataScope::Department, DataScope::Tenant] : [DataScope::Tenant]);
+    }
+})->group('rbac');
+
+it('gives Admin every permission for the whole workspace and never lists the owner', function () {
+    foreach (PermissionCatalog::all() as $definition) {
+        expect($definition->defaultFor(SystemRole::Admin))->toBe(DataScope::Tenant, $definition->code)
+            ->and($definition->defaultFor(SystemRole::Owner))->toBeNull();
+    }
+})->group('rbac');
+
+it('gives Member only viewing permissions, data ones about its own records', function () {
+    $member = [];
+    foreach (PermissionCatalog::all() as $definition) {
+        if (($scope = $definition->defaultFor(SystemRole::Member)) !== null) {
+            $member[$definition->code] = $scope;
+        }
+    }
+
+    expect($member)->toBe([
+        'workspace.view' => DataScope::Tenant,
+        'member.view' => DataScope::Tenant,
+        'department.view' => DataScope::Own,
+        'employee.view' => DataScope::Own,
+        'employee.salary.view' => DataScope::Own,
+        'employee.contract.view' => DataScope::Own,
+        'employee.personal_data.view' => DataScope::Own,
+    ]);
+})->group('rbac');
+
+it('finds a permission by its code', function () {
+    expect(PermissionCatalog::find('employee.salary.view')?->module())->toBe('employee')
+        ->and(PermissionCatalog::find('integration_token.manage')?->module())->toBe('integration_token')
+        ->and(PermissionCatalog::find('employee.salary'))->toBeNull()
+        ->and(PermissionCatalog::find('EMPLOYEE.VIEW'))->toBeNull();
+})->group('rbac');
+
+it('rejects a malformed permission definition', function (string $code, bool $scoped, array $defaults) {
+    expect(fn () => new PermissionDefinition($code, 'x', $scoped, $defaults))->toThrow(InvalidArgumentException::class);
+})->with([
+    'no action' => ['employee', false, []],
+    'upper case' => ['Employee.view', false, []],
+    'wildcard' => ['employee.*', false, []],
+    'empty part' => ['employee..view', false, []],
+    'trailing dot' => ['employee.view.', false, []],
+    'space' => ['employee.view ', false, []],
+    'digit first' => ['employee.1view', false, []],
+    'too long' => ['employee.'.str_repeat('a', 92), false, []],
+    'module too long' => [str_repeat('a', 51).'.view', false, []],
+    'owner default' => ['workspace.view', false, ['owner' => DataScope::Tenant]],
+    'unknown role' => ['workspace.view', false, ['guest' => DataScope::Tenant]],
+    'scope on an on/off permission' => ['workspace.view', false, ['member' => DataScope::Own]],
+    'scope a data permission does not offer' => ['employee.view', true, ['member' => DataScope::Team]],
+])->group('rbac');
+
+it('accepts the longest codes the table can hold', function () {
+    expect((new PermissionDefinition('employee.'.str_repeat('a', 91), 'x'))->code)->toHaveLength(100)
+        ->and((new PermissionDefinition(str_repeat('a', 50).'.view', 'x'))->module())->toHaveLength(50);
+})->group('rbac');
+
+it('orders data scopes from narrow to wide', function () {
+    expect(DataScope::widest(DataScope::Own, DataScope::Tenant, DataScope::Department))->toBe(DataScope::Tenant)
+        ->and(DataScope::widest(DataScope::Department, DataScope::Own))->toBe(DataScope::Department)
+        ->and(DataScope::widest(DataScope::Team, DataScope::Participant))->toBe(DataScope::Team)
+        ->and(DataScope::widest(DataScope::Own))->toBe(DataScope::Own)
+        ->and(DataScope::Tenant->covers(DataScope::Department))->toBeTrue()
+        ->and(DataScope::Department->covers(DataScope::Department))->toBeTrue()
+        ->and(DataScope::Department->covers(DataScope::Tenant))->toBeFalse()
+        ->and(array_map(fn (DataScope $s) => $s->rank(), DataScope::cases()))->toBe([1, 2, 3, 4, 5]);
+})->group('rbac');

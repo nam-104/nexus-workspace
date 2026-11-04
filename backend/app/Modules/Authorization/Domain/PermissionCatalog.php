@@ -1,0 +1,123 @@
+<?php
+
+namespace App\Modules\Authorization\Domain;
+
+use App\Shared\Contracts\DataScope;
+use LogicException;
+
+/**
+ * Every permission of the application. This list is the source of truth: authorization:sync-permissions copies it into
+ * the permissions table (after every migration as well), and a code removed from here is marked deprecated there,
+ * never deleted silently.
+ *
+ * Defaults are what a new Admin or Member role receives, and what existing ones receive when a permission first
+ * appears. A permission a workspace later removed from its role is never granted back.
+ */
+final class PermissionCatalog
+{
+    /** @var list<PermissionDefinition>|null */
+    private static ?array $definitions = null;
+
+    /**
+     * @return list<PermissionDefinition>
+     */
+    public static function all(): array
+    {
+        return self::$definitions ??= self::check([
+            // Workspace and members
+            self::onOff('workspace.view', 'View the workspace profile', member: true),
+            self::onOff('workspace.update', 'Change the workspace profile'),
+            self::onOff('member.view', 'List the members of the workspace', member: true),
+            self::onOff('member.invite', 'Invite people to the workspace'),
+            self::onOff('member.update', 'Change the status of a member'),
+            self::onOff('member.remove', 'Remove a member from the workspace'),
+
+            // Roles
+            self::onOff('role.view', 'List roles and their permissions'),
+            self::onOff('role.create', 'Create a role'),
+            self::onOff('role.update', 'Change the name or the permissions of a role'),
+            self::onOff('role.delete', 'Delete a role'),
+            self::onOff('role.assign', 'Give roles to members or take them away'),
+
+            // Integrations
+            self::onOff('integration_token.manage', 'Issue and revoke integration tokens'),
+
+            // Organization (Phase 2)
+            self::data('department.view', 'View departments', member: DataScope::Own),
+            self::data('department.create', 'Create departments'),
+            self::data('department.update', 'Change departments'),
+            self::data('department.delete', 'Delete departments'),
+
+            // Employees (Phase 2); salary, contract and personal data are sensitive and granted separately
+            self::data('employee.view', 'View employee records', member: DataScope::Own),
+            self::data('employee.create', 'Create employee records'),
+            self::data('employee.update', 'Change employee records'),
+            self::data('employee.delete', 'Delete employee records'),
+            self::data('employee.salary.view', 'View salary', member: DataScope::Own),
+            self::data('employee.salary.update', 'Change salary'),
+            self::data('employee.contract.view', 'View employment contracts', member: DataScope::Own),
+            self::data('employee.contract.update', 'Change employment contracts'),
+            self::data('employee.personal_data.view', 'View personal data (ID number, address, bank account)', member: DataScope::Own),
+            self::data('employee.personal_data.update', 'Change personal data'),
+
+            // Audit (P1-12)
+            self::onOff('audit.view', 'Read the audit log'),
+        ]);
+    }
+
+    public static function find(string $code): ?PermissionDefinition
+    {
+        foreach (self::all() as $definition) {
+            if ($definition->code === $code) {
+                return $definition;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * @return list<string>
+     */
+    public static function codes(): array
+    {
+        return array_map(fn (PermissionDefinition $d) => $d->code, self::all());
+    }
+
+    /** An on/off permission: Admin always gets it, Member only when asked. */
+    private static function onOff(string $code, string $description, bool $member = false): PermissionDefinition
+    {
+        $defaults = [SystemRole::Admin->value => DataScope::Tenant];
+        if ($member) {
+            $defaults[SystemRole::Member->value] = DataScope::Tenant;
+        }
+
+        return new PermissionDefinition($code, $description, false, $defaults);
+    }
+
+    /** A data permission: Admin gets it for the whole workspace, Member at the given scope (if any). */
+    private static function data(string $code, string $description, ?DataScope $member = null): PermissionDefinition
+    {
+        $defaults = [SystemRole::Admin->value => DataScope::Tenant];
+        if ($member !== null) {
+            $defaults[SystemRole::Member->value] = $member;
+        }
+
+        return new PermissionDefinition($code, $description, true, $defaults);
+    }
+
+    /**
+     * @param  list<PermissionDefinition>  $definitions
+     * @return list<PermissionDefinition>
+     */
+    private static function check(array $definitions): array
+    {
+        $codes = array_map(fn (PermissionDefinition $d) => $d->code, $definitions);
+
+        if (count($codes) !== count(array_unique($codes))) {
+            throw new LogicException('The permission catalog lists a code twice.');
+        }
+
+        return $definitions;
+    }
+}

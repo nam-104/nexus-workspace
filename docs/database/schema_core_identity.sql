@@ -108,8 +108,11 @@ CREATE TABLE permissions (
     module VARCHAR(50) NOT NULL, -- employee, project, task, etc.
     action VARCHAR(100) NOT NULL UNIQUE, -- employee.view, task.create, etc.
     description TEXT,
-    created_at TIMESTAMP(6) WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP
+    created_at TIMESTAMP(6) WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    deprecated_at TIMESTAMP(6) WITH TIME ZONE -- set when the code left PermissionCatalog (P1-10); never deleted silently
 );
+-- A copy of PermissionCatalog written by authorization:sync-permissions; the application role only reads it.
+REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON TABLE permissions FROM nexus_app;
 
 -- 8. ROLE_PERMISSIONS TABLE (Binding Role + Permission + Data Scope)
 CREATE TABLE role_permissions (
