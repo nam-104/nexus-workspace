@@ -339,3 +339,48 @@ it('answers the role endpoints as documented', function () {
     }
     expectDocumented('POST', '/api/v1/roles', Http::send('POST', '/api/v1/roles', $admin, ['name' => 'One too many', 'code' => 'one_too_many']));
 })->group('contract', 'rbac');
+
+it('answers the member role endpoints as documented', function () {
+    $tenant = Fx::tenant();
+    TenantRun::as($tenant, fn () => app(ProvisionSystemRoles::class)());
+    $roleId = fn (string $code) => (string) Fx::db()->table('roles')->where('tenant_id', $tenant)->where('code', $code)->value('id');
+    $person = function (bool $owner = false, ?string $roleCode = null) use ($tenant, $roleId): array {
+        $user = activeUser();
+        $membership = Fx::membership($tenant, $user->id);
+        Fx::db()->table('tenant_users')->where('id', $membership)->update(['is_owner' => $owner]);
+        if ($roleCode !== null) {
+            Fx::db()->table('user_roles')->insert(['tenant_id' => $tenant, 'user_id' => $user->id, 'role_id' => $roleId($roleCode)]);
+        }
+        $device = Http::send('POST', '/api/v1/auth/tokens', [], ['email' => $user->email, 'password' => 'password', 'device_name' => 'phone']);
+
+        return [$user->id, ['Authorization' => 'Bearer '.$device->json('data.token'), 'X-Tenant-ID' => $tenant]];
+    };
+    [$ownerId, $owner] = $person(owner: true);
+    [, $admin] = $person(roleCode: 'admin');
+    [$memberId, $member] = $person(roleCode: 'member');
+    $anonymous = ['X-Tenant-ID' => $tenant];
+    $missing = '0198a1c2-0000-7000-8000-0000000000ff';
+    $path = '/api/v1/members/{user}/roles';
+    $uri = fn (string $user) => "/api/v1/members/{$user}/roles";
+
+    expectDocumented('GET', $path, Http::send('GET', $uri($memberId), $admin));
+    expectDocumented('GET', $path, Http::send('GET', $uri($missing), $admin));
+    expectDocumented('GET', $path, Http::send('GET', $uri($memberId), $member));
+    expectDocumented('GET', $path, Http::send('GET', $uri($memberId), $anonymous));
+
+    expectDocumented('PUT', $path, Http::send('PUT', $uri($memberId), $owner, ['roles' => [$roleId('member')]]));
+    expectDocumented('PUT', $path, Http::send('PUT', $uri($ownerId), $owner, ['roles' => []]));
+    expectDocumented('PUT', $path, Http::send('PUT', $uri($memberId), $admin, ['roles' => [$roleId('admin')]]));
+    expectDocumented('PUT', $path, Http::send('PUT', $uri($memberId), $owner, ['roles' => [$roleId('owner')]]));
+    expectDocumented('PUT', $path, Http::send('PUT', $uri($memberId), $owner, ['roles' => [$missing]]));
+    expectDocumented('PUT', $path, Http::send('PUT', $uri($missing), $owner, ['roles' => []]));
+    expectDocumented('PUT', $path, Http::send('PUT', $uri($memberId), $member, ['roles' => []]));
+    expectDocumented('PUT', $path, Http::send('PUT', $uri($memberId), $anonymous, ['roles' => []]));
+
+    $payroll = Fx::role($tenant, 'payroll');
+    Fx::db()->table('role_permissions')->insert(['tenant_id' => $tenant, 'role_id' => $payroll, 'data_scope' => 'TENANT', 'permission_id' => Fx::db()->table('permissions')->where('action', 'employee.salary.view')->value('id')]);
+    $assigner = Fx::role($tenant, 'assigner');
+    Fx::db()->table('role_permissions')->insert(['tenant_id' => $tenant, 'role_id' => $assigner, 'data_scope' => 'TENANT', 'permission_id' => Fx::db()->table('permissions')->where('action', 'role.assign')->value('id')]);
+    [, $assignerHeaders] = $person(roleCode: 'assigner');
+    expectDocumented('PUT', $path, Http::send('PUT', $uri($memberId), $assignerHeaders, ['roles' => [$payroll]]));
+})->group('contract', 'rbac');

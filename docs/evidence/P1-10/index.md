@@ -1,6 +1,37 @@
 # Bằng chứng P1-10 - RBAC
 
-Trạng thái: **đang làm**. Bước 10.1 xong: CI xanh ở 00f2c4e (510 test, đúng bằng máy local, độ phủ `app/Shared` 97,4%). Bước 10.2 xong: CI xanh ở fb01891 (528 test, đúng bằng máy local). Bước 10.3 xong: CI xanh ở 18ba149 (563 test, đúng bằng máy local, độ phủ `app/Shared` 97,2%). Bước 10.4a xong: CI xanh ở 67b2af9 (593 test, đúng bằng máy local, độ phủ `app/Shared` 97,5%). Bước 10.4b xong cục bộ, chờ CI. Kế hoạch và quyết định: [p1-10-rbac-ke-hoach.md](../../plan/p1-10-rbac-ke-hoach.md).
+Trạng thái: **đang làm**. Bước 10.1 xong: CI xanh ở 00f2c4e (510 test, đúng bằng máy local, độ phủ `app/Shared` 97,4%). Bước 10.2 xong: CI xanh ở fb01891 (528 test, đúng bằng máy local). Bước 10.3 xong: CI xanh ở 18ba149 (563 test, đúng bằng máy local, độ phủ `app/Shared` 97,2%). Bước 10.4a xong: CI xanh ở 67b2af9 (593 test, đúng bằng máy local, độ phủ `app/Shared` 97,5%). Bước 10.4b xong: CI xanh ở 0d1b5e6 (640 test, đúng bằng máy local, độ phủ `app/Shared` 97,5%). Bước 10.5 xong cục bộ, chờ CI. Kế hoạch và quyết định: [p1-10-rbac-ke-hoach.md](../../plan/p1-10-rbac-ke-hoach.md).
+
+### Quyết định cho bước 10.5 (đã chốt với user)
+
+1. Chỉ Owner gán hoặc gỡ role Admin.
+2. Gán được cho thành viên `ACTIVE` và `INVITED` (người được mời chuẩn bị sẵn role, nhưng chưa có quyền gì cho tới khi `ACTIVE`). Người khác (đình chỉ, đã rời, không thuộc workspace) như không tồn tại: 404.
+3. Không ai tự đổi role của mình, kể cả Owner (403 `own_roles`).
+
+## Bước 10.5 - Gán role cho thành viên
+
+### Thay đổi
+
+- `GET /members/{user}/roles` (`role.view`) và `PUT /members/{user}/roles` (`role.assign`, body `{"roles": [role_id, ...]}`, thay toàn bộ, tối đa 20).
+- `AssignRoles`: người đổi khác người được đổi; thành viên `ACTIVE`/`INVITED` (qua `MembershipVerifier::isActiveOrInvited`, không vượt ranh giới module); khóa advisory theo (tenant, user); role không thuộc workspace hay không tồn tại: 422; chỉ kiểm các role **thay đổi** (thêm hoặc gỡ), role giữ nguyên không kiểm; cả lần đổi là tất cả hoặc không gì. Ghi qua `UserRole` nên cache quyền được làm mới.
+- `RoleChangeGuard::assertMayAssign`: role Owner không gán được (422 `owner_role_not_assignable`); Owner của workspace gán/gỡ mọi role khác; role Admin chỉ Owner (403 `role_owner_only`); người khác phải có mọi quyền của role với scope bằng hoặc rộng hơn (403 `role_exceeds_your_permissions`), **cả khi gỡ**, nên không ai tước được role mạnh hơn mình. Phần so quyền dùng chung với `assertMayChange`.
+- **Lệch so với đề xuất:** người không tìm thấy trả 404 với mã chung `not_found` (không phải `member_not_found`), vì quy ước chỉ cho lỗi nghiệp vụ 403/409/422 và mọi 404 dùng một mã; vẫn không lộ người đó có tồn tại hay không.
+
+### Kiểm tra (cục bộ)
+
+`tests/Auth/MemberRolesTest.php` (18 test) và 1 test hợp đồng (mọi mã trạng thái của 2 endpoint): xem role của thành viên `ACTIVE`/`INVITED`; đình chỉ, đã rời, thuộc workspace khác, người lạ, id không tồn tại hay không phải UUID đều 404 và không đổi gì; thay role và người được gán thấy quyền ngay (cả khi gỡ hết); không tự đổi role (cả Owner); chỉ Owner gán/gỡ Admin, Admin vẫn gán được role thấp hơn; không gán role Owner; không gán role rộng hơn mình, không gỡ role mạnh hơn mình, tất cả hoặc không gì; role mạnh hơn giữ nguyên thì không chặn; người được mời có role nhưng không có quyền cho tới khi `ACTIVE`; 7 dạng body sai đều 422; `role.view` chỉ xem, không gán; Member và token tích hợp bị 403, thiếu đăng nhập 401.
+
+Tổng cục bộ: `composer lint` sạch; `pest` **659 test, 3032 assertion đạt** ở cả cấu hình mặc định và cấu hình CI (trước đó 640).
+
+### Làm hỏng có chủ đích (20 phép; 19 bị bắt, 1 tương đương)
+
+Cho tự đổi role, bỏ kiểm thành viên, cho gán người bị đình chỉ, không cho gán người được mời, bỏ qua id lạ, không kiểm role thêm, không kiểm role gỡ, kiểm cả role giữ nguyên, không gỡ, gỡ bằng câu SQL trực tiếp (cache không làm mới), cho gán role Owner, Owner không được miễn, Admin gán được Admin, gán không so quyền, sửa role bỏ kiểm "sau", cho quá 20, cho trùng, gán chỉ cần `role.view`, xem không cần quyền.
+
+- **Tương đương:** bỏ transaction riêng của `AssignRoles`: cả request đã nằm trong transaction của context tenant (như 10.2).
+
+### Lỗi và bài học
+
+- Test kiến trúc cache chặn mọi `->keys(` (client Redis có `keys()`), kể cả `Collection::keys()`: giữ luật chặt, code dùng `array_keys(...)`.
 
 ### Quyết định cho bước 10.4 (đã chốt với user)
 

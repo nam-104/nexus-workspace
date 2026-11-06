@@ -12,14 +12,20 @@ use App\Shared\Exceptions\BusinessException;
 use App\Shared\MultiTenancy\TenantContext;
 
 /**
- * Who may change (rename, re-grant, delete) a role, against privilege escalation and sabotage
- * (docs/plan/p1-10-rbac-ke-hoach.md, mục 5, and the 10.4 decisions in docs/evidence/P1-10):
+ * Who may change (rename, re-grant, delete) a role, or give it to / take it from someone, against privilege
+ * escalation and sabotage (docs/plan/p1-10-rbac-ke-hoach.md, mục 5, and the 10.4/10.5 decisions in docs/evidence/P1-10).
+ *
+ * Changing a role:
  * - the Owner role never changes;
  * - the owner of the workspace may change every other role;
  * - the Admin role: only the owner;
  * - nobody changes a role they hold themselves;
  * - otherwise the person must hold every permission of the role, at the same scope or wider, both before and after
  *   the change: nobody can hand out what they do not have, nor strip a role that reaches further than they do.
+ *
+ * Giving or taking a role (assertMayAssign): never the Owner role; the owner of the workspace may give any other;
+ * the Admin role only the owner; otherwise the person must hold every permission of the role, at the same scope or
+ * wider. Whether someone may change their own roles at all is decided by the caller (nobody may).
  *
  * Runs inside the tenant context.
  */
@@ -52,16 +58,27 @@ final class RoleChangeGuard
             throw new BusinessException('role_held_by_you', 'You cannot change a role you hold yourself.', 403);
         }
 
-        $held = $this->permissions->effective($actorId);
-        $missing = array_values(array_unique([
-            ...$this->notCovered($held, $this->grantsOf($role)),
-            ...$this->notCovered($held, $after ?? []),
-        ]));
-        sort($missing);
+        $this->assertCovers($actorId, $this->grantsOf($role), $after ?? []);
+    }
 
-        if ($missing !== []) {
-            throw new BusinessException('role_exceeds_your_permissions', 'This role reaches further than your own permissions.', 403, ['permissions' => $missing]);
+    /**
+     * Whether the person may give the role to someone, or take it away from them.
+     */
+    public function assertMayAssign(Role $role, string $actorId): void
+    {
+        if ($role->systemRole() === SystemRole::Owner) {
+            throw new BusinessException('owner_role_not_assignable', 'The owner role is not given through roles: ownership is transferred instead.', 422);
         }
+
+        if ($this->memberships->isActiveOwner((string) $this->context->current(), $actorId)) {
+            return;
+        }
+
+        if ($role->systemRole() === SystemRole::Admin) {
+            throw new BusinessException('role_owner_only', 'Only the owner of the workspace can give or take the admin role.', 403);
+        }
+
+        $this->assertCovers($actorId, $this->grantsOf($role));
     }
 
     /**
@@ -77,6 +94,24 @@ final class RoleChangeGuard
         }
 
         return $grants;
+    }
+
+    /**
+     * @param  array<string, DataScope>  ...$grantSets
+     */
+    private function assertCovers(string $actorId, array ...$grantSets): void
+    {
+        $held = $this->permissions->effective($actorId);
+        $missing = [];
+        foreach ($grantSets as $grants) {
+            $missing = [...$missing, ...$this->notCovered($held, $grants)];
+        }
+        $missing = array_values(array_unique($missing));
+        sort($missing);
+
+        if ($missing !== []) {
+            throw new BusinessException('role_exceeds_your_permissions', 'This role reaches further than your own permissions.', 403, ['permissions' => $missing]);
+        }
     }
 
     /**

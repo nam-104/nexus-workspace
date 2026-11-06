@@ -18,4 +18,10 @@ interface MembershipVerifier
      * Must run inside a tenant context.
      */
     public function isActiveOwner(string $tenantId, string $userId): bool;
+
+    /**
+     * True for an ACTIVE or INVITED, not soft-deleted membership: someone roles may be given to (an invited person
+     * can be prepared before they join; they hold nothing until ACTIVE). Must run inside a tenant context.
+     */
+    public function isActiveOrInvited(string $tenantId, string $userId): bool;
 }

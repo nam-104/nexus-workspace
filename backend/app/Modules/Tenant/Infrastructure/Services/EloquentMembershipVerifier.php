@@ -18,15 +18,27 @@ class EloquentMembershipVerifier implements MembershipVerifier
         return $this->active($tenantId, $userId)->where('is_owner', true)->exists();
     }
 
+    public function isActiveOrInvited(string $tenantId, string $userId): bool
+    {
+        return $this->membership($tenantId, $userId)->whereIn('status', ['ACTIVE', 'INVITED'])->exists();
+    }
+
     /**
      * @return Builder<TenantUser>
      */
     private function active(string $tenantId, string $userId): Builder
     {
+        return $this->membership($tenantId, $userId)->where('status', 'ACTIVE');
+    }
+
+    /**
+     * @return Builder<TenantUser>
+     */
+    private function membership(string $tenantId, string $userId): Builder
+    {
         // Soft-deleted rows are excluded by the SoftDeletes scope; TenantScope and RLS narrow to the tenant too.
         return TenantUser::query()
             ->where('tenant_id', $tenantId)
-            ->where('user_id', $userId)
-            ->where('status', 'ACTIVE');
+            ->where('user_id', $userId);
     }
 }
