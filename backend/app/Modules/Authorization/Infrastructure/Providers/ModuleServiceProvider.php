@@ -5,9 +5,11 @@ namespace App\Modules\Authorization\Infrastructure\Providers;
 use App\Modules\Authorization\Domain\PermissionCatalog;
 use App\Modules\Authorization\Infrastructure\Listeners\SyncPermissionsAfterMigrations;
 use App\Modules\Authorization\Infrastructure\Services\RolePermissionChecker;
+use App\Modules\Authorization\Infrastructure\Services\ScopedSensitiveDataAccess;
 use App\Modules\Authorization\Presentation\Console\ProvisionSystemRolesCommand;
 use App\Modules\Authorization\Presentation\Console\SyncPermissionsCommand;
 use App\Shared\Contracts\PermissionChecker;
+use App\Shared\Contracts\SensitiveDataAccess;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Database\Events\MigrationsEnded;
 use Illuminate\Support\Facades\Event;
@@ -23,6 +25,7 @@ class ModuleServiceProvider extends ServiceProvider
     public function register(): void
     {
         $this->app->bind(PermissionChecker::class, RolePermissionChecker::class);
+        $this->app->bind(SensitiveDataAccess::class, ScopedSensitiveDataAccess::class);
     }
 
     public function boot(): void

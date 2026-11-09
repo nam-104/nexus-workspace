@@ -130,6 +130,34 @@ final class OpenApiSpec
     }
 
     /**
+     * The documented shape without the guarded fields that the response left out (GuardedResource drops a sensitive
+     * field the caller may not see), at any depth. A guarded field that is there must still be documented.
+     *
+     * @param  array<string, mixed>|string  $documented
+     * @param  array<string, mixed>|string  $actual
+     * @param  list<string>  $guarded
+     * @return array<string, mixed>|string
+     */
+    public static function withoutHidden(array|string $documented, array|string $actual, array $guarded): array|string
+    {
+        if (! is_array($documented) || ! is_array($actual)) {
+            return $documented;
+        }
+
+        foreach ($documented as $key => $shape) {
+            if (! array_key_exists($key, $actual)) {
+                if (in_array($key, $guarded, true)) {
+                    unset($documented[$key]);
+                }
+            } else {
+                $documented[$key] = self::withoutHidden($shape, $actual[$key], $guarded);
+            }
+        }
+
+        return $documented;
+    }
+
+    /**
      * @param  array<string, mixed>  $schema
      * @return array<string, mixed>|string
      */

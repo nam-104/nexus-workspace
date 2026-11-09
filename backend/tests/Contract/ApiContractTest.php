@@ -104,7 +104,11 @@ it('enforces the request fields the documentation marks as required', function (
  *
  * @param  TestResponse<Response>  $response
  */
-function expectDocumented(string $method, string $path, TestResponse $response): void
+/**
+ * @param  TestResponse<Response>  $response
+ * @param  list<string>  $guarded  sensitive fields of the response (GuardedResource) that may be left out
+ */
+function expectDocumented(string $method, string $path, TestResponse $response, array $guarded = []): void
 {
     $status = $response->getStatusCode();
 
@@ -119,7 +123,9 @@ function expectDocumented(string $method, string $path, TestResponse $response):
     }
 
     // One of the documented examples of that status (several when one status has several error codes).
-    expect($documented)->toContain(OpenApiSpec::shapeOfValue($response->json()));
+    $actual = OpenApiSpec::shapeOfValue($response->json());
+    $documented = array_map(fn (array|string $shape) => OpenApiSpec::withoutHidden($shape, $actual, $guarded), $documented);
+    expect($documented)->toContain($actual);
 }
 
 function activeUser(string $status = 'ACTIVE'): User
@@ -384,3 +390,18 @@ it('answers the member role endpoints as documented', function () {
     [, $assignerHeaders] = $person(roleCode: 'assigner');
     expectDocumented('PUT', $path, Http::send('PUT', $uri($memberId), $assignerHeaders, ['roles' => [$payroll]]));
 })->group('contract', 'rbac');
+
+it('lets a response leave out a guarded field it documents, and nothing else', function () {
+    $documented = ['data' => ['full_name' => 'v', 'id' => 'v', 'salary' => 'v']];
+
+    $hidden = ['data' => ['full_name' => 'v', 'id' => 'v']];
+    expect(OpenApiSpec::withoutHidden($documented, $hidden, ['salary']))->toBe($hidden);
+
+    $shown = ['data' => ['full_name' => 'v', 'id' => 'v', 'salary' => 'v']];
+    expect(OpenApiSpec::withoutHidden($documented, $shown, ['salary']))->toBe($shown);
+
+    // Not guarded: a missing field is still a contract break.
+    expect(OpenApiSpec::withoutHidden($documented, $hidden, []))->toBe($documented);
+    $noName = ['data' => ['id' => 'v']];
+    expect(OpenApiSpec::withoutHidden($documented, $noName, ['salary']))->not->toBe($noName);
+})->group('contract', 'sec');

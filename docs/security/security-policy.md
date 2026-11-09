@@ -57,6 +57,10 @@ employee.personal_data.view / update
 
 Quy ước đặt tên: `<đối tượng>.<hành động>` hoặc `<đối tượng>.<nhóm dữ liệu>.<hành động>`. Mỗi permission nhạy cảm cũng có `data_scope`, và API trả về **không có** trường nhạy cảm (không phải trả rỗng) khi thiếu permission tương ứng.
 
+- **Đọc:** API Resource có trường nhạy cảm kế thừa `App\Shared\Http\Resources\GuardedResource` và khai báo từng trường cần quyền nào; trường bị bỏ khỏi response khi người gọi không được xem. Test kiến trúc bắt Resource trả về trường có tên nhạy cảm (lương, hợp đồng, CCCD, ngân hàng, ngày sinh...) mà không khai báo. Token tích hợp không bao giờ thấy trường nhạy cảm. Trước P1-11, quyền ở scope hẹp (`OWN`, `DEPARTMENT`) cũng ẩn: thà ẩn nhầm còn hơn lộ nhầm.
+- **Ghi:** body gửi trường nhạy cảm mà thiếu quyền `.update` tương ứng thì trả 403 `forbidden`, không lặng lẽ bỏ qua (làm cùng API nhân viên, P2-03).
+- **Chưa phủ:** xuất file, log, ví dụ trong tài liệu OpenAPI, thông báo lỗi; mỗi tính năng tương ứng tự kiểm khi làm.
+
 Xác thực: Sanctum, mô hình theo [00-nguyen-tac-va-kiem-thu.md](../plan/00-nguyen-tac-va-kiem-thu.md) mục 2. Header `X-Tenant-ID` chỉ là yêu cầu chọn tenant, không phải bằng chứng quyền.
 
 ---

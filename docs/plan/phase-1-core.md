@@ -179,6 +179,7 @@ P1-00 ─┬─ P1-01 ─┬─ P1-03 ── P1-04 ── P1-05 ─┬─ P1-06
   2. Khai báo interface cho `TEAM` và `PARTICIPANT` để Phase 2 và 3 cắm vào; khi chưa có triển khai thì cấu hình scope đó trả lỗi rõ ràng chứ không âm thầm bỏ qua.
   3. Hợp nhiều role lấy scope rộng nhất; trả về ràng buộc truy vấn Eloquent.
   4. Áp dụng thử vào một endpoint danh sách phòng ban/nhân viên đọc-chỉ.
+  5. Nối vào `SensitiveDataAccess` (P1-10 bước 10.6): trường nhạy cảm hiện cho người có quyền ở scope hẹp (`OWN`, `DEPARTMENT`) khi bản ghi nằm trong scope đó; tới lúc này scope hẹp luôn ẩn.
 - **Kiểm tra task:** từng scope trên cây phòng ban nhiều tầng; hợp nhiều role; phân trang và `COUNT()` đúng; số query cố định (không N+1); `EXPLAIN` dùng index; không quyền thì rỗng; test thuộc tính so kết quả với cách tính ngây thơ trong bộ nhớ.
 - **Kiểm tra chéo:** `rbac` (data_scope trong `role_permissions`), `rls`, `tenant`; kết quả khớp bảng ma trận Data Scope trong tài liệu kiến trúc.
 - **Xong khi:** thẻ `scope` xanh; interface `TEAM`/`PARTICIPANT` có test hành vi "chưa hỗ trợ".

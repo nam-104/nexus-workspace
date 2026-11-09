@@ -1,6 +1,46 @@
 # Bằng chứng P1-10 - RBAC
 
-Trạng thái: **đang làm**. Bước 10.1 xong: CI xanh ở 00f2c4e (510 test, đúng bằng máy local, độ phủ `app/Shared` 97,4%). Bước 10.2 xong: CI xanh ở fb01891 (528 test, đúng bằng máy local). Bước 10.3 xong: CI xanh ở 18ba149 (563 test, đúng bằng máy local, độ phủ `app/Shared` 97,2%). Bước 10.4a xong: CI xanh ở 67b2af9 (593 test, đúng bằng máy local, độ phủ `app/Shared` 97,5%). Bước 10.4b xong: CI xanh ở 0d1b5e6 (640 test, đúng bằng máy local, độ phủ `app/Shared` 97,5%). Bước 10.5 xong cục bộ, chờ CI. Kế hoạch và quyết định: [p1-10-rbac-ke-hoach.md](../../plan/p1-10-rbac-ke-hoach.md).
+Trạng thái: **đang làm**. Bước 10.1 xong: CI xanh ở 00f2c4e (510 test, đúng bằng máy local, độ phủ `app/Shared` 97,4%). Bước 10.2 xong: CI xanh ở fb01891 (528 test, đúng bằng máy local). Bước 10.3 xong: CI xanh ở 18ba149 (563 test, đúng bằng máy local, độ phủ `app/Shared` 97,2%). Bước 10.4a xong: CI xanh ở 67b2af9 (593 test, đúng bằng máy local, độ phủ `app/Shared` 97,5%). Bước 10.4b xong: CI xanh ở 0d1b5e6 (640 test, đúng bằng máy local, độ phủ `app/Shared` 97,5%). Bước 10.5 xong: CI xanh ở 3aa3add (659 test, đúng bằng máy local, độ phủ `app/Shared` 97,5%; commit 77fb779 của 10.5 bị CI dừng ở `composer audit` vì 9 lỗ hổng Symfony mới công bố, đã nâng Symfony 8.1.11 ở 3aa3add). Bước 10.6 xong cục bộ (692 test), chờ commit. Kế hoạch và quyết định: [p1-10-rbac-ke-hoach.md](../../plan/p1-10-rbac-ke-hoach.md).
+
+### Quyết định cho bước 10.6 (đã chốt với user)
+
+1. Trước P1-11, trường nhạy cảm chỉ hiện cho người có quyền ở scope `TENANT`; scope hẹp hơn (`OWN`, `DEPARTMENT`) thì ẩn (thà ẩn nhầm còn hơn lộ nhầm). Chỗ móc cho P1-11 là contract `SensitiveDataAccess`, nhận cả bản ghi.
+2. Bỏ hẳn trường khỏi response, không trả `null`; helper test hợp đồng cho phép trường được bảo vệ vắng mặt.
+3. Token tích hợp không bao giờ thấy trường nhạy cảm.
+4. Phía ghi (Phase 2): gửi trường nhạy cảm mà thiếu quyền `.update` thì 403 `forbidden`, không lặng lẽ bỏ qua; đã ghi vào P2-03 và security-policy.
+
+## Bước 10.6 - Cắt trường nhạy cảm trong API Resource
+
+### Thay đổi
+
+- `App\Shared\Http\Resources\GuardedResource`: Resource khai báo `guardedFields()` (trường => quyền) và viết các trường trong `fields()`; `toArray()` là `final` nên mọi đường render (một bản ghi, collection, `ListResponse`) đều bỏ trường người gọi không được xem. Khai báo trường không có trong `fields()` là lỗi lập trình (ném lỗi).
+- **Lệch so với đề xuất:** dùng lớp cha thay cho trait. Một class tự viết `toArray()` sẽ lặng lẽ đè method của trait và bỏ qua việc cắt; với lớp cha, PHP cấm đè `final`, không cần test kiến trúc riêng cho chuyện đó.
+- Contract `App\Shared\Contracts\SensitiveDataAccess` (chỗ móc cho P1-11), triển khai `ScopedSensitiveDataAccess` ở module Authorization: chỉ người (không phải token tích hợp), có tenant, giữ quyền ở scope `TENANT`; quyền không có trong catalog thì ném lỗi. Quyền của người gọi đọc một lần mỗi request (nhớ trên request theo tenant + người), nên danh sách nhiều dòng không tốn thêm truy vấn.
+- Test kiến trúc `SensitiveFieldRulesTest`: Resource trả về trường có tên nhạy cảm (lương, phụ cấp, ngân hàng, hợp đồng, CCCD, hộ chiếu, mã số thuế, bảo hiểm, ngày sinh, địa chỉ nhà, sức khoẻ...) mà không kế thừa `GuardedResource` và khai báo trong `guardedFields()` thì đỏ; 7 mẫu nguồn chứng minh luật bắt đúng và không bắt nhầm (comment, trường thường).
+- Helper hợp đồng: `expectDocumented(..., guarded: [...])` + `OpenApiSpec::withoutHidden` cho phép trường được bảo vệ vắng mặt, ở mọi tầng; trường khác vắng vẫn là vỡ hợp đồng. Chưa có endpoint thật nào dùng (API nhân viên ở P2-03).
+
+### Kiểm tra (cục bộ)
+
+`tests/Auth/SensitiveFieldsTest.php` (24 test, Resource mẫu `tests/Support/Resources/SampleEmployeeResource.php` thay cho module nhân viên ở Phase 2): ma trận 11 ca (Owner, Admin thấy đủ; Member, không role, quyền ở `DEPARTMENT`/`OWN`, chỉ có `.update` không thấy; mỗi quyền `TENANT` mở đúng một trường); bỏ hẳn trường, còn `null` thì vẫn hiện cho người được xem; collection và danh sách phân trang cắt mọi dòng; số truy vấn 30 dòng bằng 1 dòng (Admin và Member); token tích hợp có mọi ability không thấy; không tenant hoặc không đăng nhập không thấy; cookie session của web app như Bearer; đổi role có tác dụng ở request kế tiếp; dùng quyền của workspace trong request; cùng một request chạy lần lượt hai workspace hoặc đổi người thì không dùng nhầm quyền cũ; khai báo sai (trường không có, quyền không có trong catalog) ném lỗi. Thêm 8 test kiến trúc, 1 test helper hợp đồng.
+
+Tổng cục bộ: `composer lint` sạch; `pest` **692 test, 3149 assertion đạt** ở cả cấu hình mặc định và cấu hình CI (trước đó 659).
+
+### Làm hỏng có chủ đích (15 phép; 14 bị bắt, 1 tương đương)
+
+Không bỏ trường, chấp nhận khai báo trường không có, scope nào cũng hiện, bỏ kiểm catalog, cho token tích hợp qua, không nhớ quyền trong request (số truy vấn tăng theo số dòng), nhớ mà trả rỗng, khoá nhớ bỏ tenant, khoá nhớ bỏ người, helper hợp đồng cho vắng mọi trường, helper không xét tầng con, luật kiến trúc không xét `extends`, đọc khai báo từ cả class, đọc cả comment.
+
+- **Tương đương:** bỏ kiểm "có tenant" trong `ScopedSensitiveDataAccess`: `PermissionChecker::effective()` đã trả rỗng khi không có tenant (giữ lại để phòng thủ nhiều lớp).
+- Hai phép về khoá nhớ lúc đầu sống sót; thêm test "cùng một request chạy lần lượt hai workspace rồi đổi người" thì bắt được (`TenantContext` cấm lồng tenant khác, nên chỉ xảy ra với route không gắn tenant chạy lần lượt từng workspace).
+
+### Lỗi và bài học
+
+- `php artisan test --parallel` làm cạn kết nối PostgreSQL ("remaining connection slots are reserved"); chạy tuần tự như CI.
+- PHPDoc đặt trên `it(...)` không áp vào closure của Pest: dataset dùng chuỗi thay cho mảng để PHPStan biết kiểu.
+
+### Chưa kiểm chứng
+
+- Dữ liệu nhạy cảm lọt qua đường khác (xuất file, log, ví dụ OpenAPI, thông báo lỗi, `Model::toArray()` trả thẳng ra response): luật kiến trúc chỉ nhìn tên trường trong Resource; làm cùng từng tính năng.
+- Scope hẹp cho trường nhạy cảm: chờ P1-11.
 
 ### Quyết định cho bước 10.5 (đã chốt với user)
 
