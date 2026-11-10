@@ -144,22 +144,30 @@ it('lists in a fixed number of queries, however many roles there are', function 
     DB::listen(function (QueryExecuted $query) use (&$log) {
         $log[] = $query->sql;
     });
-    $count = function () use ($admin, $tenant, &$log): int {
+    $queries = function () use ($admin, $tenant, &$log): array {
         $before = count($log);
         roleCall($admin, $tenant, 'GET', ROLES)->assertOk();
 
-        return count($log) - $before;
+        return array_slice($log, $before);
     };
 
     roleCall($admin, $tenant, 'GET', ROLES)->assertOk(); // warms the token's last use and the permission cache
-    $few = $count();
+    $few = $queries();
     foreach (range(1, 10) as $i) {
         seededRole($tenant, "r{$i}", ['role.view' => 'TENANT', 'employee.view' => 'OWN']);
     }
+    $many = $queries();
 
-    // The same statements; only the number of ids in the eager load of the permissions grows.
-    expect($count())->toBe($few)
-        ->and($few)->toBe(10);
+    // The same statements; only the number of ids in the eager load of the permissions grows. The statements are in
+    // the message so that a run that counts differently (the mutation job once did) shows which one is extra.
+    $statements = 'few:
+'.implode('
+', $few).'
+many:
+'.implode('
+', $many);
+    expect(count($many))->toBe(count($few), $statements)
+        ->and(count($few))->toBe(10, $statements);
 })->group('auth', 'rbac');
 
 it('shows one role of the workspace, and nothing of another', function () {
