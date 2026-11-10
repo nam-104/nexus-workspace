@@ -18,6 +18,7 @@ on:
     paths:
       - .github/workflows/mutation.yml
       - backend/infection.authorization.json5
+      - backend/infection/**
 
 concurrency:
   group: mutation-${{ github.ref }}
