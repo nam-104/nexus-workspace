@@ -9,9 +9,9 @@
         "text": "storage/logs/infection-authorization.log",
         "summary": "storage/logs/infection-authorization-summary.log"
     },
-    // The tests are Pest tests: Infection has to start them through the Pest binary (plain phpunit refuses them).
+    // The tests are Pest tests: Infection starts them through a small script (see its comment), not plain phpunit.
     "phpUnit": {
-        "customPath": "vendor/bin/pest"
+        "customPath": "infection/phpunit-through-pest.php"
     },
     "threads": 1,
     "testFrameworkOptions": "--group=rbac",

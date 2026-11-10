@@ -8,9 +8,9 @@
     },
     // Targets (docs/plan/00-nguyen-tac-va-kiem-thu.md): MSI >= 70% for app/Shared and the authorization layer,
     // checked at each phase Gate. Run: composer mutation (needs a coverage driver: pcov or xdebug).
-    // The tests are Pest tests: Infection has to start them through the Pest binary (plain phpunit refuses them).
+    // The tests are Pest tests: Infection starts them through a small script (see its comment), not plain phpunit.
     "phpUnit": {
-        "customPath": "vendor/bin/pest"
+        "customPath": "infection/phpunit-through-pest.php"
     },
     "minMsi": 70,
     "minCoveredMsi": 70,
