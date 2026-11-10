@@ -13,6 +13,10 @@
     "phpUnit": {
         "customPath": "infection/phpunit-through-pest.php"
     },
+    // Infection skips a mutant when the tests that cover it take longer than this (default 10 s) when run once without
+    // a mutant. These tests use a real PostgreSQL, so many do: 457 of 604 mutants were skipped, and a skipped mutant is
+    // not counted as missed, which made the score meaningless.
+    "timeout": 120,
     "threads": 1,
     "testFrameworkOptions": "--group=rbac",
     "mutators": {
