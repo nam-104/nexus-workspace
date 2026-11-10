@@ -1,6 +1,46 @@
 # Bằng chứng P1-10 - RBAC
 
-Trạng thái: **đang làm**. Bước 10.1 xong: CI xanh ở 00f2c4e (510 test, đúng bằng máy local, độ phủ `app/Shared` 97,4%). Bước 10.2 xong: CI xanh ở fb01891 (528 test, đúng bằng máy local). Bước 10.3 xong: CI xanh ở 18ba149 (563 test, đúng bằng máy local, độ phủ `app/Shared` 97,2%). Bước 10.4a xong: CI xanh ở 67b2af9 (593 test, đúng bằng máy local, độ phủ `app/Shared` 97,5%). Bước 10.4b xong: CI xanh ở 0d1b5e6 (640 test, đúng bằng máy local, độ phủ `app/Shared` 97,5%). Bước 10.5 xong: CI xanh ở 3aa3add (659 test, đúng bằng máy local, độ phủ `app/Shared` 97,5%; commit 77fb779 của 10.5 bị CI dừng ở `composer audit` vì 9 lỗ hổng Symfony mới công bố, đã nâng Symfony 8.1.11 ở 3aa3add). Bước 10.6 xong cục bộ (692 test), chờ commit. Kế hoạch và quyết định: [p1-10-rbac-ke-hoach.md](../../plan/p1-10-rbac-ke-hoach.md).
+Trạng thái: **đang làm**. Bước 10.1 xong: CI xanh ở 00f2c4e (510 test, đúng bằng máy local, độ phủ `app/Shared` 97,4%). Bước 10.2 xong: CI xanh ở fb01891 (528 test, đúng bằng máy local). Bước 10.3 xong: CI xanh ở 18ba149 (563 test, đúng bằng máy local, độ phủ `app/Shared` 97,2%). Bước 10.4a xong: CI xanh ở 67b2af9 (593 test, đúng bằng máy local, độ phủ `app/Shared` 97,5%). Bước 10.4b xong: CI xanh ở 0d1b5e6 (640 test, đúng bằng máy local, độ phủ `app/Shared` 97,5%). Bước 10.5 xong: CI xanh ở 3aa3add (659 test, đúng bằng máy local, độ phủ `app/Shared` 97,5%; commit 77fb779 của 10.5 bị CI dừng ở `composer audit` vì 9 lỗ hổng Symfony mới công bố, đã nâng Symfony 8.1.11 ở 3aa3add). Bước 10.6 xong: CI xanh ở b718cd1 (692 test, đúng bằng máy local, độ phủ `app/Shared` 97,6%). Kế hoạch và quyết định: [p1-10-rbac-ke-hoach.md](../../plan/p1-10-rbac-ke-hoach.md).
+
+### Quyết định cho bước 10.7 (đã chốt với user)
+
+1. Infection ở workflow riêng (tay, mỗi đêm, một lần khi file đổi), chỉ `app/Modules/Authorization`, chỉ nhóm `rbac`, một luồng; lần đầu đo thời gian và điểm.
+2. Điểm dưới 70% thì viết thêm test trong 10.7 tới khi đạt rồi bật ngưỡng cứng; P1-10 chỉ "Xong" sau đó (không dời sang P1-16).
+3. Test kiến trúc cấm ghi vào `roles`, `role_permissions`, `user_roles` vòng qua sự kiện của model.
+
+## Bước 10.7 - Ma trận role x permission, kiểm tra chéo client, Infection (đang làm)
+
+### Thay đổi
+
+- `tests/Auth/RbacMatrixTest.php` (10 test): danh sách 27 quyền, quyền của Member (7), quyền của role tự tạo (4, scope hẹp có chủ đích) **viết tay** trong test, không tính từ catalog hay mặc định; một test khẳng định danh sách khớp catalog (thêm quyền mới là test đỏ cho tới khi cập nhật ma trận).
+- Ma trận route: 5 loại người (Owner, Admin, Member, role tự tạo, không role) x 27 quyền, mỗi ô kiểm cả route `permission:<code>` (200/403) lẫn Gate; ô sai được nêu tên ("member on route workspace.update: expected 403, got 200").
+- Ma trận endpoint role: 8 endpoint x 9 loại người (Owner, Admin, Member, không role, và 5 người chỉ giữ đúng một quyền `role.*`) = 72 ô; mỗi endpoint mở đúng cho quyền của nó (24 ô mở), đóng với bốn quyền còn lại.
+- Token tích hợp (mọi ability) 403 và người chưa đăng nhập 401 trên cả 8 endpoint; cookie session của web app như token điện thoại (đọc và sửa; Member sửa bị chặn, tên role không đổi).
+- `tests/Architecture/RbacWriteRulesTest.php` (21 test): quét `app/` tìm ghi vào 3 bảng vòng qua cache quyền; 18 mẫu nguồn chứng minh bắt đúng và không bắt nhầm (đọc, comment, bảng khác, module khác).
+- `.github/workflows/mutation.yml` + `backend/infection.authorization.json5`: job Infection riêng (xem kế hoạch mục 6). **Chưa chạy được ở máy này** (không PCOV); lần đầu chạy khi push file này lên.
+
+### Kiểm tra (cục bộ)
+
+`composer lint` sạch; `pest` **723 test, 3194 assertion đạt** ở cả cấu hình mặc định và cấu hình CI (trước đó 692).
+
+### Làm hỏng có chủ đích (21 phép; 19 bị bắt, 2 tương đương)
+
+Ma trận: cho Member `workspace.update`, bỏ `member.view` của Member, cho Member `employee.salary.update`, Admin mất `audit.view`, bỏ một quyền khỏi catalog, 5 route đổi sang quyền khác (xoá hỏi `role.update`, tạo hỏi `role.view`, sửa hỏi `role.create`, đổi quyền hỏi `role.assign`, gán hỏi `role.update`), bỏ quyền của route xem role thành viên, middleware cho qua mọi người, middleware cho token tích hợp qua. Luật kiến trúc: thêm câu ghi thô có bí danh bảng vào code, xoá hàng loạt qua model, `saveQuietly` trên một role, và 5 phép làm hỏng chính luật (bỏ nhận bí danh, bỏ giới hạn quan hệ pivot, quét cả comment, không miễn model, bỏ ghi hàng loạt).
+
+- **Tương đương (1):** bỏ middleware `human` khỏi nhóm route `roles`: middleware `permission:` đã chặn token tích hợp (nhiều lớp; test nhóm `members` vẫn có `human`).
+- **Tương đương (2):** bỏ kiểm "là người" trong `RequirePermission`: `human` của route chặn trước; phép này bị bắt bởi test riêng ở `PermissionRouteTest` (route thử không gắn `human`).
+- **Lỗi của chính phép thử:** phép "middleware cho qua mọi người" lần đầu thay chuỗi `403` nằm trong comment nên không đổi gì, sống sót giả; viết lại phép đúng thì bị bắt (5 test đỏ).
+- **Lỗ hổng của luật, đã vá:** phép `saveQuietly` trên một biến (không có tên model trong câu lệnh) sống sót; luật giờ cấm mọi `*Quietly`/`withoutEvents` trong module Authorization.
+
+### Lỗi và bài học
+
+- Test endpoint dùng mã role cố định cho các ô tạo nên ô thứ hai gặp 409 `role_code_taken`; closure `fn` bắt biến theo giá trị nên bộ đếm không tăng, dùng mã ngẫu nhiên.
+- Python ghi `\b` thành ký tự điều khiển (backspace) khi chuỗi không phải raw, làm hỏng regex trong test; dùng chuỗi raw và kiểm lại file bằng `grep` tìm ký tự `0x08`.
+- Postgres lại tắt sau khi WSL dừng: `scripts\dev-up.ps1`.
+
+### Chưa kiểm chứng
+
+- Infection (điểm, thời gian, cấu hình `testFrameworkOptions` với nhóm `rbac`): chờ lần chạy CI đầu tiên.
 
 ### Quyết định cho bước 10.6 (đã chốt với user)
 

@@ -1,0 +1,238 @@
+<?php
+
+use App\Modules\Authorization\Application\Roles\ProvisionSystemRoles;
+use App\Modules\Authorization\Domain\PermissionCatalog;
+use App\Modules\Identity\Infrastructure\Persistence\Models\User;
+use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Route;
+use Illuminate\Testing\TestResponse;
+use Symfony\Component\HttpFoundation\Response;
+use Tests\Support\AuthFlow;
+use Tests\Support\Http;
+use Tests\Support\SchemaFixtures as Fx;
+use Tests\Support\TenantRun;
+
+// Task P1-10 (step 10.7): the role x permission matrix. What each kind of person may do is written out by hand below,
+// never computed from the catalog or the default grants, so a change of a default or a wrong check turns a cell red.
+
+/** Every permission of the catalog, in the order of docs/plan/p1-10-rbac-ke-hoach.md, section 4. */
+const MATRIX_PERMISSIONS = [
+    'workspace.view', 'workspace.update', 'member.view', 'member.invite', 'member.update', 'member.remove',
+    'role.view', 'role.create', 'role.update', 'role.delete', 'role.assign',
+    'integration_token.manage',
+    'department.view', 'department.create', 'department.update', 'department.delete',
+    'employee.view', 'employee.create', 'employee.update', 'employee.delete',
+    'employee.salary.view', 'employee.salary.update',
+    'employee.contract.view', 'employee.contract.update',
+    'employee.personal_data.view', 'employee.personal_data.update',
+    'audit.view',
+];
+
+/** What the built-in Member role may do (its scope, OWN or TENANT, does not matter to a route: holding it does). */
+const MATRIX_MEMBER_ALLOWED = [
+    'workspace.view', 'member.view', 'department.view', 'employee.view',
+    'employee.salary.view', 'employee.contract.view', 'employee.personal_data.view',
+];
+
+/** A workspace's own role, with narrower scopes on purpose: a route asks whether the permission is held, not how far. */
+const MATRIX_CUSTOM_GRANTS = [
+    'workspace.update' => 'TENANT', 'role.view' => 'TENANT', 'department.update' => 'DEPARTMENT', 'employee.salary.update' => 'OWN',
+];
+
+beforeEach(function () {
+    foreach (MATRIX_PERMISSIONS as $code) {
+        Route::middleware(['api', 'auth:sanctum', 'tenant', "permission:{$code}"])->get("/api/test/matrix/route/{$code}", fn () => ['data' => 'ok']);
+        Route::middleware(['api', 'auth:sanctum', 'tenant'])->get("/api/test/matrix/gate/{$code}", fn () => ['data' => Gate::allows($code)]);
+    }
+});
+
+function matrixWorkspace(): string
+{
+    $tenant = Fx::tenant();
+    TenantRun::as($tenant, fn () => app(ProvisionSystemRoles::class)());
+
+    return $tenant;
+}
+
+/**
+ * A member of the workspace holding the given built-in roles and, when grants are given, a role of their own.
+ *
+ * @param  list<string>  $roles
+ * @param  array<string, string>  $grants  permission code => scope
+ * @return array{0: User, 1: string} the person and the token of their phone
+ */
+function matrixPerson(string $tenant, array $roles = [], array $grants = [], bool $owner = false): array
+{
+    $user = User::factory()->state(['password_hash' => 'password'])->create();
+    $membership = Fx::membership($tenant, $user->id);
+    Fx::db()->table('tenant_users')->where('id', $membership)->update(['is_owner' => $owner]);
+    $roleIds = array_map(fn (string $code) => (string) Fx::db()->table('roles')->where('tenant_id', $tenant)->where('code', $code)->value('id'), $roles);
+    if ($grants !== []) {
+        $roleIds[] = $custom = Fx::role($tenant, 'matrix_'.substr(md5((string) $user->id), 0, 8));
+        foreach ($grants as $permission => $scope) {
+            Fx::db()->table('role_permissions')->insert([
+                'tenant_id' => $tenant, 'role_id' => $custom, 'data_scope' => $scope,
+                'permission_id' => Fx::db()->table('permissions')->where('action', $permission)->value('id'),
+            ]);
+        }
+    }
+    foreach ($roleIds as $roleId) {
+        Fx::db()->table('user_roles')->insert(['tenant_id' => $tenant, 'user_id' => $user->id, 'role_id' => $roleId]);
+    }
+    $token = (string) Http::send('POST', '/api/v1/auth/tokens', [], ['email' => $user->email, 'password' => 'password', 'device_name' => 'phone'])->json('data.token');
+
+    return [$user, $token];
+}
+
+/**
+ * @param  array<string, mixed>  $body
+ * @return TestResponse<Response>
+ */
+function matrixCall(string $token, string $tenant, string $method, string $uri, array $body = []): TestResponse
+{
+    return Http::send($method, $uri, ['Authorization' => 'Bearer '.$token, 'X-Tenant-ID' => $tenant], $body);
+}
+
+it('lists every permission of the catalog in the matrix, and nothing else', function () {
+    expect(MATRIX_PERMISSIONS)->toHaveCount(27)
+        ->and(array_unique(MATRIX_PERMISSIONS))->toHaveCount(27)
+        ->and(MATRIX_PERMISSIONS)->toEqualCanonicalizing(PermissionCatalog::codes());
+})->group('rbac');
+
+it('lets each kind of person through exactly the routes of the permissions they hold', function (string $who) {
+    $tenant = matrixWorkspace();
+    [, $token] = match ($who) {
+        'owner' => matrixPerson($tenant, owner: true),
+        'admin' => matrixPerson($tenant, ['admin']),
+        'member' => matrixPerson($tenant, ['member']),
+        'custom role' => matrixPerson($tenant, grants: MATRIX_CUSTOM_GRANTS),
+        default => matrixPerson($tenant), // no role
+    };
+    $allowed = match ($who) {
+        'owner', 'admin' => MATRIX_PERMISSIONS,
+        'member' => MATRIX_MEMBER_ALLOWED,
+        'custom role' => array_keys(MATRIX_CUSTOM_GRANTS),
+        default => [], // no role
+    };
+
+    // One cell per permission; a wrong one is named, not just counted.
+    $wrong = [];
+    foreach (MATRIX_PERMISSIONS as $code) {
+        $expected = in_array($code, $allowed, true);
+        $route = matrixCall($token, $tenant, 'GET', "/api/test/matrix/route/{$code}")->getStatusCode();
+        $gate = matrixCall($token, $tenant, 'GET', "/api/test/matrix/gate/{$code}")->json('data');
+
+        if ($route !== ($expected ? 200 : 403)) {
+            $wrong[] = "{$who} on route {$code}: expected ".($expected ? 200 : 403).", got {$route}";
+        }
+        if ($gate !== $expected) {
+            $wrong[] = "{$who} on Gate {$code}: expected ".($expected ? 'allow' : 'deny').', got '.var_export($gate, true);
+        }
+    }
+
+    expect($wrong)->toBe([]);
+})->with(['owner', 'admin', 'member', 'custom role', 'no role'])->group('auth', 'rbac', 'sec');
+
+it('counts the matrix: 27 for the owner and admin, 7 for a member, 4 for the custom role', function () {
+    expect(count(MATRIX_PERMISSIONS))->toBe(27)
+        ->and(count(MATRIX_MEMBER_ALLOWED))->toBe(7)
+        ->and(count(MATRIX_CUSTOM_GRANTS))->toBe(4)
+        ->and(array_diff(MATRIX_MEMBER_ALLOWED, MATRIX_PERMISSIONS))->toBe([])
+        ->and(array_diff(array_keys(MATRIX_CUSTOM_GRANTS), MATRIX_PERMISSIONS))->toBe([]);
+})->group('rbac');
+
+it('answers each role endpoint by the one permission it asks for, for every kind of person', function () {
+    $tenant = matrixWorkspace();
+    // Besides the built-in roles, one person per role.* permission holding only that one: each endpoint has to open for
+    // exactly its own permission and stay shut for the other four.
+    $people = [
+        'owner' => matrixPerson($tenant, owner: true)[1],
+        'admin' => matrixPerson($tenant, ['admin'])[1],
+        'member' => matrixPerson($tenant, ['member'])[1],
+        'no role' => matrixPerson($tenant)[1],
+    ];
+    foreach (['role.view', 'role.create', 'role.update', 'role.delete', 'role.assign'] as $permission) {
+        $people["only {$permission}"] = matrixPerson($tenant, grants: [$permission => 'TENANT'])[1];
+    }
+    [$target] = matrixPerson($tenant);
+    $serial = 0;
+
+    // [label, method, permission, uri (gets a fresh, empty role of the workspace), body (gets it too), status when allowed]
+    $endpoints = [
+        ['list', 'GET', 'role.view', fn () => '/api/v1/roles', fn () => [], 200],
+        ['create', 'POST', 'role.create', fn () => '/api/v1/roles', fn () => ['name' => 'Matrix', 'code' => 'created_'.bin2hex(random_bytes(4))], 201],
+        ['show', 'GET', 'role.view', fn (string $role) => "/api/v1/roles/{$role}", fn () => [], 200],
+        ['rename', 'PATCH', 'role.update', fn (string $role) => "/api/v1/roles/{$role}", fn () => ['name' => 'Renamed'], 200],
+        ['permissions', 'PUT', 'role.update', fn (string $role) => "/api/v1/roles/{$role}/permissions", fn () => ['permissions' => []], 200],
+        ['delete', 'DELETE', 'role.delete', fn (string $role) => "/api/v1/roles/{$role}", fn () => [], 204],
+        ['member roles', 'GET', 'role.view', fn () => "/api/v1/members/{$target->id}/roles", fn () => [], 200],
+        ['assign', 'PUT', 'role.assign', fn () => "/api/v1/members/{$target->id}/roles", fn (string $role) => ['roles' => [$role]], 200],
+    ];
+
+    $wrong = [];
+    $opened = 0;
+    foreach ($endpoints as [$label, $method, $permission, $uri, $body, $allowedStatus]) {
+        foreach ($people as $who => $token) {
+            // A fresh role for every cell, so a delete or an assignment in one cell leaves nothing behind for the next.
+            $role = Fx::role($tenant, 'cell_'.++$serial);
+            $allowed = in_array($who, ['owner', 'admin', "only {$permission}"], true);
+            $expected = $allowed ? $allowedStatus : 403;
+            $status = matrixCall($token, $tenant, $method, $uri($role), $body($role))->getStatusCode();
+            $opened += $status === $allowedStatus ? 1 : 0;
+
+            if ($status !== $expected) {
+                $wrong[] = "{$who} on {$label}: expected {$expected}, got {$status}";
+            }
+        }
+    }
+
+    // 8 endpoints x (owner, admin and the one holder of the permission each asks for) = 24 open cells of 72.
+    expect($wrong)->toBe([])->and($opened)->toBe(24);
+})->group('auth', 'rbac', 'sec');
+
+it('refuses integration tokens on every role endpoint, and anonymous callers with 401', function () {
+    $tenant = matrixWorkspace();
+    [, $owner] = matrixPerson($tenant, owner: true);
+    [$target] = matrixPerson($tenant, ['member']);
+    $role = Fx::role($tenant, 'cell');
+    $secret = (string) matrixCall($owner, $tenant, 'POST', '/api/v1/integration-tokens', ['name' => 'ERP', 'abilities' => ['*']])->assertCreated()->json('data.token');
+
+    $calls = [
+        ['GET', '/api/v1/roles'], ['POST', '/api/v1/roles'], ['GET', "/api/v1/roles/{$role}"], ['PATCH', "/api/v1/roles/{$role}"],
+        ['PUT', "/api/v1/roles/{$role}/permissions"], ['DELETE', "/api/v1/roles/{$role}"],
+        ['GET', "/api/v1/members/{$target->id}/roles"], ['PUT', "/api/v1/members/{$target->id}/roles"],
+    ];
+
+    $wrong = [];
+    foreach ($calls as [$method, $uri]) {
+        $integration = Http::send($method, $uri, ['Authorization' => 'Bearer '.$secret], [])->getStatusCode();
+        $anonymous = Http::send($method, $uri, ['X-Tenant-ID' => $tenant], [])->getStatusCode();
+
+        if ($integration !== 403) {
+            $wrong[] = "integration token on {$method} {$uri}: expected 403, got {$integration}";
+        }
+        if ($anonymous !== 401) {
+            $wrong[] = "anonymous on {$method} {$uri}: expected 401, got {$anonymous}";
+        }
+    }
+
+    expect($wrong)->toBe([]);
+})->group('auth', 'rbac', 'sec');
+
+it('answers the cookie session of the web app like the phone token, on a read and a change', function () {
+    $tenant = matrixWorkspace();
+    [$admin] = matrixPerson($tenant, ['admin']);
+    [$member] = matrixPerson($tenant, ['member']);
+    $role = Fx::role($tenant, 'cell');
+
+    AuthFlow::reset();
+    AuthFlow::login($admin)->assertOk();
+    AuthFlow::send('GET', '/api/v1/roles', headers: ['X-Tenant-ID' => $tenant])->assertOk();
+    AuthFlow::send('PATCH', "/api/v1/roles/{$role}", ['name' => 'Renamed'], ['X-Tenant-ID' => $tenant])->assertOk();
+
+    AuthFlow::reset();
+    AuthFlow::login($member)->assertOk();
+    AuthFlow::send('GET', '/api/v1/roles', headers: ['X-Tenant-ID' => $tenant])->assertForbidden();
+    AuthFlow::send('PATCH', "/api/v1/roles/{$role}", ['name' => 'Hacked'], ['X-Tenant-ID' => $tenant])->assertForbidden();
+    expect(Fx::db()->table('roles')->where('id', $role)->value('name'))->toBe('Renamed');
+})->group('auth', 'rbac', 'sec');

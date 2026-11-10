@@ -1,0 +1,17 @@
+{
+    "$schema": "vendor/infection/infection/resources/schema.json",
+    // The authorization layer only, for the mutation job (.github/workflows/mutation.yml): its tests all carry the
+    // "rbac" group, so the initial run and every mutant run only those. One thread: the tests share one PostgreSQL.
+    "source": {
+        "directories": ["app/Modules/Authorization"]
+    },
+    "logs": {
+        "text": "storage/logs/infection-authorization.log",
+        "summary": "storage/logs/infection-authorization-summary.log"
+    },
+    "threads": 1,
+    "testFrameworkOptions": "--group=rbac",
+    "mutators": {
+        "@default": true
+    }
+}
