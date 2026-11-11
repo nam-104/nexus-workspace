@@ -2,7 +2,7 @@ name: Mutation tests (authorization)
 
 # Infection on app/Modules/Authorization: it changes the code a little at a time and checks that a test notices.
 # Slow (every mutant reruns tests on a real PostgreSQL), so not on every push: by hand, every night, and once when
-# this file changes (a whole run takes about 45 minutes). MIN_MSI is the floor of the mutation score; 0 while the first runs only measure it.
+# this file changes (a whole run takes about 45 minutes). MIN_MSI is the floor of the mutation score: 70, measured at 79% on 2026-11-11.
 
 on:
   workflow_dispatch:
@@ -10,7 +10,7 @@ on:
       min_msi:
         description: Minimum mutation score (percent); the run fails below it
         required: false
-        default: '0'
+        default: '70'
   schedule:
     - cron: '17 19 * * *'
   push:
@@ -136,7 +136,7 @@ jobs:
 
       - name: Infection (authorization layer, report)
         env:
-          MIN_MSI: ${{ inputs.min_msi || '0' }}
+          MIN_MSI: ${{ inputs.min_msi || '70' }}
         run: >
           vendor/bin/infection
           --configuration=infection.authorization.json5

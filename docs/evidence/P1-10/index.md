@@ -1,6 +1,6 @@
 # Bằng chứng P1-10 - RBAC
 
-Trạng thái: **đang làm**. Bước 10.1 xong: CI xanh ở 00f2c4e (510 test, đúng bằng máy local, độ phủ `app/Shared` 97,4%). Bước 10.2 xong: CI xanh ở fb01891 (528 test, đúng bằng máy local). Bước 10.3 xong: CI xanh ở 18ba149 (563 test, đúng bằng máy local, độ phủ `app/Shared` 97,2%). Bước 10.4a xong: CI xanh ở 67b2af9 (593 test, đúng bằng máy local, độ phủ `app/Shared` 97,5%). Bước 10.4b xong: CI xanh ở 0d1b5e6 (640 test, đúng bằng máy local, độ phủ `app/Shared` 97,5%). Bước 10.5 xong: CI xanh ở 3aa3add (659 test, đúng bằng máy local, độ phủ `app/Shared` 97,5%; commit 77fb779 của 10.5 bị CI dừng ở `composer audit` vì 9 lỗ hổng Symfony mới công bố, đã nâng Symfony 8.1.11 ở 3aa3add). Bước 10.6 xong: CI xanh ở b718cd1 (692 test, đúng bằng máy local, độ phủ `app/Shared` 97,6%). Kế hoạch và quyết định: [p1-10-rbac-ke-hoach.md](../../plan/p1-10-rbac-ke-hoach.md).
+Trạng thái: **xong** (11/11/2026). Bước 10.1 xong: CI xanh ở 00f2c4e (510 test, đúng bằng máy local, độ phủ `app/Shared` 97,4%). Bước 10.2 xong: CI xanh ở fb01891 (528 test, đúng bằng máy local). Bước 10.3 xong: CI xanh ở 18ba149 (563 test, đúng bằng máy local, độ phủ `app/Shared` 97,2%). Bước 10.4a xong: CI xanh ở 67b2af9 (593 test, đúng bằng máy local, độ phủ `app/Shared` 97,5%). Bước 10.4b xong: CI xanh ở 0d1b5e6 (640 test, đúng bằng máy local, độ phủ `app/Shared` 97,5%). Bước 10.5 xong: CI xanh ở 3aa3add (659 test, đúng bằng máy local, độ phủ `app/Shared` 97,5%; commit 77fb779 của 10.5 bị CI dừng ở `composer audit` vì 9 lỗ hổng Symfony mới công bố, đã nâng Symfony 8.1.11 ở 3aa3add). Bước 10.6 xong: CI xanh ở b718cd1 (692 test, đúng bằng máy local, độ phủ `app/Shared` 97,6%). Bước 10.7 xong: CI xanh ở 9e1187a, Infection đo 79% (xem mục 10.7). Kế hoạch và quyết định: [p1-10-rbac-ke-hoach.md](../../plan/p1-10-rbac-ke-hoach.md).
 
 ### Quyết định cho bước 10.7 (đã chốt với user)
 
@@ -8,7 +8,7 @@ Trạng thái: **đang làm**. Bước 10.1 xong: CI xanh ở 00f2c4e (510 test,
 2. Điểm dưới 70% thì viết thêm test trong 10.7 tới khi đạt rồi bật ngưỡng cứng; P1-10 chỉ "Xong" sau đó (không dời sang P1-16).
 3. Test kiến trúc cấm ghi vào `roles`, `role_permissions`, `user_roles` vòng qua sự kiện của model.
 
-## Bước 10.7 - Ma trận role x permission, kiểm tra chéo client, Infection (đang làm)
+## Bước 10.7 - Ma trận role x permission, kiểm tra chéo client, Infection
 
 ### Thay đổi
 
@@ -17,7 +17,7 @@ Trạng thái: **đang làm**. Bước 10.1 xong: CI xanh ở 00f2c4e (510 test,
 - Ma trận endpoint role: 8 endpoint x 9 loại người (Owner, Admin, Member, không role, và 5 người chỉ giữ đúng một quyền `role.*`) = 72 ô; mỗi endpoint mở đúng cho quyền của nó (24 ô mở), đóng với bốn quyền còn lại.
 - Token tích hợp (mọi ability) 403 và người chưa đăng nhập 401 trên cả 8 endpoint; cookie session của web app như token điện thoại (đọc và sửa; Member sửa bị chặn, tên role không đổi).
 - `tests/Architecture/RbacWriteRulesTest.php` (21 test): quét `app/` tìm ghi vào 3 bảng vòng qua cache quyền; 18 mẫu nguồn chứng minh bắt đúng và không bắt nhầm (đọc, comment, bảng khác, module khác).
-- `.github/workflows/mutation.yml` + `backend/infection.authorization.json5`: job Infection riêng (xem kế hoạch mục 6). **Chưa chạy được ở máy này** (không PCOV); lần đầu chạy khi push file này lên.
+- `.github/workflows/mutation.yml` + `backend/infection.authorization.json5`: job Infection riêng (xem kế hoạch mục 6). Chạy được chỉ ở CI (máy này không PCOV). Cầu nối Pest với Infection: `backend/infection/phpunit-through-pest.php` (xem mục Infection bên dưới).
 
 ### Kiểm tra (cục bộ)
 
@@ -38,9 +38,37 @@ Ma trận: cho Member `workspace.update`, bỏ `member.view` của Member, cho M
 - Python ghi `\b` thành ký tự điều khiển (backspace) khi chuỗi không phải raw, làm hỏng regex trong test; dùng chuỗi raw và kiểm lại file bằng `grep` tìm ký tự `0x08`.
 - Postgres lại tắt sau khi WSL dừng: `scripts\dev-up.ps1`.
 
+### Infection (đo ở CI, 11/11/2026)
+
+Run 42945102865 (commit 9e1187a), xanh, **56 phút 32 giây**, một luồng, chỉ `app/Modules/Authorization`, nhóm `rbac`:
+
+| Chỉ số | Giá trị |
+| :-- | :-- |
+| Mutant sinh ra | 604 |
+| Bị test giết | 478 |
+| Lọt qua | 126 |
+| Bỏ qua / timeout / không có test phủ | 0 / 0 / 0 |
+| MSI = Covered MSI | **79%** (ngưỡng 70%) |
+
+Ngưỡng 70 đã vào `mutation.yml` (mặc định của ô nhập và của lần chạy tự động); job nightly đỏ nếu điểm tụt dưới 70%. `--log-verbosity=all --debug` giữ lại để kiểm được lý do mỗi mutant bị giết.
+
+**126 mutant lọt qua, theo kiểu** (chưa xử lý, chọn không viết thêm test vì điểm đã đạt): 27 bỏ phần tử khỏi mảng (tập trung ở luật validate của `ReplaceRolePermissionsRequest` 21 và `ReplaceMemberRolesRequest` 10; có khả năng là chỗ test chưa đủ chặt), 45 về chuỗi và ép kiểu (`Concat`, `ConcatOperandRemoval`, `CastString`: phần lớn là định dạng khóa cache như `authz:perms:{version}:{user}`, bỏ `(string)`), độ dài `Str::random` 11/13 thay vì 12, bỏ `ksort($granted)`; số còn lại nằm chủ yếu ở `ManageRoles` (17) và `AssignRoles` (16), chưa mở từng cái. Việc đọc từng nhóm và viết test cho nhóm validate để lại cho lần nâng ngưỡng sau.
+
+**Bốn lần job báo sai trước khi có số đo thật** (mỗi lần CI lộ một chỗ lệch giữa Infection và Pest, sửa trong `backend/infection/phpunit-through-pest.php`):
+
+1. Infection hỏi `--version`: Pest trả 5.x nên Infection viết cấu hình kiểu PHPUnit 5, PHPUnit 13 từ chối. Script trả lời bằng phiên bản PHPUnit.
+2. Báo cáo coverage gọi class test là `P\Tests\...`, JUnit của Pest ghi `Tests\...`: Infection không tìm thấy test. Script đổi tên trong JUnit sau mỗi lần chạy.
+3. JUnit ghi đường dẫn file test tương đối, Infection nối thư mục tạm của nó vào trước nên Pest báo "Test file not found" và thoát lỗi; **cả 604 mutant bị tính là "bị giết" (100% giả)**. Script đổi sang đường dẫn tuyệt đối.
+4. Infection chỉ coi mutant sống sót khi đầu ra có `OK (` như PHPUnit; Pest viết `Tests: N passed`, nên 134 mutant có toàn bộ test đạt vẫn bị tính là "bị giết". Script chạy Pest trong tiến trình con và thêm dòng `OK (` khi mã thoát là 0.
+
+Bài học: chỉ tin điểm Infection sau khi đọc log của vài mutant (test đỏ thật, không có dòng "not found", và có mutant lọt qua); 100% ngay lần đầu là dấu hiệu cầu nối báo sai. Ngoài ra `timeout` mặc định 10 giây khiến 457 mutant bị bỏ qua vì test dùng PostgreSQL thật; đặt 120 giây trong `infection.authorization.json5`.
+
+**Hai test đếm truy vấn chập chờn ở CI** (`RoleApiTest` lệch 11/10, `SensitiveFieldsTest` lệch 8/7; không tái hiện ở máy, đã thêm danh sách câu SQL vào thông báo lỗi). Giả thuyết chưa kiểm chứng: `last_used_at` của token lưu theo độ chính xác giây, nên một lần gọi vắt qua giây kế tiếp sinh thêm một `UPDATE`. Nếu tái diễn: đọc danh sách SQL trong thông báo, nếu đúng thì cố định thời gian trong test (`Carbon::setTestNow`).
+
 ### Chưa kiểm chứng
 
-- Infection (điểm, thời gian, cấu hình `testFrameworkOptions` với nhóm `rbac`): chờ lần chạy CI đầu tiên.
+- Hai test đếm truy vấn chập chờn nói trên: nguyên nhân chưa xác nhận.
+- Chưa mở từng mutant lọt qua ở `ManageRoles`, `AssignRoles` và luật validate.
 
 ### Quyết định cho bước 10.6 (đã chốt với user)
 
