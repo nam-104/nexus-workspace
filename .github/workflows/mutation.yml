@@ -2,7 +2,7 @@ name: Mutation tests (authorization)
 
 # Infection on app/Modules/Authorization: it changes the code a little at a time and checks that a test notices.
 # Slow (every mutant reruns tests on a real PostgreSQL), so not on every push: by hand, every night, and once when
-# this file changes. MIN_MSI is the floor of the mutation score; 0 while the first runs only measure it.
+# this file changes (a whole run takes about 45 minutes). MIN_MSI is the floor of the mutation score; 0 while the first runs only measure it.
 
 on:
   workflow_dispatch:

@@ -162,15 +162,25 @@ it('reads the permissions once per request, however many rows there are', functi
     DB::listen(function (QueryExecuted $query) use (&$log) {
         $log[] = $query->sql;
     });
-    $count = function (int $rows) use ($token, $tenant, &$log): int {
+    $queries = function (int $rows) use ($token, $tenant, &$log): array {
         $before = count($log);
         sensitiveGet($token, $tenant, "/api/test/sensitive/list?rows={$rows}")->assertOk();
 
-        return count($log) - $before;
+        return array_slice($log, $before);
     };
 
-    $count(1); // warms the token's last use and the permission cache
-    expect($count(30))->toBe($count(1));
+    $queries(1); // warms the token's last use and the permission cache
+    $many = $queries(30);
+    $one = $queries(1);
+
+    // The statements are in the message so that a run that counts differently (the mutation job did, now and then)
+    // shows which one is extra.
+    expect(count($many))->toBe(count($one), '30 rows:
+'.implode('
+', $many).'
+1 row:
+'.implode('
+', $one));
 })->with(['admin' => 'admin', 'member' => 'member'])->group('auth', 'rbac');
 
 it('never shows sensitive fields to an integration token, even with every ability', function () {
