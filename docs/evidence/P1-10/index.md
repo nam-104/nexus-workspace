@@ -52,7 +52,9 @@ Run 42945102865 (commit 9e1187a), xanh, **56 phút 32 giây**, một luồng, ch
 
 Ngưỡng 70 đã vào `mutation.yml` (mặc định của ô nhập và của lần chạy tự động); job nightly đỏ nếu điểm tụt dưới 70%. `--log-verbosity=all --debug` giữ lại để kiểm được lý do mỗi mutant bị giết.
 
-**126 mutant lọt qua, theo kiểu** (chưa xử lý, chọn không viết thêm test vì điểm đã đạt): 27 bỏ phần tử khỏi mảng (tập trung ở luật validate của `ReplaceRolePermissionsRequest` 21 và `ReplaceMemberRolesRequest` 10; có khả năng là chỗ test chưa đủ chặt), 45 về chuỗi và ép kiểu (`Concat`, `ConcatOperandRemoval`, `CastString`: phần lớn là định dạng khóa cache như `authz:perms:{version}:{user}`, bỏ `(string)`), độ dài `Str::random` 11/13 thay vì 12, bỏ `ksort($granted)`; số còn lại nằm chủ yếu ở `ManageRoles` (17) và `AssignRoles` (16), chưa mở từng cái. Việc đọc từng nhóm và viết test cho nhóm validate để lại cho lần nâng ngưỡng sau.
+**Lần chạy sau (fa09128, ngưỡng 70 đã bật): 78,64% (475 giết, 129 lọt, cũng xanh, 1 giờ 2 phút); điểm dao động quanh 78-79%.**
+
+**126 mutant lọt qua (lần đo đầu), theo kiểu** (chưa xử lý, chọn không viết thêm test vì điểm đã đạt): 27 bỏ phần tử khỏi mảng (tập trung ở luật validate của `ReplaceRolePermissionsRequest` 21 và `ReplaceMemberRolesRequest` 10; có khả năng là chỗ test chưa đủ chặt), 45 về chuỗi và ép kiểu (`Concat`, `ConcatOperandRemoval`, `CastString`: phần lớn là định dạng khóa cache như `authz:perms:{version}:{user}`, bỏ `(string)`), độ dài `Str::random` 11/13 thay vì 12, bỏ `ksort($granted)`; số còn lại nằm chủ yếu ở `ManageRoles` (17) và `AssignRoles` (16), chưa mở từng cái. Việc đọc từng nhóm và viết test cho nhóm validate để lại cho lần nâng ngưỡng sau.
 
 **Bốn lần job báo sai trước khi có số đo thật** (mỗi lần CI lộ một chỗ lệch giữa Infection và Pest, sửa trong `backend/infection/phpunit-through-pest.php`):
 
