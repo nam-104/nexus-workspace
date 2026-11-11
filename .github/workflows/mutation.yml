@@ -145,6 +145,8 @@ jobs:
           --min-msi=${MIN_MSI}
           --min-covered-msi=${MIN_MSI}
           --no-progress
+          --log-verbosity=all
+          --debug
 
       - name: Upload the mutation log
         if: always()
