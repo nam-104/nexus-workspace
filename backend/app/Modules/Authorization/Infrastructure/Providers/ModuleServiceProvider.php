@@ -4,10 +4,12 @@ namespace App\Modules\Authorization\Infrastructure\Providers;
 
 use App\Modules\Authorization\Domain\PermissionCatalog;
 use App\Modules\Authorization\Infrastructure\Listeners\SyncPermissionsAfterMigrations;
+use App\Modules\Authorization\Infrastructure\Services\DataScopeEvaluator;
 use App\Modules\Authorization\Infrastructure\Services\RolePermissionChecker;
 use App\Modules\Authorization\Infrastructure\Services\ScopedSensitiveDataAccess;
 use App\Modules\Authorization\Presentation\Console\ProvisionSystemRolesCommand;
 use App\Modules\Authorization\Presentation\Console\SyncPermissionsCommand;
+use App\Shared\Contracts\DataScopeFilter;
 use App\Shared\Contracts\PermissionChecker;
 use App\Shared\Contracts\SensitiveDataAccess;
 use Illuminate\Contracts\Auth\Authenticatable;
@@ -26,6 +28,7 @@ class ModuleServiceProvider extends ServiceProvider
     {
         $this->app->bind(PermissionChecker::class, RolePermissionChecker::class);
         $this->app->bind(SensitiveDataAccess::class, ScopedSensitiveDataAccess::class);
+        $this->app->bind(DataScopeFilter::class, DataScopeEvaluator::class);
     }
 
     public function boot(): void

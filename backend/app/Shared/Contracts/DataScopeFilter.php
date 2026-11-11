@@ -1,0 +1,31 @@
+<?php
+
+namespace App\Shared\Contracts;
+
+use App\Shared\Exceptions\UnsupportedDataScopeException;
+use Illuminate\Database\Eloquent\Builder as EloquentBuilder;
+use Illuminate\Database\Query\Builder as QueryBuilder;
+use Illuminate\Http\Request;
+
+/**
+ * What of a table the caller of a request may reach with a permission, from the scope the permission was given
+ * (role_permissions.data_scope). Implemented by the Authorization module; business modules call it from their list
+ * endpoints and when they check one record.
+ *
+ * Both methods answer the same question and must agree: a record is in the filtered query exactly when covers() is true.
+ * Runs inside a tenant context. Nothing is reached by: an integration token, a request without a caller or tenant,
+ * someone who does not hold the permission, and (for OWN and DEPARTMENT) someone with no employee or no department.
+ *
+ * @throws UnsupportedDataScopeException when the permission was given with a scope that has no implementation yet
+ */
+interface DataScopeFilter
+{
+    /**
+     * Narrows the query to the rows the caller may reach.
+     *
+     * @param  EloquentBuilder<*>|QueryBuilder  $query
+     */
+    public function apply(EloquentBuilder|QueryBuilder $query, Request $request, string $permission, ScopeColumns $columns): void;
+
+    public function covers(Request $request, string $permission, ScopedRecord $record): bool;
+}

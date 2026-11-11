@@ -65,11 +65,11 @@ Ngưỡng 70 đã vào `mutation.yml` (mặc định của ô nhập và của l
 
 Bài học: chỉ tin điểm Infection sau khi đọc log của vài mutant (test đỏ thật, không có dòng "not found", và có mutant lọt qua); 100% ngay lần đầu là dấu hiệu cầu nối báo sai. Ngoài ra `timeout` mặc định 10 giây khiến 457 mutant bị bỏ qua vì test dùng PostgreSQL thật; đặt 120 giây trong `infection.authorization.json5`.
 
-**Hai test đếm truy vấn chập chờn ở CI** (`RoleApiTest` lệch 11/10, `SensitiveFieldsTest` lệch 8/7; không tái hiện ở máy, đã thêm danh sách câu SQL vào thông báo lỗi). Giả thuyết chưa kiểm chứng: `last_used_at` của token lưu theo độ chính xác giây, nên một lần gọi vắt qua giây kế tiếp sinh thêm một `UPDATE`. Nếu tái diễn: đọc danh sách SQL trong thông báo, nếu đúng thì cố định thời gian trong test (`Carbon::setTestNow`).
+**Hai test đếm truy vấn chập chờn ở CI (nguyên nhân đã tìm ra ở P1-11 bước 11.2: `last_used_at` của token vắt qua ranh giới giây; sửa bằng cách cố định đồng hồ, xem [bằng chứng P1-11](../P1-11/index.md))** (`RoleApiTest` lệch 11/10, `SensitiveFieldsTest` lệch 8/7; không tái hiện ở máy, đã thêm danh sách câu SQL vào thông báo lỗi). Giả thuyết chưa kiểm chứng: `last_used_at` của token lưu theo độ chính xác giây, nên một lần gọi vắt qua giây kế tiếp sinh thêm một `UPDATE`. Nếu tái diễn: đọc danh sách SQL trong thông báo, nếu đúng thì cố định thời gian trong test (`Carbon::setTestNow`).
 
 ### Chưa kiểm chứng
 
-- Hai test đếm truy vấn chập chờn nói trên: nguyên nhân chưa xác nhận.
+- ~~Hai test đếm truy vấn chập chờn nói trên: nguyên nhân chưa xác nhận.~~ Đã xác nhận và sửa ở P1-11.2.
 - Chưa mở từng mutant lọt qua ở `ManageRoles`, `AssignRoles` và luật validate.
 
 ### Quyết định cho bước 10.6 (đã chốt với user)

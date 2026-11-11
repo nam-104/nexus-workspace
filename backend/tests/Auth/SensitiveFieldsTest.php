@@ -8,6 +8,7 @@ use App\Shared\MultiTenancy\TenantContext;
 use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Http\Request;
 use Illuminate\Pagination\LengthAwarePaginator;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Testing\TestResponse;
@@ -156,6 +157,9 @@ it('drops the fields from every row of a collection and of a paged list', functi
 })->with(['collection' => '/api/test/sensitive/list', 'paged list' => '/api/test/sensitive/page'])->group('auth', 'rbac', 'sec');
 
 it('reads the permissions once per request, however many rows there are', function (string $role) {
+    // Sanctum writes the token's last use when the second has changed since the last write: with a moving clock a
+    // request that crosses a second boundary has one statement more than the one before it. The clock stands still here.
+    Carbon::setTestNow(Carbon::now());
     $tenant = sensitiveWorkspace();
     [, $token] = sensitiveViewer($tenant, [$role]);
     $log = [];

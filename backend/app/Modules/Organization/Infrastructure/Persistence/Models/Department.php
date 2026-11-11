@@ -2,6 +2,7 @@
 
 namespace App\Modules\Organization\Infrastructure\Persistence\Models;
 
+use App\Shared\Contracts\ScopedRecord;
 use App\Shared\MultiTenancy\Concerns\BelongsToTenant;
 use Database\Factories\DepartmentFactory;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
@@ -24,7 +25,7 @@ use Illuminate\Support\Carbon;
  * @property Carbon $updated_at
  * @property Carbon|null $deleted_at
  */
-class Department extends Model
+class Department extends Model implements ScopedRecord
 {
     use BelongsToTenant;
 
@@ -49,6 +50,16 @@ class Department extends Model
     public function children(): HasMany
     {
         return $this->hasMany(self::class, 'parent_id');
+    }
+
+    public function scopeEmployeeId(): ?string
+    {
+        return null;
+    }
+
+    public function scopeDepartmentId(): ?string
+    {
+        return $this->id;
     }
 
     protected static function newFactory(): DepartmentFactory

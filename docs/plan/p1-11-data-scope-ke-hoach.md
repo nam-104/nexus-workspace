@@ -1,6 +1,6 @@
 # Kế hoạch P1-11 · DataScopeEvaluator
 
-Trạng thái: **đang làm** (bước 11.1). Nằm trong [phase-1-core.md](phase-1-core.md); phụ thuộc P1-10 (xong, 11/11/2026).
+Trạng thái: **đang làm** (11.1 xong, CI xanh c18e875; 11.2 xong cục bộ, chờ commit). Nằm trong [phase-1-core.md](phase-1-core.md); phụ thuộc P1-10 (xong, 11/11/2026).
 
 ## 1. Đã chốt với user (11/11/2026)
 
@@ -23,6 +23,8 @@ Contract mới ở `Shared\Contracts` (mỗi cái một module cài):
 | `DataScopeFilter` | `apply(query, caller, permission, ScopeColumns)`; `covers(caller, permission, ScopedRecord)` | Authorization |
 
 `ScopeColumns` (giá trị): cột nhân viên (`employees.id`, hoặc `null`) và cột phòng ban (`employees.department_id`, `departments.id`). `ScopedRecord` (interface của model): `scopeEmployeeId()`, `scopeDepartmentId()`. Đường lọc (truy vấn) và đường kiểm từng bản ghi là hai đường khác nhau nên phải có test thuộc tính so hai đường với cách tính ngây thơ trong bộ nhớ.
+
+Ghi nhận khi làm 11.2: `DEPARTMENT` của người chưa có phòng ban cho tập rỗng, kể cả hồ sơ của chính họ (theo "đóng mặc định" đã chốt; nếu muốn người đó luôn thấy hồ sơ mình thì đây là một quyết định riêng). Mã `data_scope_unsupported` nằm trong message và log của `UnsupportedDataScopeException`; phản hồi HTTP vẫn là 500 `server_error` chung.
 
 Luật của evaluator: không có quyền thì rỗng (`whereRaw('false')`); `TENANT` không lọc; `DEPARTMENT` lọc theo `DepartmentTree` của phòng ban người đó (không có phòng ban thì rỗng); `OWN` theo mục 1.2; `TEAM`/`PARTICIPANT` ném `UnsupportedDataScopeException`. Gộp nhiều role: đã có ở `RolePermissionChecker` (scope rộng nhất; thứ tự tuyến tính, phải xem lại khi `TEAM`/`PARTICIPANT` vào).
 

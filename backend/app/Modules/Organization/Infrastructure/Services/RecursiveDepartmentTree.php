@@ -6,6 +6,7 @@ use App\Shared\Contracts\DepartmentTree;
 use App\Shared\MultiTenancy\TenantContext;
 use Illuminate\Database\Eloquent\Builder as EloquentBuilder;
 use Illuminate\Database\Query\Builder as QueryBuilder;
+use Illuminate\Support\Facades\DB;
 
 /**
  * The tree is read with a recursive CTE on departments.parent_id (the schema has it already; the tree is shallow). The
@@ -25,7 +26,23 @@ class RecursiveDepartmentTree implements DepartmentTree
         }
 
         $base = $query instanceof EloquentBuilder ? $query->getQuery() : $query;
-        $subtree = $base->newQuery()->select('tree.id')->fromRaw(
+
+        $query->whereIn($column, $this->subtree($base->newQuery(), $departmentId, $tenantId));
+    }
+
+    public function subtreeIds(string $departmentId): array
+    {
+        $tenantId = $this->context->current();
+        if ($tenantId === null) {
+            return [];
+        }
+
+        return array_values(array_map('strval', $this->subtree(DB::query(), $departmentId, $tenantId)->pluck('id')->all()));
+    }
+
+    private function subtree(QueryBuilder $base, string $departmentId, string $tenantId): QueryBuilder
+    {
+        return $base->select('tree.id')->fromRaw(
             '(
                 with recursive tree(id) as (
                     select id from departments where id = ? and tenant_id = ? and deleted_at is null
@@ -37,7 +54,5 @@ class RecursiveDepartmentTree implements DepartmentTree
             ) as tree',
             [$departmentId, $tenantId, $tenantId],
         );
-
-        $query->whereIn($column, $subtree);
     }
 }

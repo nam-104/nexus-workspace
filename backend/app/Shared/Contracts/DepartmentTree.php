@@ -20,4 +20,12 @@ interface DepartmentTree
      * @param  string  $column  a column of the query, "table.column" or "column"
      */
     public function whereInSubtree(EloquentBuilder|QueryBuilder $query, string $column, string $departmentId): void;
+
+    /**
+     * The same set as whereInSubtree, as a list of ids, in one statement. For checking records one by one: the caller
+     * asks once and keeps the answer for the rest of the request.
+     *
+     * @return list<string>
+     */
+    public function subtreeIds(string $departmentId): array;
 }

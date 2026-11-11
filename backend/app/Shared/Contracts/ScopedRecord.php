@@ -1,0 +1,16 @@
+<?php
+
+namespace App\Shared\Contracts;
+
+/**
+ * A record a data scope can be checked against, one at a time (the other way to ask the question DataScopeFilter::apply
+ * answers for a whole query). The two answers match the ScopeColumns of the record's table.
+ */
+interface ScopedRecord
+{
+    /** The employee the record belongs to, or null when records of this kind do not belong to an employee. */
+    public function scopeEmployeeId(): ?string;
+
+    /** The department of the record (the id itself for a department), or null when it has none. */
+    public function scopeDepartmentId(): ?string;
+}

@@ -172,3 +172,34 @@ it('restricts any table that has a department column, in one statement however d
     // Four counts, one statement each (plus the statements that open and close the tenant context, which have no CTE).
     expect(count(array_filter($counting, fn (string $sql) => str_contains($sql, 'with recursive'))))->toBe(4);
 })->group('scope');
+
+it('lists the ids of a subtree in one statement, the same set as the filter finds', function () {
+    $tree = scopeTree();
+    $ids = fn (string $root) => TenantRun::as($tree['tenant'], function () use ($root) {
+        $ids = app(DepartmentTree::class)->subtreeIds($root);
+        sort($ids);
+
+        return $ids;
+    });
+    $sorted = function (string ...$departments) use ($tree) {
+        $ids = array_map(fn (string $name) => $tree[$name], $departments);
+        sort($ids);
+
+        return $ids;
+    };
+
+    expect($ids($tree['sales']))->toBe($sorted('sales', 'north', 'field'))
+        ->and($ids($tree['support']))->toBe($sorted('support'))
+        ->and($ids((string) Str::uuid()))->toBe([])
+        ->and(app(DepartmentTree::class)->subtreeIds($tree['sales']))->toBe([]);
+
+    Fx::db()->table('departments')->where('id', $tree['north'])->update(['deleted_at' => now()]);
+    expect($ids($tree['sales']))->toBe($sorted('sales'));
+
+    $log = [];
+    DB::listen(function (QueryExecuted $query) use (&$log) {
+        $log[] = $query->sql;
+    });
+    $ids($tree['hq']);
+    expect(count(array_filter($log, fn (string $sql) => str_contains($sql, 'with recursive'))))->toBe(1);
+})->group('scope');

@@ -2,6 +2,7 @@
 
 namespace App\Modules\HRM\Infrastructure\Persistence\Models;
 
+use App\Shared\Contracts\ScopedRecord;
 use App\Shared\MultiTenancy\Concerns\BelongsToTenant;
 use Database\Factories\EmployeeFactory;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
@@ -28,7 +29,7 @@ use Illuminate\Support\Carbon;
  * @property Carbon $updated_at
  * @property Carbon|null $deleted_at
  */
-class Employee extends Model
+class Employee extends Model implements ScopedRecord
 {
     use BelongsToTenant;
 
@@ -46,6 +47,16 @@ class Employee extends Model
     protected function casts(): array
     {
         return ['joined_date' => 'date'];
+    }
+
+    public function scopeEmployeeId(): ?string
+    {
+        return $this->id;
+    }
+
+    public function scopeDepartmentId(): ?string
+    {
+        return $this->department_id;
     }
 
     protected static function newFactory(): EmployeeFactory

@@ -9,6 +9,7 @@ use App\Modules\Identity\Infrastructure\Persistence\Models\User;
 use App\Shared\Contracts\DataScope;
 use App\Shared\Contracts\PermissionChecker;
 use Illuminate\Database\Events\QueryExecuted;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Testing\TestResponse;
 use Symfony\Component\HttpFoundation\Response;
@@ -138,6 +139,9 @@ it('lists only this workspace, sorts and pages as the list convention says', fun
 })->group('auth', 'rbac', 'tenant');
 
 it('lists in a fixed number of queries, however many roles there are', function () {
+    // Sanctum writes the token's last use when the second has changed since the last write: with a moving clock a
+    // request that crosses a second boundary has one statement more than the one before it. The clock stands still here.
+    Carbon::setTestNow(Carbon::now());
     $tenant = roleWorkspace();
     [, $admin] = roleActor($tenant, ['admin']);
     $log = [];
