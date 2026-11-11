@@ -11,56 +11,26 @@ use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Tests\Support\SchemaFixtures as Fx;
+use Tests\Support\ScopeFixtures;
 use Tests\Support\TenantRun;
 
 // Task P1-11, step 11.2: DataScopeFilter narrows a query by the scope of a permission, and answers for one record at a
 // time; the two must agree. Expectations of the hand-written cases are typed in, not computed from the code.
 
 /**
- * A tenant with the departments HQ > (SALES > (NORTH > FIELD), SUPPORT) and an employee in each, two in SALES, and one
- * without a department.
- *
  * @return array{tenant: string, dept: array<string, string>, emp: array<string, string>}
  */
 function scopeWorld(): array
 {
-    $tenant = Fx::tenant();
-    $dept = ['HQ' => Fx::department($tenant, 'HQ')];
-    $dept['SALES'] = Fx::department($tenant, 'SALES', $dept['HQ']);
-    $dept['NORTH'] = Fx::department($tenant, 'NORTH', $dept['SALES']);
-    $dept['FIELD'] = Fx::department($tenant, 'FIELD', $dept['NORTH']);
-    $dept['SUPPORT'] = Fx::department($tenant, 'SUPPORT', $dept['HQ']);
-
-    $emp = [];
-    foreach (['E-hq' => 'HQ', 'E-sales1' => 'SALES', 'E-sales2' => 'SALES', 'E-north' => 'NORTH', 'E-field' => 'FIELD', 'E-support' => 'SUPPORT', 'E-loose' => null] as $code => $in) {
-        $emp[$code] = Fx::employee($tenant, $code, $in === null ? null : $dept[$in]);
-    }
-
-    return ['tenant' => $tenant, 'dept' => $dept, 'emp' => $emp];
+    return ScopeFixtures::world();
 }
 
 /**
- * A person of the tenant, linked to an employee (or not), holding the given scope on the two "view" permissions (or
- * nothing).
- *
  * @param  array<string, string>  $grants  permission => scope
  */
 function scopePerson(string $tenant, ?string $employee, array $grants): User
 {
-    $user = User::factory()->create();
-    Fx::membership($tenant, (string) $user->id, 'ACTIVE', $employee);
-    if ($grants !== []) {
-        $role = Fx::role($tenant, 'scope_'.substr(md5((string) $user->id), 0, 8));
-        foreach ($grants as $permission => $scope) {
-            Fx::db()->table('role_permissions')->insert([
-                'tenant_id' => $tenant, 'role_id' => $role, 'data_scope' => $scope,
-                'permission_id' => Fx::db()->table('permissions')->where('action', $permission)->value('id'),
-            ]);
-        }
-        Fx::db()->table('user_roles')->insert(['tenant_id' => $tenant, 'user_id' => $user->id, 'role_id' => $role]);
-    }
-
-    return $user;
+    return ScopeFixtures::person($tenant, $employee, $grants);
 }
 
 /**
@@ -69,7 +39,7 @@ function scopePerson(string $tenant, ?string $employee, array $grants): User
  */
 function scopeViewGrants(array|string $scope): array
 {
-    return is_array($scope) ? $scope : ['employee.view' => $scope, 'department.view' => $scope];
+    return ScopeFixtures::viewGrants($scope);
 }
 
 function scopeRequest(?object $caller): Request
@@ -118,22 +88,7 @@ it('reaches the rows the scope allows, for lists and for single records alike', 
         ->and($employeesReached['records'])->toBe($employees)
         ->and($departmentsReached['query'])->toBe($departments)
         ->and($departmentsReached['records'])->toBe($departments);
-})->with([
-    'TENANT, whoever they are' => ['E-loose', 'TENANT', ['E-field', 'E-hq', 'E-loose', 'E-north', 'E-sales1', 'E-sales2', 'E-support'], ['FIELD', 'HQ', 'NORTH', 'SALES', 'SUPPORT']],
-    'TENANT without an employee' => [null, 'TENANT', ['E-field', 'E-hq', 'E-loose', 'E-north', 'E-sales1', 'E-sales2', 'E-support'], ['FIELD', 'HQ', 'NORTH', 'SALES', 'SUPPORT']],
-    'DEPARTMENT in a middle level' => ['E-north', 'DEPARTMENT', ['E-field', 'E-north'], ['FIELD', 'NORTH']],
-    'DEPARTMENT in a branch (a colleague too)' => ['E-sales1', 'DEPARTMENT', ['E-field', 'E-north', 'E-sales1', 'E-sales2'], ['FIELD', 'NORTH', 'SALES']],
-    'DEPARTMENT at the top: all but the one without a department' => ['E-hq', 'DEPARTMENT', ['E-field', 'E-hq', 'E-north', 'E-sales1', 'E-sales2', 'E-support'], ['FIELD', 'HQ', 'NORTH', 'SALES', 'SUPPORT']],
-    'DEPARTMENT in a leaf' => ['E-support', 'DEPARTMENT', ['E-support'], ['SUPPORT']],
-    'DEPARTMENT without a department' => ['E-loose', 'DEPARTMENT', [], []],
-    'DEPARTMENT without an employee' => [null, 'DEPARTMENT', [], []],
-    'OWN: the row of the employee; the department of the employee' => ['E-north', 'OWN', ['E-north'], ['NORTH']],
-    'OWN without a department: the row only' => ['E-loose', 'OWN', ['E-loose'], []],
-    'OWN without an employee' => [null, 'OWN', [], []],
-    'each permission has its own scope: employees by TENANT, departments by OWN' => ['E-north', ['employee.view' => 'TENANT', 'department.view' => 'OWN'], ['E-field', 'E-hq', 'E-loose', 'E-north', 'E-sales1', 'E-sales2', 'E-support'], ['NORTH']],
-    'nothing granted' => ['E-hq', null, [], []],
-    'the other permissions of the module do not count' => ['E-hq', ['employee.update' => 'TENANT', 'department.update' => 'TENANT'], [], []],
-])->group('scope', 'rbac');
+})->with('scope reach')->group('scope', 'rbac');
 
 it('gives the narrowest to the widest of several roles, and never less than the narrowest alone', function () {
     $world = scopeWorld();

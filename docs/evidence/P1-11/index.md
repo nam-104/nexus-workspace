@@ -1,6 +1,6 @@
 # Bằng chứng P1-11 - DataScopeEvaluator
 
-Trạng thái: **đang làm**. Bước 11.1 xong: CI xanh ở c18e875 (740 test, đúng bằng máy local). Bước 11.2 xong cục bộ (chờ commit và CI). Kế hoạch và quyết định: [p1-11-data-scope-ke-hoach.md](../../plan/p1-11-data-scope-ke-hoach.md).
+Trạng thái: **đang làm**. Bước 11.1 xong: CI xanh ở c18e875 (740 test, đúng bằng máy local). Bước 11.2 xong: CI xanh ở 281c940 (767 test, đúng bằng máy local). Bước 11.3 xong cục bộ (chờ commit và CI). Kế hoạch và quyết định: [p1-11-data-scope-ke-hoach.md](../../plan/p1-11-data-scope-ke-hoach.md).
 
 ## Bước 11.1 - Ba contract nền: nhân viên của người dùng, phòng ban của nhân viên, cây phòng ban
 
@@ -55,6 +55,52 @@ TENANT lọc hết; TENANT không bao gồm bản ghi nào; OWN dùng cột phò
 
 ### Chưa kiểm chứng
 
-- CI (số test phải là 767).
+- ~~CI (số test phải là 767)~~: đã xanh ở 281c940, 767 test.
 - `EXPLAIN` của `whereInSubtree` trên dữ liệu lớn: bước 11.3 (có endpoint danh sách) và P2-12.
 - `OWN`/`DEPARTMENT` chưa nối vào `SensitiveDataAccess` (bước 11.4); chưa có endpoint dùng bộ lọc (bước 11.3).
+
+## Bước 11.3 - GET /departments và GET /employees
+
+### Thay đổi
+
+- `DepartmentController`, `EmployeeController` (module Organization, HRM; route `permission:department.view` / `permission:employee.view` sau `human`): danh sách theo `DataScopeFilter` (cột `ScopeColumns::departments()` / `employees()`), `ListQuery` và `ListResponse`. `filter[...]` luôn là AND với scope nên chỉ thu hẹp, không mở rộng. Bộ lọc id kiểm UUID trước (422), nếu không Postgres báo lỗi kiểu `uuid` và trả 500.
+- Bảng cột cho phép: nhân viên sắp xếp `full_name`, `employee_code`, `joined_date`, `created_at` (mặc định `full_name`), lọc `department_id` (đúng phòng ban đó, không kèm phòng ban con), `status`; phòng ban sắp xếp `name`, `code`, `created_at` (mặc định `name`), lọc `parent_id`, `code`. `per_page` quá 100 bị kẹp xuống 100 (hành vi của `ListQuery`), `per_page=0` là 422.
+- `EmployeeResource` kế thừa `GuardedResource` với danh sách trường nhạy cảm **rỗng** (bảng `employees` chưa có lương, hợp đồng, dữ liệu cá nhân: thêm ở Phase 2 và 6; mỗi trường thêm vào `fields()` và `guardedFields()` kèm quyền của nó, test kiến trúc của 10.6 canh); `user_id` không bao giờ hiện; `email` và `phone` là liên hệ công việc, không nhạy cảm. `DepartmentResource`: `id`, `parent_id`, `name`, `code`, `created_at`.
+- `@response` cho OpenAPI (200, 401, 403, hai kiểu 422) ở cả hai endpoint; hợp đồng OpenAPI kiểm 200, 422 (sort lạ), 403, 401 cho cả hai.
+- Thiết lập dùng chung đưa ra `tests/Support/ScopeFixtures.php` và bộ dữ liệu `tests/Datasets/ScopeReach.php` (14 ca viết tay của 11.2 dùng lại cho danh sách qua HTTP); `PhpunitConfigTest` coi `Datasets` là thư mục hỗ trợ.
+- `tests/Auth/ScopedListsTest.php` (31 test): 14 ca scope x hai danh sách qua HTTP (tổng số `meta.total` đúng); chỉ hiện đúng trường, không `user_id`; không bao giờ có hàng của tenant khác; filter chỉ thu hẹp (phòng ban ngoài scope cho rỗng, không cho nhân viên của nó); sắp xếp, phân trang và đếm trong scope (27 trong scope trên 32 nhân viên); từ chối sort và filter không có, filter không phải UUID, `per_page=0`; cùng số câu SQL cho 1 hàng và 40 hàng; người có quyền, người không có (403), token tích hợp (403), người lạ (401); `TEAM` trả 500 `server_error`; mỗi endpoint hỏi quyền của chính nó; phòng ban xoá mềm.
+
+### Kiểm tra (cục bộ)
+
+`composer lint` sạch; `pest` **799 test, 3721 assertion đạt** ở cả cấu hình mặc định và cấu hình CI (trước đó 767).
+
+### Làm hỏng có chủ đích (17 phép; 16 bị bắt, 1 tương đương)
+
+Bỏ bộ lọc scope (hai endpoint); hỏi scope của quyền kia (hai endpoint); cột của bảng khác; cho sắp xếp theo `email`; cho lọc theo `email`; bỏ kiểm UUID (hai bộ lọc); mặc định sắp xếp `created_at`; bỏ middleware `permission` (hai route); hỏi quyền sai ở route nhân viên; resource hiện `user_id`; resource đặt `department_id` là null; resource bỏ `parent_id`.
+
+- **Tương đương:** bỏ middleware `human` khỏi route nhân viên: `permission:` đã chặn token tích hợp (nhiều lớp, như 10.7).
+- **Phép hỏi quyền sai ở route nhân viên** lúc đầu sống sót vì mọi người thử đều có cả hai quyền xem; thêm test "mỗi danh sách hỏi quyền của chính nó" (người chỉ có `employee.view`, người chỉ có `department.view`) thì bị bắt.
+
+### Đo `EXPLAIN (ANALYZE, BUFFERS)` (tenant lớn: 10.000 nhân viên, cây 6 tầng, 3.906 phòng ban, 5 tenant nhiễu 2.000 nhân viên)
+
+Script đo là test tạm thời, đã xoá, không commit; kết quả thô lưu ở scratchpad. Người gọi qua HTTP trong tiến trình test (gồm đăng nhập token, quyền, giao diện JSON), PostgreSQL 18 trên máy dev.
+
+| Scope và trang | Số hàng trong scope | Thời gian PostgreSQL (danh sách / đếm) | Request qua HTTP, trung vị |
+| :-- | --: | --: | --: |
+| `DEPARTMENT` ở gốc, `/employees` | 10.001 | 6,5 / 8,1 ms | 26 ms |
+| `DEPARTMENT` ở gốc, `/employees` trang 100, `sort=-joined_date` | 10.001 | 8,5 / 9,9 ms | 25 ms |
+| `DEPARTMENT` ở gốc, `/departments` | 3.906 | 5,4 / 5,5 ms | 20 ms |
+| `DEPARTMENT` ở tầng 3 (31 phòng ban), `/employees` | 404 | 1,5 / 1,5 ms | 16 ms |
+| `DEPARTMENT` ở lá, `/employees` | 2 | 1,2 / 1,2 ms | 13 ms |
+| `OWN`, `/employees` | 1 | 0,01 / 0,02 ms | 10 ms |
+| `TENANT`, `/employees` | 10.005 | 3,0 / 3,0 ms | 16 ms |
+
+- Phía phòng ban, CTE dùng `idx_departments_tenant_parent` (và `departments_pkey` cho gốc); phía nhân viên PostgreSQL chọn quét tuần tự hoặc `idx_employees_tenant_department` theo chi phí (ở 10.000 hàng cả hai đều vài ms). Mục tiêu khởi điểm "API đọc P95 dưới 300 ms" đạt với biên rất rộng ở trường hợp xấu nhất; chưa phải ngưỡng chính thức (P7-07).
+- **Phát hiện: thiếu thống kê thì rất chậm.** Ngay sau khi nạp hàng loạt, **trước khi có `ANALYZE`**, trường hợp gốc mất 800 ms đến 1,3 s: PostgreSQL đoán CTE đệ quy trả khoảng 10 hàng, nối bằng nested loop (2,5 triệu hàng bị loại bởi bộ lọc nối). Có thống kê thì 6,5 ms. Dạng `in (subquery)` và `= any(array(subquery))` đều như nhau khi có thống kê (6,2 so với 4,6 ms) nên giữ dạng đơn giản hơn; thử `any(array())` rồi bỏ. Hệ quả vận hành: chạy `ANALYZE employees, departments` sau mỗi lần nhập dữ liệu hàng loạt (autovacuum sẽ làm sau, nhưng có một khoảng chậm); ghi vào runbook khi có (P7). Không cần closure table ở mức này; nếu về sau đo xấu với dữ liệu thật thì là một quyết định riêng như plan đã nói.
+- Bài học đo đạc: `ANALYZE` chạy bằng vai trò `nexus_rls_bypass` (không phải chủ bảng) bị bỏ qua im lặng (`reltuples = -1`); phải chạy bằng `nexus_owner` (`pgsql_migrate`).
+
+### Chưa kiểm chứng
+
+- CI (số test phải là 799).
+- Đo trên dữ liệu thật và trên staging: chỉ có số đo ở máy dev, một tenant lớn.
+- `OWN`/`DEPARTMENT` chưa nối vào `SensitiveDataAccess` (bước 11.4).

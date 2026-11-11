@@ -31,8 +31,8 @@ it('has a test suite for every folder of tests', function () {
     }
 
     $folders = array_map('basename', glob($root.DIRECTORY_SEPARATOR.'*', GLOB_ONLYDIR) ?: []);
-    // Support code, not tests.
-    $folders = array_values(array_diff($folders, ['Support', 'Concerns']));
+    // Support code, not tests (Datasets: shared data sets for tests, loaded by Pest).
+    $folders = array_values(array_diff($folders, ['Support', 'Concerns', 'Datasets']));
 
     expect(array_values(array_diff($folders, $declared)))->toBe([]);
 });

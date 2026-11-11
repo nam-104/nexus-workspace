@@ -11,6 +11,11 @@ use Illuminate\Support\Facades\DB;
 /**
  * The tree is read with a recursive CTE on departments.parent_id (the schema has it already; the tree is shallow). The
  * two parts are joined with UNION, not UNION ALL, so a parent loop (A under B under A) ends as soon as no new id turns up.
+ *
+ * It needs the statistics of departments and employees to be current: with none (a table just bulk-loaded, before the
+ * autovacuum has analysed it) PostgreSQL guesses a recursive CTE gives about ten rows and joins it by nested loops, which
+ * took 0.8 s for 10,000 employees under a department with 3,906 below it; with statistics the same query takes 8 ms
+ * (docs/evidence/P1-11/index.md). Run ANALYZE after a bulk import.
  */
 class RecursiveDepartmentTree implements DepartmentTree
 {

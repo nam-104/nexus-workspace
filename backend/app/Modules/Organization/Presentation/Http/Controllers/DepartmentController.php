@@ -1,0 +1,60 @@
+<?php
+
+namespace App\Modules\Organization\Presentation\Http\Controllers;
+
+use App\Modules\Organization\Infrastructure\Persistence\Models\Department;
+use App\Modules\Organization\Presentation\Http\Resources\DepartmentResource;
+use App\Shared\Contracts\DataScopeFilter;
+use App\Shared\Contracts\ScopeColumns;
+use App\Shared\Database\Query\ListQuery;
+use App\Shared\Database\Query\ListResponse;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
+
+/**
+ * @group Departments
+ *
+ * Departments of the workspace named by `X-Tenant-ID`. Every endpoint needs a signed-in person with the matching
+ * `department.*` permission; which departments the person sees depends on the scope of that permission: `TENANT` all of
+ * them, `DEPARTMENT` their own department and every department below it, `OWN` their own department only. A person who
+ * is not linked to an employee, or whose employee has no department, sees none with `OWN` and `DEPARTMENT`.
+ */
+class DepartmentController
+{
+    /**
+     * List the departments
+     *
+     * Only the departments the person's `department.view` scope reaches. Filter with `filter[parent_id]` or
+     * `filter[code]` (exact match; a filter only narrows, it never reaches beyond the scope), sort with `sort`
+     * (`name`, `code`, `created_at`, `-` in front for descending; default `name`), page with `page` and `per_page` (20
+     * by default, at most 100).
+     *
+     * @queryParam filter[parent_id] string Only the departments directly under this department (a UUID). Example: 0198a1c2-0000-7000-8000-000000000020
+     * @queryParam filter[code] string Only the department with this code. Example: SALES
+     * @queryParam sort string Fields to sort by. Example: -created_at
+     * @queryParam page integer Page number. Example: 1
+     * @queryParam per_page integer Departments per page, at most 100. Example: 20
+     *
+     * @response 200 {"data": [{"id": "0198a1c2-0000-7000-8000-000000000021", "parent_id": "0198a1c2-0000-7000-8000-000000000020", "name": "Sales", "code": "SALES", "created_at": "2026-11-04T00:00:00+00:00"}], "meta": {"current_page": 1, "per_page": 20, "total": 1}}
+     * @response 401 {"error": {"code": "unauthenticated", "message": "Authentication is required."}}
+     * @response 403 {"error": {"code": "forbidden", "message": "This action is not permitted."}}
+     * @response 422 {"error": {"code": "validation_failed", "message": "The given data was invalid.", "details": {"fields": {"filter.parent_id": ["The filter.parent_id field must be a valid UUID."]}}}}
+     * @response 422 {"error": {"code": "validation_failed", "message": "The given data was invalid.", "details": {"fields": {"sort": ["Sorting by [parent_id] is not allowed. Allowed: name, code, created_at."]}}}}
+     */
+    public function index(Request $request, DataScopeFilter $scope): JsonResponse
+    {
+        Validator::make($request->query(), ['filter.parent_id' => ['uuid']])->validate();
+
+        $list = new ListQuery(
+            sortable: ['name' => 'name', 'code' => 'code', 'created_at' => 'created_at'],
+            filterable: ['parent_id' => 'parent_id', 'code' => 'code'],
+            defaultSort: 'name',
+        );
+
+        $query = Department::query();
+        $scope->apply($query, $request, 'department.view', ScopeColumns::departments());
+
+        return response()->json(ListResponse::of($list->paginate($query, $request->query()), DepartmentResource::class));
+    }
+}
