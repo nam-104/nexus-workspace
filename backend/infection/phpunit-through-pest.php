@@ -11,6 +11,10 @@
 // 3. The JUnit log gives the path of a test file relative to the project; Infection puts its own directory in front of it
 //    to tell PHPUnit which files to run for a mutant, so the file is never found and the mutant "dies" without a test
 //    having run. The log gets absolute paths.
+// 4. Infection counts a mutant as missed only when the output says "OK (" like PHPUnit does; Pest writes "Tests: 58
+//    passed" instead, and every mutant whose tests all passed was counted as killed (134 of 604 in one run). A run of
+//    a mutant (no "--log-junit") therefore goes to Pest in a child process, and when that exits with 0 the output gets
+//    PHPUnit's "OK (" line. A run with "--log-junit" (the first one) stays in this process: it collects the coverage.
 
 if (in_array('--version', $_SERVER['argv'], true)) {
     require __DIR__.'/../vendor/phpunit/phpunit/phpunit';
@@ -37,6 +41,24 @@ foreach ($_SERVER['argv'] as $argument) {
             }
         });
     }
+}
+
+if (! array_filter($_SERVER['argv'], static fn (string $argument): bool => str_starts_with($argument, '--log-junit='))) {
+    $process = proc_open(
+        [PHP_BINARY, __DIR__.'/../vendor/pestphp/pest/bin/pest', ...array_slice($_SERVER['argv'], 1)],
+        [1 => ['pipe', 'w'], 2 => ['redirect', 1]],
+        $pipes,
+    );
+    echo stream_get_contents($pipes[1]);
+    $code = proc_close($process);
+
+    if ($code === 0) {
+        echo '
+OK (all tests of the run passed)
+';
+    }
+
+    exit($code);
 }
 
 require __DIR__.'/../vendor/pestphp/pest/bin/pest';
