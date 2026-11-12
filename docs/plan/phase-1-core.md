@@ -172,7 +172,7 @@ P1-00 ─┬─ P1-01 ─┬─ P1-03 ── P1-04 ── P1-05 ─┬─ P1-06
 - **Kiểm tra chéo:** `auth` (3 loại token đều đi qua permission); `rls` cho `roles`, `role_permissions`, `user_roles`; `tenant` xanh.
 - **Xong khi:** thẻ `rbac` xanh; Infection cho lớp phân quyền ≥ 70%.
 
-### P1-11 · DataScopeEvaluator — `Đang làm` (kế hoạch chi tiết: [p1-11-data-scope-ke-hoach.md](p1-11-data-scope-ke-hoach.md))
+### P1-11 · DataScopeEvaluator — `Xong` (kế hoạch chi tiết: [p1-11-data-scope-ke-hoach.md](p1-11-data-scope-ke-hoach.md))
 - **Phụ thuộc:** P1-10.
 - **Việc làm:**
   1. Cài `OWN`, `DEPARTMENT` (gồm phòng ban con; **chốt dùng recursive CTE trên `parent_id`** vì schema đã có sẵn, cây phòng ban nông; chỉ chuyển sang closure table nếu `EXPLAIN` ở P2-12 cho thấy không đạt ngưỡng, và khi đó là một quyết định riêng có ghi lại), `TENANT`.
@@ -184,7 +184,7 @@ P1-00 ─┬─ P1-01 ─┬─ P1-03 ── P1-04 ── P1-05 ─┬─ P1-06
 - **Kiểm tra chéo:** `rbac` (data_scope trong `role_permissions`), `rls`, `tenant`; kết quả khớp bảng ma trận Data Scope trong tài liệu kiến trúc.
 - **Xong khi:** thẻ `scope` xanh; interface `TEAM`/`PARTICIPANT` có test hành vi "chưa hỗ trợ".
 
-### P1-12 · Tạo tenant, super-admin tối thiểu, module Audit — `Chưa làm`
+### P1-12 · Tạo tenant, super-admin tối thiểu, module Audit — `Đang làm` (kế hoạch chi tiết: [p1-12-tenant-admin-audit-ke-hoach.md](p1-12-tenant-admin-audit-ke-hoach.md))
 - **Phụ thuộc:** P1-10.
 - **Việc làm:**
   1. Luồng tạo tenant trong một transaction: tenant, owner, `tenant_users`, role hệ thống, permission mặc định.

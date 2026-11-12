@@ -62,6 +62,15 @@ deptrac:
         - type: classLike
           value: '^App\\Modules\\HRM\\(Domain|Application|Infrastructure|Presentation)\\.*'
 
+    - name: Audit.Public
+      collectors:
+        - type: classLike
+          value: '^App\\Modules\\Audit\\(Contracts|Events)\\.*'
+    - name: Audit.Internal
+      collectors:
+        - type: classLike
+          value: '^App\\Modules\\Audit\\(Domain|Application|Infrastructure|Presentation)\\.*'
+
   ruleset:
     # Shared depends on nothing from the modules.
     Shared: ~
@@ -72,12 +81,14 @@ deptrac:
     Authorization.Public: [Shared]
     Organization.Public: [Shared]
     HRM.Public: [Shared]
+    Audit.Public: [Shared]
 
     # Internals: Shared, own public surface, and other modules' public surfaces.
     # Dependency direction between modules (Identity, Tenant -> Authorization -> ...) is kept acyclic
     # by tests/Architecture/ModuleBoundariesTest.php.
-    Identity.Internal: [Shared, Identity.Public, Tenant.Public, Authorization.Public, Organization.Public, HRM.Public]
-    Tenant.Internal: [Shared, Tenant.Public, Identity.Public, Authorization.Public, Organization.Public, HRM.Public]
-    Authorization.Internal: [Shared, Authorization.Public, Identity.Public, Tenant.Public, Organization.Public, HRM.Public]
-    Organization.Internal: [Shared, Organization.Public, Identity.Public, Tenant.Public, Authorization.Public, HRM.Public]
-    HRM.Internal: [Shared, HRM.Public, Identity.Public, Tenant.Public, Authorization.Public, Organization.Public]
+    Identity.Internal: [Shared, Identity.Public, Tenant.Public, Authorization.Public, Organization.Public, HRM.Public, Audit.Public]
+    Tenant.Internal: [Shared, Tenant.Public, Identity.Public, Authorization.Public, Organization.Public, HRM.Public, Audit.Public]
+    Authorization.Internal: [Shared, Authorization.Public, Identity.Public, Tenant.Public, Organization.Public, HRM.Public, Audit.Public]
+    Organization.Internal: [Shared, Organization.Public, Identity.Public, Tenant.Public, Authorization.Public, HRM.Public, Audit.Public]
+    HRM.Internal: [Shared, HRM.Public, Identity.Public, Tenant.Public, Authorization.Public, Organization.Public, Audit.Public]
+    Audit.Internal: [Shared, Audit.Public, Identity.Public, Tenant.Public, Authorization.Public, Organization.Public, HRM.Public]

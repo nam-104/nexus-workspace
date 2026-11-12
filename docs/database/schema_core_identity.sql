@@ -266,3 +266,43 @@ $$;
 REVOKE ALL ON FUNCTION find_personal_access_token(VARCHAR) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION find_personal_access_token(VARCHAR) TO nexus_app;
 ALTER FUNCTION find_personal_access_token(VARCHAR) OWNER TO nexus_rls_bypass;
+
+-- Audit log (P1-12): append-only. The application and super-admin roles lose UPDATE, DELETE and TRUNCATE, and a
+-- trigger refuses them for anyone, the owner included. Reading sees only the current tenant's rows; writing must name
+-- the current tenant, or NULL when there is none. Retention (P7) drops monthly partitions, never DELETE.
+CREATE TABLE audit_logs (
+    id UUID PRIMARY KEY DEFAULT uuidv7(),
+    tenant_id UUID REFERENCES tenants (id),
+    actor_id UUID,
+    action VARCHAR(100) NOT NULL,
+    resource_type VARCHAR(100),
+    resource_id VARCHAR(255),
+    old_values JSONB,
+    new_values JSONB,
+    ip_address INET,
+    user_agent VARCHAR(1000),
+    created_at TIMESTAMPTZ(6) NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX idx_audit_logs_tenant_created ON audit_logs (tenant_id, created_at DESC);
+CREATE INDEX idx_audit_logs_tenant_action ON audit_logs (tenant_id, action);
+CREATE INDEX idx_audit_logs_actor ON audit_logs (actor_id);
+
+ALTER TABLE audit_logs ENABLE ROW LEVEL SECURITY;
+ALTER TABLE audit_logs FORCE ROW LEVEL SECURITY;
+CREATE POLICY audit_logs_read ON audit_logs FOR SELECT
+    USING (tenant_id = NULLIF(current_setting('app.current_tenant_id', true), '')::uuid);
+CREATE POLICY audit_logs_write ON audit_logs FOR INSERT
+    WITH CHECK (tenant_id IS NOT DISTINCT FROM NULLIF(current_setting('app.current_tenant_id', true), '')::uuid);
+
+REVOKE UPDATE, DELETE, TRUNCATE ON audit_logs FROM nexus_app, nexus_rls_bypass;
+
+CREATE OR REPLACE FUNCTION audit_logs_append_only()
+RETURNS trigger
+LANGUAGE plpgsql
+AS $$
+BEGIN
+    RAISE EXCEPTION 'audit_logs is append-only: % is not allowed', TG_OP USING ERRCODE = '42501';
+END;
+$$;
+CREATE TRIGGER trg_audit_logs_no_change BEFORE UPDATE OR DELETE ON audit_logs FOR EACH ROW EXECUTE FUNCTION audit_logs_append_only();
+CREATE TRIGGER trg_audit_logs_no_truncate BEFORE TRUNCATE ON audit_logs FOR EACH STATEMENT EXECUTE FUNCTION audit_logs_append_only();

@@ -30,7 +30,8 @@ it('enables and forces row-level security, with a policy, on every table that ha
     $db = DB::connection('pgsql_migrate');
     $tenantTables = array_map(fn ($r) => $r->t, $db->select("select table_name as t from information_schema.columns where table_schema = 'public' and column_name = 'tenant_id' order by 1"));
 
-    expect($tenantTables)->toEqualCanonicalizing(TENANT_TABLES);
+    // audit_logs has its own policies (read and write apart, append-only): tests/Schema/AuditLogTest.php.
+    expect($tenantTables)->toEqualCanonicalizing([...TENANT_TABLES, 'audit_logs']);
 
     foreach ($tenantTables as $table) {
         $flags = $db->selectOne('select relrowsecurity as on, relforcerowsecurity as forced from pg_class where oid = ?::regclass', [$table]);

@@ -169,7 +169,9 @@ it('leaves a database without the catalog column alone', function () {
     $previous = $migrator->getConnection();
 
     try {
-        expect(Artisan::call('migrate:rollback', ['--database' => 'pgsql_migrate', '--step' => 1, '--force' => true]))->toBe(0);
+        // Back to just before the migration that adds the column, however many came after it.
+        $steps = count(array_filter(glob(database_path('migrations/*.php')) ?: [], fn (string $file) => basename($file) >= '2026_11_04_000001'));
+        expect(Artisan::call('migrate:rollback', ['--database' => 'pgsql_migrate', '--step' => $steps, '--force' => true]))->toBe(0);
         $migrator->setConnection('pgsql_migrate');
 
         event(new MigrationsEnded('up'));

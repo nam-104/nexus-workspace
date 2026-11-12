@@ -1,6 +1,6 @@
 # Bằng chứng P1-11 - DataScopeEvaluator
 
-Trạng thái: **đang làm**. Bước 11.1 xong: CI xanh ở c18e875 (740 test, đúng bằng máy local). Bước 11.2 xong: CI xanh ở 281c940 (767 test, đúng bằng máy local). Bước 11.3 xong: CI xanh ở 703e0a6 (799 test, đúng bằng máy local). Bước 11.4 xong cục bộ (chờ commit và CI); P1-11 "Xong" khi CI của 11.4 xanh. Kế hoạch và quyết định: [p1-11-data-scope-ke-hoach.md](../../plan/p1-11-data-scope-ke-hoach.md).
+Trạng thái: **xong** (12/11/2026). Bước 11.1 xong: CI xanh ở c18e875 (740 test, đúng bằng máy local). Bước 11.2 xong: CI xanh ở 281c940 (767 test, đúng bằng máy local). Bước 11.3 xong: CI xanh ở 703e0a6 (799 test, đúng bằng máy local). Bước 11.4 xong: CI xanh ở ee55394 (810 test, đúng bằng máy local). Kế hoạch và quyết định: [p1-11-data-scope-ke-hoach.md](../../plan/p1-11-data-scope-ke-hoach.md).
 
 ## Bước 11.1 - Ba contract nền: nhân viên của người dùng, phòng ban của nhân viên, cây phòng ban
 
@@ -131,6 +131,6 @@ Bảng Data Scope ở `nexus_workspace_architecture.md` mục 5 khớp ở `DEPA
 
 ### Chưa kiểm chứng
 
-- CI (số test phải là 810).
+- ~~CI (số test phải là 810)~~: đã xanh ở ee55394, 810 test.
 - Đo trên dữ liệu thật và staging (chỉ có số đo máy dev ở 11.3).
 - Nhiều phòng ban cho một người, `TEAM`, `PARTICIPANT`: chưa có trong schema (Phase 2, 3).

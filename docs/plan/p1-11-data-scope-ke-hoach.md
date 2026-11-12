@@ -1,6 +1,6 @@
 # Kế hoạch P1-11 · DataScopeEvaluator
 
-Trạng thái: **đang làm** (11.1 xong, CI xanh c18e875; 11.2 xong, CI xanh 281c940; 11.3 xong, CI xanh 703e0a6; 11.4 xong cục bộ, chờ commit). Nằm trong [phase-1-core.md](phase-1-core.md); phụ thuộc P1-10 (xong, 11/11/2026).
+Trạng thái: **xong** (12/11/2026; 11.1 c18e875, 11.2 281c940, 11.3 703e0a6, 11.4 ee55394, CI xanh 810 test).
 
 ## 1. Đã chốt với user (11/11/2026)
 
