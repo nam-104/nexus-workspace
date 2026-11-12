@@ -1,5 +1,6 @@
 <?php
 
+use App\Modules\Tenant\Presentation\Http\Controllers\AdminTenantController;
 use App\Modules\Tenant\Presentation\Http\Controllers\IntegrationTokenController;
 use App\Modules\Tenant\Presentation\Http\Controllers\WorkspaceController;
 use Illuminate\Support\Facades\Route;
@@ -14,6 +15,11 @@ Route::middleware(['auth:sanctum', 'human', 'tenant'])->prefix('integration-toke
     Route::post('/', [IntegrationTokenController::class, 'store']);
     Route::get('/', [IntegrationTokenController::class, 'index']);
     Route::delete('{token}', [IntegrationTokenController::class, 'destroy'])->whereUuid('token');
+});
+
+// Platform administration: platform administrators only (404 for anyone else), across workspaces, so no `tenant` middleware.
+Route::middleware(['auth:sanctum', 'platform.admin', 'human'])->prefix('admin')->group(function () {
+    Route::get('tenants', [AdminTenantController::class, 'index']);
 });
 
 // Probe of the tenant kernel: answers with the tenant the request was verified for.

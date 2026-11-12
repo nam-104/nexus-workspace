@@ -5,6 +5,8 @@ namespace App\Modules\Identity\Infrastructure\Providers;
 use App\Modules\Identity\Infrastructure\Persistence\Models\PersonalAccessToken;
 use App\Modules\Identity\Infrastructure\Persistence\Models\User;
 use App\Modules\Identity\Infrastructure\Services\ActiveEloquentUserProvider;
+use App\Modules\Identity\Infrastructure\Services\EloquentUserDirectory;
+use App\Shared\Contracts\UserDirectory;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Support\Facades\Auth;
@@ -19,7 +21,7 @@ class ModuleServiceProvider extends ServiceProvider
 {
     public function register(): void
     {
-        //
+        $this->app->bind(UserDirectory::class, EloquentUserDirectory::class);
     }
 
     public function boot(): void

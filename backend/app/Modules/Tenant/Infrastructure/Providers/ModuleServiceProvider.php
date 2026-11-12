@@ -7,6 +7,8 @@ use App\Modules\Tenant\Infrastructure\Services\EloquentMemberEmployee;
 use App\Modules\Tenant\Infrastructure\Services\EloquentMembershipVerifier;
 use App\Modules\Tenant\Infrastructure\Services\EloquentTenantLister;
 use App\Modules\Tenant\Infrastructure\Services\EloquentTenantResolver;
+use App\Modules\Tenant\Presentation\Console\GrantPlatformAdminCommand;
+use App\Modules\Tenant\Presentation\Console\RevokePlatformAdminCommand;
 use App\Shared\Contracts\MemberEmployee;
 use App\Shared\Contracts\MembershipVerifier;
 use App\Shared\Contracts\TenantLister;
@@ -30,6 +32,10 @@ class ModuleServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
+        if ($this->app->runningInConsole()) {
+            $this->commands([GrantPlatformAdminCommand::class, RevokePlatformAdminCommand::class]);
+        }
+
         // The owner of an integration token is stored as the alias "tenant", not as a class name.
         Relation::morphMap(['tenant' => Tenant::class]);
     }

@@ -1,5 +1,6 @@
 <?php
 
+use App\Modules\Tenant\Presentation\Http\Middleware\RequirePlatformAdmin;
 use App\Shared\Exceptions\ApiErrorRenderer;
 use App\Shared\Http\Middleware\AssignRequestId;
 use App\Shared\Http\Middleware\RequireHumanUser;
@@ -31,6 +32,8 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->alias([
             'tenant' => IdentifyTenant::class,
             'human' => RequireHumanUser::class,
+            // /admin/*: platform administrators only, anyone else gets 404 (P1-12).
+            'platform.admin' => RequirePlatformAdmin::class,
             // RBAC (P1-10): permission:<code> from the permission catalog, checked inside the tenant context.
             'permission' => RequirePermission::class,
             // Sanctum: the token must carry all (abilities) or any (ability) of the listed abilities.

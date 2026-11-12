@@ -71,6 +71,13 @@ CREATE UNIQUE INDEX uq_employees_code ON employees (tenant_id, employee_code) WH
 CREATE INDEX idx_employees_tenant_department ON employees (tenant_id, department_id);
 CREATE INDEX idx_employees_user ON employees (user_id);
 
+-- 4b. PLATFORM_ADMINS TABLE (who may use /admin/*; rows are added and removed by artisan as the super-admin role only)
+CREATE TABLE platform_admins (
+    user_id UUID PRIMARY KEY REFERENCES users (id) ON DELETE CASCADE,
+    created_at TIMESTAMPTZ(6) NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON platform_admins FROM nexus_app;
+
 -- 5. TENANT_USERS TABLE (Membership Link & Lifecycle)
 CREATE TABLE tenant_users (
     id UUID PRIMARY KEY DEFAULT uuidv7(),

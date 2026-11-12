@@ -1,6 +1,6 @@
 # Bằng chứng P1-12 - Tạo tenant, super-admin tối thiểu, module Audit
 
-Trạng thái: **đang làm**. Bước 12.1 xong: CI xanh ở bd664fc (819 test, đúng bằng máy local). Bước 12.2 xong: CI xanh ở 743148f (826 test, đúng bằng máy local). Bước 12.3 xong cục bộ (chờ commit và CI). Kế hoạch và quyết định: [p1-12-tenant-admin-audit-ke-hoach.md](../../plan/p1-12-tenant-admin-audit-ke-hoach.md).
+Trạng thái: **đang làm**. Bước 12.1 xong: CI xanh ở bd664fc (819 test, đúng bằng máy local). Bước 12.2 xong: CI xanh ở 743148f (826 test, đúng bằng máy local). Bước 12.3 xong: CI xanh ở a0657d0 (842 test, đúng bằng máy local). Bước 12.4a xong cục bộ (chờ commit và CI). Kế hoạch và quyết định: [p1-12-tenant-admin-audit-ke-hoach.md](../../plan/p1-12-tenant-admin-audit-ke-hoach.md).
 
 ## Bước 12.1 - Module Audit: bảng `audit_logs` chỉ thêm, `AuditLogger`
 
@@ -93,4 +93,36 @@ Bỏ `permission:audit.view`; bỏ lọc `actor_id`, `from`; `from`/`to` loại 
 
 ### Chưa kiểm chứng
 
-- CI (số test phải khớp máy local).
+- ~~CI (số test phải khớp máy local)~~: đã xanh ở a0657d0, 842 test.
+
+## Bước 12.4a - Super-admin, `GET /admin/tenants`
+
+### Thay đổi
+
+- Migration `2026_11_12_000002_create_platform_admins_table` (và `docs/database/schema_core_identity.sql`): `platform_admins (user_id PK, created_at)`, xoá theo tài khoản (`ON DELETE CASCADE`); không có RLS (như `tenants`, `users`). `REVOKE INSERT, UPDATE, DELETE, TRUNCATE` khỏi `nexus_app`: request của ứng dụng chỉ đọc được bảng, nên request bị chiếm quyền cũng không tự phong mình làm quản trị.
+- `php artisan platform-admin:grant {email}` / `platform-admin:revoke {email}` (module Tenant, `Presentation/Console`): chạy bằng vai trò super-admin qua `Tenant/Infrastructure/Admin/PlatformAdmins`, mỗi thay đổi ghi audit (`platform_admin.granted`/`.revoked`, không tenant, trong cùng transaction). Chỉ nhận tài khoản có sẵn và `ACTIVE`; email không phân biệt hoa thường; lặp lại không ghi thêm. Tra tài khoản qua contract mới `Shared\Contracts\UserDirectory` (Identity cài đặt), Tenant không đọc bảng của Identity.
+- Middleware `platform.admin` (`RequirePlatformAdmin`): ngoài quản trị viên (kể cả owner của workspace và token tích hợp có `*`) đều nhận **404**, không phải 403; chưa đăng nhập 401. Route `/admin/*` chạy qua `auth:sanctum`, `platform.admin`, `human`, không qua `tenant`.
+- `GET /api/v1/admin/tenants` (`AdminTenantQuery` đọc bằng `pgsql_admin`): `id, name, slug, status, plan_code, member_count` (thành viên chưa xoá), `created_at`; lọc `filter[status]`, `filter[plan_code]`; sắp xếp `name`, `slug`, `created_at` (mặc định `-created_at`); phân trang.
+- Luật kiến trúc `tests/Architecture/AdminConnectionRulesTest.php`: `pgsql_admin` và `DB_ADMIN_` chỉ được nêu trong `app/Modules/Tenant/Infrastructure/Admin/` (và `config/`), không có trong `routes/`.
+- `tests/Auth/PlatformAdminTest.php` (10 test) và `AdminConnectionRulesTest` (2 test).
+
+### Kiểm tra (cục bộ)
+
+`composer lint` sạch; `pest` **854 test, 4068 assertion đạt** ở cả cấu hình mặc định và cấu hình CI (trước đó 842).
+
+### Làm hỏng có chủ đích (21 phép; 18 bị bắt ngay, 3 bắt sau khi bổ sung test)
+
+Middleware cho mọi người qua, bỏ kiểm quản trị, cho token tích hợp qua, trả 403; route thiếu `platform.admin` hoặc `human`; đếm cả thành viên đã xoá; thứ tự mặc định tăng dần; bỏ lọc `plan_code`; mở rộng danh sách sắp xếp; danh sách đọc bằng kết nối thường; thiếu audit khi grant, revoke; audit mỗi lần grant dù đã là quản trị; grant không ghi; revoke không xoá; grant nhận tài khoản không ACTIVE; không hạ chữ thường email; ứng dụng được ghi bảng; bỏ `ON DELETE CASCADE`; nêu `pgsql_admin` ngoài lớp admin.
+
+- **Bắt sau khi bổ sung test:** thứ tự mặc định, lọc `plan_code`, mở rộng danh sách sắp xếp (trước đó test chỉ dùng `status` và `created_at` gần nhau).
+- Phép "route thiếu `human`" chỉ bị bắt nhờ test duyệt route: `platform.admin` đã chặn người không phải người, nên `human` là lớp phòng thủ thêm (giữ theo yêu cầu của user).
+
+### Quyết định nhỏ khi làm
+
+- Lệnh artisan chạy ngoài request nên bản ghi audit không có người làm; địa chỉ IP ghi là của tiến trình dòng lệnh, không có ý nghĩa.
+- Lệnh `revoke` chưa chặn việc gỡ quản trị viên cuối cùng: có thể thêm lại bằng `grant`.
+
+### Chưa kiểm chứng
+
+- CI (số test phải là 854).
+- `POST /admin/tenants` và luồng owner đặt mật khẩu: bước 12.4b.
