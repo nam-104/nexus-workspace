@@ -4,6 +4,7 @@ namespace App\Modules\Authorization\Application\Roles;
 
 use App\Modules\Authorization\Infrastructure\Persistence\Models\Role;
 use App\Modules\Authorization\Infrastructure\Persistence\Models\UserRole;
+use App\Shared\Contracts\AuditLogger;
 use App\Shared\Contracts\MembershipVerifier;
 use App\Shared\Exceptions\BusinessException;
 use App\Shared\MultiTenancy\TenantContext;
@@ -30,6 +31,7 @@ final class AssignRoles
         private readonly TenantContext $context,
         private readonly MembershipVerifier $memberships,
         private readonly RoleChangeGuard $guard,
+        private readonly AuditLogger $audit,
     ) {}
 
     /**
@@ -82,6 +84,10 @@ final class AssignRoles
             foreach ($added as $role) {
                 UserRole::query()->create(['user_id' => $userId, 'role_id' => $role->id]);
             }
+
+            $before = $current->map(fn (UserRole $assignment) => $assignment->role?->code)->filter()->sort()->values()->all();
+            $after = $wanted->map(fn (Role $role) => $role->code)->sort()->values()->all();
+            $this->audit->record('member.roles_replaced', 'user', $userId, ['roles' => $before], ['roles' => $after]);
         });
 
         return $this->held($userId);

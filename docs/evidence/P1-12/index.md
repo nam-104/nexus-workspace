@@ -1,6 +1,6 @@
 # Bằng chứng P1-12 - Tạo tenant, super-admin tối thiểu, module Audit
 
-Trạng thái: **đang làm**. Bước 12.1 xong cục bộ (chờ commit và CI). Kế hoạch và quyết định: [p1-12-tenant-admin-audit-ke-hoach.md](../../plan/p1-12-tenant-admin-audit-ke-hoach.md).
+Trạng thái: **đang làm**. Bước 12.1 xong: CI xanh ở bd664fc (819 test, đúng bằng máy local). Bước 12.2 xong cục bộ (chờ commit và CI). Kế hoạch và quyết định: [p1-12-tenant-admin-audit-ke-hoach.md](../../plan/p1-12-tenant-admin-audit-ke-hoach.md).
 
 ## Bước 12.1 - Module Audit: bảng `audit_logs` chỉ thêm, `AuditLogger`
 
@@ -28,5 +28,44 @@ Chính sách đọc thêm `tenant_id IS NULL OR`; chính sách ghi `WITH CHECK (
 
 ### Chưa kiểm chứng
 
-- CI (số test phải là 819).
+- ~~CI (số test phải là 819)~~: đã xanh ở bd664fc, 819 test.
 - Thời hạn lưu giữ và chia bảng theo tháng: P7.
+
+## Bước 12.2 - Ghi audit cho các thao tác nhạy cảm
+
+### Thay đổi
+
+| Hành động | Nơi ghi | Tài nguyên | Giá trị |
+| :-- | :-- | :-- | :-- |
+| `role.created` | `ManageRoles::create` (trong transaction có khoá tư vấn) | role | mới: `name`, `code` |
+| `role.renamed` | `ManageRoles::rename` (nay trong transaction) | role | cũ/mới: `name` |
+| `role.permissions_replaced` | `ManageRoles::replacePermissions` | role | cũ/mới: `permissions` (mã => scope, theo thứ tự mã) |
+| `role.deleted` | `ManageRoles::delete` | role | cũ: `name`, `code` |
+| `member.roles_replaced` | `AssignRoles::replace` | user | cũ/mới: `roles` (mã role, theo thứ tự) |
+| `integration_token.created` / `.revoked` | `IssueIntegrationToken`, `ManageIntegrationTokens::revoke` (nay trong transaction) | personal_access_token | mới: `name`, `abilities`, `expires_at`; cũ: `name` |
+| `device_token.created` / `.revoked` | `IssueMobileToken`, `ManageTokens::revoke` (nay trong transaction) | personal_access_token | `user_id`, `name` (thiết bị); không có tenant |
+| `auth.lockout` | `LoginThrottle::hit`, một lần khi chạm giới hạn | — | `email` + `limit: per_account_and_ip`, hoặc chỉ `limit: per_ip`; không có tenant, không có người làm |
+
+- Ghi trong cùng transaction với thao tác: thao tác lỗi (409, 403, 422) không để lại bản ghi. Không bao giờ ghi bí mật của token (test tìm chuỗi bí mật trong `new_values`).
+- `tests/Auth/AuditTrailTest.php` (7 test): vòng đời role, gán role, thao tác bị từ chối không ghi gì, token tích hợp, token thiết bị, khoá đăng nhập theo cặp (email, IP) và theo IP.
+
+### Kiểm tra (cục bộ)
+
+`composer lint` sạch; `pest` **826 test, 3902 assertion đạt** ở cả cấu hình mặc định và cấu hình CI (trước đó 819).
+
+### Làm hỏng có chủ đích (15 phép; 14 bị bắt, 1 tương đương)
+
+Bỏ từng lệnh ghi (role tạo, đổi tên, đổi quyền, xoá; gán role; token tích hợp cấp, thu hồi; token thiết bị cấp, thu hồi; khoá theo cặp; khoá theo IP); lấy "trước" sau khi đã đổi quyền; đảo trước/sau của gán role; ghi `role.created` trước khi kiểm mã trùng.
+
+- **Tương đương:** ghi khoá đăng nhập ở mọi lần thử từ giới hạn trở đi (`>=` thay `===`): lần thử bị từ chối dừng ở `ensureNotLimited()` trước khi tới `hit()`, nên bộ đếm không bao giờ vượt giới hạn.
+- Phép "bỏ ghi khoá theo IP" chỉ bị bắt sau khi thêm test khoá theo IP (30 email khác nhau từ một địa chỉ).
+
+### Quyết định nhỏ khi làm
+
+- Khoá theo cặp ghi `email` (để biết tài khoản nào bị dò); khoá theo IP không ghi email nào. Bộ đếm của `LoginThrottle` vẫn chỉ giữ băm, không giữ email.
+- Sự kiện không thuộc tenant (token thiết bị, khoá đăng nhập) không đọc được qua `GET /audit-logs` của tenant nào (chính sách đọc của 12.1); xem được qua kết nối super-admin.
+
+### Chưa kiểm chứng
+
+- CI (số test phải là 826).
+- Đọc dữ liệu Confidential, impersonation, tạo tenant: Phase 2, P5-07, bước 12.4.

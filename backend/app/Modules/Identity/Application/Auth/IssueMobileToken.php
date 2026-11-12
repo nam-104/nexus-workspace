@@ -3,7 +3,9 @@
 namespace App\Modules\Identity\Application\Auth;
 
 use App\Modules\Identity\Infrastructure\Persistence\Models\PersonalAccessToken;
+use App\Shared\Contracts\AuditLogger;
 use App\Shared\Exceptions\BusinessException;
+use Illuminate\Support\Facades\DB;
 use LogicException;
 
 /**
@@ -16,7 +18,10 @@ use LogicException;
  */
 final class IssueMobileToken
 {
-    public function __construct(private readonly AuthenticateUser $authenticate) {}
+    public function __construct(
+        private readonly AuthenticateUser $authenticate,
+        private readonly AuditLogger $audit,
+    ) {}
 
     /**
      * @throws BusinessException invalid_credentials (422), account_disabled (403) or token_limit_reached (409)
@@ -34,7 +39,15 @@ final class IssueMobileToken
             throw new BusinessException('token_limit_reached', 'This account is signed in on too many devices. Sign out of one first.', 409);
         }
 
-        $new = $user->createToken($deviceName, ['*'], now()->addMinutes((int) config('sanctum.expiration')));
+        $new = DB::transaction(function () use ($user, $deviceName) {
+            $new = $user->createToken($deviceName, ['*'], now()->addMinutes((int) config('sanctum.expiration')));
+            // A device token belongs to the person, not to a workspace: the entry has no tenant.
+            $this->audit->record('device_token.created', 'personal_access_token', (string) $new->accessToken->getKey(), newValues: [
+                'user_id' => $user->id, 'name' => $deviceName,
+            ]);
+
+            return $new;
+        });
         $token = $new->accessToken;
 
         if (! $token instanceof PersonalAccessToken) {

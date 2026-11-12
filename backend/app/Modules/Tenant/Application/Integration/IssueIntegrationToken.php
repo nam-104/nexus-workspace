@@ -3,7 +3,9 @@
 namespace App\Modules\Tenant\Application\Integration;
 
 use App\Modules\Tenant\Infrastructure\Persistence\Models\Tenant;
+use App\Shared\Contracts\AuditLogger;
 use App\Shared\Exceptions\BusinessException;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 /**
@@ -15,6 +17,8 @@ use Illuminate\Support\Str;
  */
 final class IssueIntegrationToken
 {
+    public function __construct(private readonly AuditLogger $audit) {}
+
     /**
      * @param  list<string>  $abilities
      *
@@ -38,8 +42,14 @@ final class IssueIntegrationToken
             'abilities' => $abilities,
             'expires_at' => $expiresAt,
         ]);
-        // tenant_id is not mass assignable (it is never taken from a request); it is the tenant of the context.
-        $token->forceFill(['tenant_id' => $tenant->id, 'created_by_user_id' => $createdByUserId])->save();
+
+        DB::transaction(function () use ($token, $tenant, $createdByUserId, $name, $abilities, $expiresAt): void {
+            // tenant_id is not mass assignable (it is never taken from a request); it is the tenant of the context.
+            $token->forceFill(['tenant_id' => $tenant->id, 'created_by_user_id' => $createdByUserId])->save();
+            $this->audit->record('integration_token.created', 'personal_access_token', (string) $token->getKey(), newValues: [
+                'name' => $name, 'abilities' => $abilities, 'expires_at' => $expiresAt->toIso8601String(),
+            ]);
+        });
 
         return new IssuedIntegrationToken((string) $token->getKey(), $name, $token->getKey().'|'.$secret, $abilities, $expiresAt);
     }

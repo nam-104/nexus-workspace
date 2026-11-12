@@ -2,6 +2,7 @@
 
 namespace App\Modules\Identity\Infrastructure\Services;
 
+use App\Shared\Contracts\AuditLogger;
 use Illuminate\Cache\RateLimiter;
 use Illuminate\Http\Exceptions\ThrottleRequestsException;
 
@@ -14,7 +15,10 @@ use Illuminate\Http\Exceptions\ThrottleRequestsException;
  */
 class LoginThrottle
 {
-    public function __construct(private readonly RateLimiter $limiter) {}
+    public function __construct(
+        private readonly RateLimiter $limiter,
+        private readonly AuditLogger $audit,
+    ) {}
 
     /**
      * @throws ThrottleRequestsException when either limit is used up (429 with Retry-After)
@@ -33,8 +37,17 @@ class LoginThrottle
     public function hit(string $email, string $ip): void
     {
         $decay = $this->limit('decay_seconds');
-        $this->limiter->hit($this->pairKey($email, $ip), $decay);
-        $this->limiter->hit($this->ipKey($ip), $decay);
+        $pair = $this->limiter->hit($this->pairKey($email, $ip), $decay);
+        $address = $this->limiter->hit($this->ipKey($ip), $decay);
+
+        // Recorded once, when a limit is reached (not for every refused attempt after it). A sign-in belongs to no
+        // workspace, so the entry has no tenant; the address is the request's.
+        if ($pair === $this->limit('per_account_and_ip')) {
+            $this->audit->record('auth.lockout', newValues: ['email' => $email, 'limit' => 'per_account_and_ip']);
+        }
+        if ($address === $this->limit('per_ip')) {
+            $this->audit->record('auth.lockout', newValues: ['limit' => 'per_ip']);
+        }
     }
 
     public function clear(string $email, string $ip): void

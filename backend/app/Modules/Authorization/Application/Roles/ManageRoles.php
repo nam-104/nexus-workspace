@@ -5,6 +5,7 @@ namespace App\Modules\Authorization\Application\Roles;
 use App\Modules\Authorization\Domain\PermissionCatalog;
 use App\Modules\Authorization\Infrastructure\Persistence\Models\Permission;
 use App\Modules\Authorization\Infrastructure\Persistence\Models\Role;
+use App\Shared\Contracts\AuditLogger;
 use App\Shared\Contracts\DataScope;
 use App\Shared\Exceptions\BusinessException;
 use Illuminate\Database\QueryException;
@@ -21,7 +22,10 @@ final class ManageRoles
     /** A workspace needs a handful of roles; the cap stops a runaway script, not a real organisation. */
     public const MAX_ROLES = 100;
 
-    public function __construct(private readonly RoleChangeGuard $guard) {}
+    public function __construct(
+        private readonly RoleChangeGuard $guard,
+        private readonly AuditLogger $audit,
+    ) {}
 
     /**
      * A new custom role, without permissions (they are granted with replacePermissions()).
@@ -40,11 +44,15 @@ final class ManageRoles
             }
 
             try {
-                return Role::query()->create(['name' => $name, 'code' => $code]);
+                $role = Role::query()->create(['name' => $name, 'code' => $code]);
             } catch (QueryException $e) {
                 // uq_roles_code, should a writer outside this use case have raced us.
                 throw $e->getCode() === '23505' ? new BusinessException('role_code_taken', "Another role already uses the code [{$code}].", 409) : $e;
             }
+
+            $this->audit->record('role.created', 'role', $role->id, newValues: ['name' => $name, 'code' => $code]);
+
+            return $role;
         });
     }
 
@@ -52,7 +60,11 @@ final class ManageRoles
     {
         $this->guard->assertMayChange($role, $actorId);
 
-        $role->update(['name' => $name]);
+        DB::transaction(function () use ($role, $name): void {
+            $old = $role->name;
+            $role->update(['name' => $name]);
+            $this->audit->record('role.renamed', 'role', $role->id, ['name' => $old], ['name' => $name]);
+        });
 
         return $role;
     }
@@ -80,6 +92,7 @@ final class ManageRoles
 
             // Only active permissions are replaced. Grants of deprecated ones stay: they grant nothing, and a
             // permission that returns to the catalog comes back as the workspace had it.
+            $before = $this->grantsOf($role);
             $current = array_map('strval', $role->permissions()->active()->pluck('permissions.id')->all());
             $removed = array_values(array_diff($current, array_keys($wanted)));
             if ($removed !== []) {
@@ -89,6 +102,8 @@ final class ManageRoles
             // The role changed even though its own row did not: its updated_at says so.
             $role->updateTimestamps();
             $role->save();
+
+            $this->audit->record('role.permissions_replaced', 'role', $role->id, ['permissions' => $before], ['permissions' => $this->grantsOf($role)]);
         });
 
         return $role->refresh();
@@ -108,6 +123,23 @@ final class ManageRoles
             }
 
             $role->delete();
+            $this->audit->record('role.deleted', 'role', $role->id, ['name' => $role->name, 'code' => $role->code]);
         });
+    }
+
+    /**
+     * The active grants of the role, as code => scope, in code order (what the audit log keeps of a change).
+     *
+     * @return array<string, string>
+     */
+    private function grantsOf(Role $role): array
+    {
+        $grants = [];
+        foreach ($role->permissions()->active()->get() as $permission) {
+            $grants[$permission->action] = $permission->grant->data_scope->value;
+        }
+        ksort($grants);
+
+        return $grants;
     }
 }

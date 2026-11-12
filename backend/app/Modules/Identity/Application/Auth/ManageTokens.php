@@ -4,13 +4,17 @@ namespace App\Modules\Identity\Application\Auth;
 
 use App\Modules\Identity\Infrastructure\Persistence\Models\PersonalAccessToken;
 use App\Modules\Identity\Infrastructure\Persistence\Models\User;
+use App\Shared\Contracts\AuditLogger;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 
 /**
  * The tokens of one user, and only theirs: listing and revoking never reach another user's tokens.
  */
 final class ManageTokens
 {
+    public function __construct(private readonly AuditLogger $audit) {}
+
     /**
      * The user's tokens that have not expired, newest first.
      *
@@ -32,10 +36,17 @@ final class ManageTokens
      */
     public function revoke(User $user, string $tokenId): bool
     {
-        return PersonalAccessToken::query()
-            ->where('tokenable_type', $user->getMorphClass())
-            ->where('tokenable_id', $user->id)
-            ->where('id', $tokenId)
-            ->delete() > 0;
+        return DB::transaction(function () use ($user, $tokenId): bool {
+            $revoked = PersonalAccessToken::query()
+                ->where('tokenable_type', $user->getMorphClass())
+                ->where('tokenable_id', $user->id)
+                ->where('id', $tokenId)
+                ->delete() > 0;
+            if ($revoked) {
+                $this->audit->record('device_token.revoked', 'personal_access_token', $tokenId, ['user_id' => $user->id]);
+            }
+
+            return $revoked;
+        });
     }
 }

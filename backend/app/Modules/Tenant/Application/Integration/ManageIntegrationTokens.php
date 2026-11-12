@@ -3,7 +3,9 @@
 namespace App\Modules\Tenant\Application\Integration;
 
 use App\Modules\Tenant\Infrastructure\Persistence\Models\Tenant;
+use App\Shared\Contracts\AuditLogger;
 use DateTimeInterface;
+use Illuminate\Support\Facades\DB;
 
 /**
  * The integration tokens of the current workspace. Row-level security already hides every other workspace's tokens;
@@ -11,6 +13,8 @@ use DateTimeInterface;
  */
 final class ManageIntegrationTokens
 {
+    public function __construct(private readonly AuditLogger $audit) {}
+
     /**
      * @return list<array{id: string, name: string, abilities: list<string>, last_used_at: string|null, expires_at: string|null, created_at: string|null, created_by_user_id: string|null}>
      */
@@ -38,7 +42,17 @@ final class ManageIntegrationTokens
      */
     public function revoke(string $tenantId, string $tokenId): bool
     {
-        return Tenant::query()->findOrFail($tenantId)->tokens()->whereKey($tokenId)->delete() > 0;
+        return DB::transaction(function () use ($tenantId, $tokenId): bool {
+            $token = Tenant::query()->findOrFail($tenantId)->tokens()->whereKey($tokenId)->first();
+            if ($token === null) {
+                return false;
+            }
+
+            $token->delete();
+            $this->audit->record('integration_token.revoked', 'personal_access_token', $tokenId, ['name' => $token->getAttribute('name')]);
+
+            return true;
+        });
     }
 
     private function iso(mixed $date): ?string
