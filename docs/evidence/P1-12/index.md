@@ -1,6 +1,6 @@
 # Bằng chứng P1-12 - Tạo tenant, super-admin tối thiểu, module Audit
 
-Trạng thái: **đang làm**. Bước 12.1 xong: CI xanh ở bd664fc (819 test, đúng bằng máy local). Bước 12.2 xong cục bộ (chờ commit và CI). Kế hoạch và quyết định: [p1-12-tenant-admin-audit-ke-hoach.md](../../plan/p1-12-tenant-admin-audit-ke-hoach.md).
+Trạng thái: **đang làm**. Bước 12.1 xong: CI xanh ở bd664fc (819 test, đúng bằng máy local). Bước 12.2 xong: CI xanh ở 743148f (826 test, đúng bằng máy local). Bước 12.3 xong cục bộ (chờ commit và CI). Kế hoạch và quyết định: [p1-12-tenant-admin-audit-ke-hoach.md](../../plan/p1-12-tenant-admin-audit-ke-hoach.md).
 
 ## Bước 12.1 - Module Audit: bảng `audit_logs` chỉ thêm, `AuditLogger`
 
@@ -69,3 +69,28 @@ Bỏ từng lệnh ghi (role tạo, đổi tên, đổi quyền, xoá; gán role
 
 - CI (số test phải là 826).
 - Đọc dữ liệu Confidential, impersonation, tạo tenant: Phase 2, P5-07, bước 12.4.
+
+## Bước 12.3 - `GET /audit-logs`
+
+### Thay đổi
+
+- `GET /api/v1/audit-logs` (module Audit: `AuditLog` model chỉ đọc có `BelongsToTenant`, `AuditLogResource`, `AuditLogController`, `routes.php`; middleware `auth:sanctum`, `human`, `tenant`, `permission:audit.view`). Quyền `audit.view` đã có trong danh mục (bật/tắt, nên scope khác `TENANT` bị từ chối 422 khi gán).
+- Chỉ trả dòng của tenant hiện tại (model + RLS); dòng không thuộc tenant (token thiết bị, khoá đăng nhập) không ai thấy qua API. Đọc nhật ký không ghi nhật ký.
+- Lọc: `filter[action]`, `filter[actor_id]` (UUID, kiểm trước để không gây lỗi 500 của PostgreSQL), `filter[resource_type]`, `filter[resource_id]`, `from` / `to` (cả hai đầu được tính; `to` chỉ có ngày nghĩa là hết ngày đó; `to` không được trước `from`). Sắp xếp `created_at` (mặc định `-created_at`, đồng hạng theo `id`), `page`, `per_page` (mặc định 20, tối đa 100).
+- Trả đủ: `id, action, actor_id, resource_type, resource_id, old_values, new_values, ip_address, user_agent, created_at`; người làm chỉ có `actor_id` (module Audit không phụ thuộc Identity; client tra tên qua danh sách thành viên). `ip_address`, `user_agent` trả cho mọi người có `audit.view` vì phục vụ điều tra.
+- `tests/Auth/AuditLogListTest.php` (16 test): quyền (đủ quyền, thành viên thường 403, không đăng nhập 401, token tích hợp có `*` vẫn 403); chỉ tenant này; từng bộ lọc và tổ hợp; lọc thời gian hai đầu; thứ tự, phân trang không chồng lấn kể cả khi đồng thời điểm; 422 cho giá trị sai; `per_page` chặn ở 100; số truy vấn không đổi khi log lớn lên; đọc không ghi; chuỗi bí mật của token không có trong phản hồi; model tự thu hẹp theo tenant.
+
+### Kiểm tra (cục bộ)
+
+`composer lint` sạch; `pest` **842 test, 4005 assertion đạt** ở cả cấu hình mặc định và cấu hình CI (trước đó 826).
+
+### Làm hỏng có chủ đích (14 phép; 12 bị bắt ngay, 1 bắt sau khi thêm test, 1 tương đương)
+
+Bỏ `permission:audit.view`; bỏ lọc `actor_id`, `from`; `from`/`to` loại trừ đầu mút; `to` chỉ ngày hiểu là đầu ngày; bỏ kiểm UUID; cho `to` trước `from`; thứ tự mặc định tăng dần; mở rộng danh sách sắp xếp; ẩn `new_values`, `ip_address`; bỏ `BelongsToTenant` khỏi model.
+
+- **Bắt sau khi thêm test:** bỏ `BelongsToTenant` (RLS vẫn giữ tenant nên test hành vi không thấy khác): thêm test kiểm câu truy vấn của model có điều kiện tenant.
+- **Tương đương:** bỏ middleware `human`: `RequirePermission` đã từ chối người gọi không phải người (403), nên kết quả không đổi. Giữ lại cho nhất quán với `/employees` và vì `/admin/*` bắt buộc.
+
+### Chưa kiểm chứng
+
+- CI (số test phải khớp máy local).
