@@ -132,6 +132,7 @@ Lợi ích tách User / Employee / TenantUser: tạo hồ sơ HR trước khi c�
 - Thứ tự rộng dần: `OWN` < `PARTICIPANT` < `TEAM` < `DEPARTMENT` < `TENANT`; nhiều role cùng permission thì lấy hợp (rộng nhất).
 - Một team thuộc đúng một department; department là cây (có parent). User có thể thuộc nhiều team/department, scope được tính trên tất cả.
 - Chủ sở hữu bản ghi được xác định qua employee: `TEAM`/`DEPARTMENT` so team/department của chủ bản ghi với của user hiện tại.
+- Cài đặt ở P1-11 (`DataScopeFilter`, `docs/plan/p1-11-data-scope-ke-hoach.md`): người dùng là nhân viên qua `tenant_users.employee_id`; schema hiện có **một** phòng ban mỗi nhân viên (`employees.department_id`), nên "nhiều department" ở trên chưa có. Với bảng nhân viên, `OWN` là hồ sơ của chính mình; với bảng không thuộc nhân viên (phòng ban), `OWN` là phòng ban của mình. Chưa gắn nhân viên, hoặc chưa có phòng ban (với `DEPARTMENT`), thì không thấy gì. `TEAM`, `PARTICIPANT` chưa cài: gặp thì lỗi máy chủ, không trả rỗng và không mở rộng.
 - Ví dụ: Team Leader có `task.view` (TEAM) và `employee.view` (DEPARTMENT).
 
 ### SaaSAdmin

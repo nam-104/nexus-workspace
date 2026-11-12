@@ -119,14 +119,15 @@ it('shows each sensitive field only to whoever holds its permission for the whol
 })->with([
     'owner' => ['', [], true, SENSITIVE],
     'admin' => ['admin', [], false, SENSITIVE],
-    // The built-in Member role sees its own salary only (OWN): which record is "own" comes with P1-11.
+    // The built-in Member role sees its own salary only (OWN). These records are arrays that cannot say whose they are,
+    // so a narrow scope hides the field; real employee rows are in ScopedSensitiveFieldsTest (P1-11).
     'member' => ['member', [], false, []],
     'no role' => ['', [], false, []],
     'salary for the workspace' => ['', ['employee.salary.view' => 'TENANT'], false, ['salary']],
     'contract for the workspace' => ['', ['employee.contract.view' => 'TENANT'], false, ['contract_number']],
     'personal data for the workspace' => ['', ['employee.personal_data.view' => 'TENANT'], false, ['national_id']],
-    'salary for a department' => ['', ['employee.salary.view' => 'DEPARTMENT'], false, []],
-    'salary of their own' => ['', ['employee.salary.view' => 'OWN'], false, []],
+    'salary for a department, on a record that cannot say whose it is' => ['', ['employee.salary.view' => 'DEPARTMENT'], false, []],
+    'salary of their own, on a record that cannot say whose it is' => ['', ['employee.salary.view' => 'OWN'], false, []],
     'member, plus salary for the workspace' => ['member', ['employee.salary.view' => 'TENANT'], false, ['salary']],
     'update without view' => ['', ['employee.salary.update' => 'TENANT', 'employee.view' => 'TENANT'], false, []],
 ])->group('auth', 'rbac', 'sec');

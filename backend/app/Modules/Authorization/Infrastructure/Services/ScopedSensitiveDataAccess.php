@@ -4,7 +4,9 @@ namespace App\Modules\Authorization\Infrastructure\Services;
 
 use App\Modules\Authorization\Domain\PermissionCatalog;
 use App\Shared\Contracts\DataScope;
+use App\Shared\Contracts\DataScopeFilter;
 use App\Shared\Contracts\PermissionChecker;
+use App\Shared\Contracts\ScopedRecord;
 use App\Shared\Contracts\SensitiveDataAccess;
 use App\Shared\Http\Middleware\RequireHumanUser;
 use App\Shared\MultiTenancy\TenantContext;
@@ -12,11 +14,12 @@ use Illuminate\Http\Request;
 use InvalidArgumentException;
 
 /**
- * Sensitive data is shown only to a person who holds its permission for the whole workspace (TENANT scope).
+ * Sensitive data is shown to a person who holds its permission at a scope that reaches the record: TENANT reaches every
+ * record; OWN and DEPARTMENT ask DataScopeFilter whether this record is the person's own or in their department.
  *
- * A narrower scope (OWN, DEPARTMENT) needs to know whether this record is the person's own or in their department,
- * which is the DataScopeEvaluator of P1-11; until then such a grant hides the field (better hidden by mistake than
- * shown by mistake). The person's permissions are read once per request, so a list costs no query per row.
+ * A record that cannot say whose it is (it is not a ScopedRecord) is reached by TENANT only: better hidden by mistake
+ * than shown by mistake. The person's permissions, and what their scope reaches, are worked out once per request, so a
+ * list costs no query per row.
  */
 final class ScopedSensitiveDataAccess implements SensitiveDataAccess
 {
@@ -25,6 +28,7 @@ final class ScopedSensitiveDataAccess implements SensitiveDataAccess
     public function __construct(
         private readonly PermissionChecker $permissions,
         private readonly TenantContext $context,
+        private readonly DataScopeFilter $scopes,
     ) {}
 
     public function allows(Request $request, string $permission, mixed $record): bool
@@ -33,7 +37,15 @@ final class ScopedSensitiveDataAccess implements SensitiveDataAccess
             throw new InvalidArgumentException("Unknown permission [{$permission}]: add it to PermissionCatalog.");
         }
 
-        return ($this->effective($request)[$permission] ?? null) === DataScope::Tenant;
+        $scope = $this->effective($request)[$permission] ?? null;
+        if ($scope === null) {
+            return false;
+        }
+        if ($scope === DataScope::Tenant) {
+            return true;
+        }
+
+        return $record instanceof ScopedRecord && $this->scopes->covers($request, $permission, $record);
     }
 
     /**

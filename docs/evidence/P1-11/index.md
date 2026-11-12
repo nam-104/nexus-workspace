@@ -1,6 +1,6 @@
 # Bằng chứng P1-11 - DataScopeEvaluator
 
-Trạng thái: **đang làm**. Bước 11.1 xong: CI xanh ở c18e875 (740 test, đúng bằng máy local). Bước 11.2 xong: CI xanh ở 281c940 (767 test, đúng bằng máy local). Bước 11.3 xong cục bộ (chờ commit và CI). Kế hoạch và quyết định: [p1-11-data-scope-ke-hoach.md](../../plan/p1-11-data-scope-ke-hoach.md).
+Trạng thái: **đang làm**. Bước 11.1 xong: CI xanh ở c18e875 (740 test, đúng bằng máy local). Bước 11.2 xong: CI xanh ở 281c940 (767 test, đúng bằng máy local). Bước 11.3 xong: CI xanh ở 703e0a6 (799 test, đúng bằng máy local). Bước 11.4 xong cục bộ (chờ commit và CI); P1-11 "Xong" khi CI của 11.4 xanh. Kế hoạch và quyết định: [p1-11-data-scope-ke-hoach.md](../../plan/p1-11-data-scope-ke-hoach.md).
 
 ## Bước 11.1 - Ba contract nền: nhân viên của người dùng, phòng ban của nhân viên, cây phòng ban
 
@@ -101,6 +101,36 @@ Script đo là test tạm thời, đã xoá, không commit; kết quả thô lư
 
 ### Chưa kiểm chứng
 
-- CI (số test phải là 799).
+- ~~CI (số test phải là 799)~~: đã xanh ở 703e0a6, 799 test.
 - Đo trên dữ liệu thật và trên staging: chỉ có số đo ở máy dev, một tenant lớn.
 - `OWN`/`DEPARTMENT` chưa nối vào `SensitiveDataAccess` (bước 11.4).
+
+## Bước 11.4 - Trường nhạy cảm theo scope hẹp
+
+### Thay đổi
+
+- `ScopedSensitiveDataAccess`: quyền không có thì ẩn; `TENANT` thì hiện; `OWN`/`DEPARTMENT` hỏi `DataScopeFilter::covers()` khi bản ghi là `ScopedRecord`. Bản ghi không cho biết là của ai (mảng, đối tượng khác) chỉ hiện với `TENANT`. Scope chưa cài (`TEAM`, `PARTICIPANT`) làm request lỗi 500, như danh sách.
+- `tests/Support/Resources/ScopedEmployeeResource.php`: resource thử trên dòng `employees` thật (bảng chưa có cột lương, hợp đồng, CCCD nên giá trị cố định; test nhìn dòng nào có trường).
+- `tests/Auth/ScopedSensitiveFieldsTest.php` (11 test): 7 ca (OWN, DEPARTMENT hai tầng, TENANT, không nhân viên, không phòng ban, OWN không phòng ban vẫn thấy dòng của mình); mỗi trường theo quyền và scope riêng; role Member có sẵn thấy lương, hợp đồng, dữ liệu cá nhân của chính mình và của không ai khác; `PARTICIPANT` trả 500; cùng số câu SQL cho 7 và 47 dòng.
+- Test 10.6 (`SensitiveFieldsTest`) giữ nguyên kết quả: bản ghi của nó là mảng nên scope hẹp vẫn ẩn; đổi tên hai ca và comment cho đúng lý do.
+- Tài liệu: `security-policy.md` (luật đọc), `nexus_workspace_architecture.md` (cách cài đặt ngữ nghĩa Data Scope ở P1-11: một phòng ban mỗi nhân viên, nghĩa của `OWN` cho phòng ban, không gắn nhân viên thì không thấy gì).
+
+### Kiểm tra (cục bộ)
+
+`composer lint` sạch; `pest` **810 test, 3770 assertion đạt** ở cả cấu hình mặc định và cấu hình CI (trước đó 799).
+
+### Làm hỏng có chủ đích (6 phép; 5 bị bắt, 1 tương đương)
+
+Scope hẹp hiện trên mọi dòng; scope hẹp luôn ẩn (hành vi của 10.6); hiện trên bản ghi không cho biết là của ai; hỏi `covers()` về quyền khác; bỏ lối tắt `TENANT` (bản ghi mảng mất trường).
+
+- **Tương đương:** bỏ lối tắt "không có quyền thì ẩn": `covers()` cũng trả không cho người không có quyền.
+
+### Đối chiếu với tài liệu kiến trúc
+
+Bảng Data Scope ở `nexus_workspace_architecture.md` mục 5 khớp ở `DEPARTMENT` (phòng ban của mình và các phòng ban con), `TENANT`, thứ tự rộng dần và gộp nhiều role. Khác: tài liệu nói một người có thể thuộc nhiều phòng ban, schema hiện chỉ có một (`employees.department_id`); `OWN` của tài liệu là `created_by`/`assignee_id` cho bản ghi nghiệp vụ, với nhân viên và phòng ban thì P1-11 chốt là hồ sơ của mình và phòng ban của mình. Đã ghi vào tài liệu kiến trúc.
+
+### Chưa kiểm chứng
+
+- CI (số test phải là 810).
+- Đo trên dữ liệu thật và staging (chỉ có số đo máy dev ở 11.3).
+- Nhiều phòng ban cho một người, `TEAM`, `PARTICIPANT`: chưa có trong schema (Phase 2, 3).
