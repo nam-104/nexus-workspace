@@ -20,6 +20,7 @@ Route::middleware(['auth:sanctum', 'human', 'tenant'])->prefix('integration-toke
 // Platform administration: platform administrators only (404 for anyone else), across workspaces, so no `tenant` middleware.
 Route::middleware(['auth:sanctum', 'platform.admin', 'human'])->prefix('admin')->group(function () {
     Route::get('tenants', [AdminTenantController::class, 'index']);
+    Route::post('tenants', [AdminTenantController::class, 'store']);
 });
 
 // Probe of the tenant kernel: answers with the tenant the request was verified for.

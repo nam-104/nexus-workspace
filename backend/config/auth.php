@@ -141,6 +141,8 @@ return [
 
     'password_reset' => [
         'expire_minutes' => (int) env('PASSWORD_RESET_EXPIRE', 30),
+        // The first owner of a new workspace may open the invitation the next day.
+        'owner_invitation_hours' => (int) env('OWNER_INVITATION_HOURS', 72),
         'per_account_and_ip' => (int) env('PASSWORD_RESET_PER_ACCOUNT', 3),
         'per_ip' => (int) env('PASSWORD_RESET_PER_IP', 20),
         'decay_seconds' => (int) env('PASSWORD_RESET_DECAY', 3600),

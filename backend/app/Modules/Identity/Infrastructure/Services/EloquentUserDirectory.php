@@ -12,6 +12,25 @@ class EloquentUserDirectory implements UserDirectory
     {
         $user = User::query()->where('email', Str::lower(trim($email)))->first();
 
-        return $user === null ? null : ['id' => (string) $user->id, 'email' => $user->email, 'status' => $user->status];
+        return $user === null ? null : $this->describe($user);
+    }
+
+    public function register(string $email, string $fullName): array
+    {
+        $user = new User(['email' => Str::lower(trim($email)), 'full_name' => $fullName]);
+        // 64 random hex characters, never shown to anyone: the owner chooses a real password from the invitation link.
+        $user->password_hash = bin2hex(random_bytes(32));
+        $user->status = 'ACTIVE';
+        $user->save();
+
+        return $this->describe($user);
+    }
+
+    /**
+     * @return array{id: string, email: string, status: string}
+     */
+    private function describe(User $user): array
+    {
+        return ['id' => (string) $user->id, 'email' => $user->email, 'status' => $user->status];
     }
 }

@@ -18,9 +18,10 @@ class PasswordResetTokens
     public function __construct(private readonly GlobalCache $cache) {}
 
     /**
-     * Makes a new token for the user and returns it (the only time it exists in clear text).
+     * Makes a new token for the user and returns it (the only time it exists in clear text). It lives for
+     * $minutes, or for the usual reset lifetime.
      */
-    public function issue(string $userId): string
+    public function issue(string $userId, ?int $minutes = null): string
     {
         $token = bin2hex(random_bytes(32));
         $hash = hash('sha256', $token);
@@ -31,8 +32,9 @@ class PasswordResetTokens
             $this->cache->forget($this->tokenKey($previous));
         }
 
-        $this->cache->put($this->tokenKey($hash), $userId, $this->ttl());
-        $this->cache->put($this->userKey($userId), $hash, $this->ttl());
+        $ttl = $this->ttl($minutes);
+        $this->cache->put($this->tokenKey($hash), $userId, $ttl);
+        $this->cache->put($this->userKey($userId), $hash, $ttl);
 
         return $token;
     }
@@ -75,8 +77,8 @@ class PasswordResetTokens
         return 'pwd_reset_user:'.$userId;
     }
 
-    private function ttl(): int
+    private function ttl(?int $minutes): int
     {
-        return max(1, (int) config('auth.password_reset.expire_minutes')) * 60;
+        return max(1, $minutes ?? (int) config('auth.password_reset.expire_minutes')) * 60;
     }
 }

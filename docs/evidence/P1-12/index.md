@@ -1,6 +1,6 @@
 # Bằng chứng P1-12 - Tạo tenant, super-admin tối thiểu, module Audit
 
-Trạng thái: **đang làm**. Bước 12.1 xong: CI xanh ở bd664fc (819 test, đúng bằng máy local). Bước 12.2 xong: CI xanh ở 743148f (826 test, đúng bằng máy local). Bước 12.3 xong: CI xanh ở a0657d0 (842 test, đúng bằng máy local). Bước 12.4a xong cục bộ (chờ commit và CI). Kế hoạch và quyết định: [p1-12-tenant-admin-audit-ke-hoach.md](../../plan/p1-12-tenant-admin-audit-ke-hoach.md).
+Trạng thái: **đang làm**. Bước 12.1 xong: CI xanh ở bd664fc (819 test, đúng bằng máy local). Bước 12.2 xong: CI xanh ở 743148f (826 test, đúng bằng máy local). Bước 12.3 xong: CI xanh ở a0657d0 (842 test, đúng bằng máy local). Bước 12.4a xong: CI xanh ở d65e0ff (854 test, đúng bằng máy local). Bước 12.4b xong cục bộ (chờ commit và CI). Kế hoạch và quyết định: [p1-12-tenant-admin-audit-ke-hoach.md](../../plan/p1-12-tenant-admin-audit-ke-hoach.md).
 
 ## Bước 12.1 - Module Audit: bảng `audit_logs` chỉ thêm, `AuditLogger`
 
@@ -124,5 +124,37 @@ Middleware cho mọi người qua, bỏ kiểm quản trị, cho token tích h�
 
 ### Chưa kiểm chứng
 
-- CI (số test phải là 854).
-- `POST /admin/tenants` và luồng owner đặt mật khẩu: bước 12.4b.
+- ~~CI (số test phải là 854)~~: đã xanh ở d65e0ff, 854 test.
+- ~~`POST /admin/tenants` và luồng owner đặt mật khẩu~~: bước 12.4b, bên dưới.
+
+## Bước 12.4b - `POST /admin/tenants`, mời owner, đăng nhập end-to-end
+
+### Thay đổi
+
+- `POST /api/v1/admin/tenants` {`name`, `slug`, `owner_email`, `owner_name`} (cùng nhóm route `/admin`, chỉ quản trị viên, 404 cho người khác). Use case `Tenant\Application\Tenants\CreateTenant`: một transaction trong `TenantContext::run(<tenant mới>)` bằng vai trò ứng dụng (`nexus_app`), gồm: tenant, role hệ thống (Owner, Admin, Member), tài khoản owner (có sẵn hoặc mới), `tenant_users` (`ACTIVE`, `is_owner = true`) và bản ghi audit `tenant.created` (thuộc tenant mới, người làm là quản trị viên). Lỗi ở bất kỳ bước nào thì không còn gì lại.
+- **Owner chỉ là cờ `is_owner`**, không có dòng nào trong `user_roles` (đúng quyết định của P1-10).
+- **Owner mới:** tài khoản `ACTIVE` với mật khẩu ngẫu nhiên 64 ký tự hex không ai biết (chưa đăng nhập được); mail mời có link đặt mật khẩu, hạn **72 giờ** (`auth.password_reset.owner_invitation_hours`, biến môi trường `OWNER_INVITATION_HOURS`), dùng chung kho token và endpoint `POST /auth/reset-password` của luồng quên mật khẩu (hạn thường vẫn 30 phút). **Owner có sẵn:** chỉ gắn quyền owner và gửi mail thông báo, không kèm link, không đổi mật khẩu. Tài khoản có sẵn nhưng không `ACTIVE`: 422 `owner_not_active`.
+- Mail gửi **sau khi transaction đã commit** (và sau phản hồi, bằng `defer`): tạo lỗi thì không có mail và không có token.
+- Slug: 3 đến 40 ký tự, chữ thường, số và dấu gạch ngang đơn, không ở hai đầu (`ReservedSlugs::PATTERN`); danh sách dành riêng (`admin, api, app, assets, auth, billing, blog, cdn, dashboard, docs, health, help, internal, login, mail, nexus, platform, register, root, signup, smtp, static, status, support, system, test, webhooks, www`) bị 422; trùng slug 409 `slug_taken`. Tên và tên owner không chứa ký tự điều khiển (chúng vào tiêu đề và nội dung mail).
+- Ranh giới module: Tenant gọi sang Identity và Authorization chỉ qua `Shared\Contracts\UserDirectory` (thêm `register`), `OwnerInvitations` (mới, Identity cài đặt: token + mail) và `RoleProvisioner` (mới, Authorization cài đặt). `PasswordResetTokens::issue` nhận thêm thời hạn tuỳ chọn.
+- `tests/Auth/CreateTenantTest.php` (33 test kể cả tập dữ liệu): luồng end-to-end qua HTTP thật (tạo, lấy token từ mail, đặt mật khẩu, đăng nhập, gọi `/roles` và `/audit-logs` của tenant mới với `X-Tenant-ID`), owner có sẵn, tài khoản không `ACTIVE`, slug trùng, mười sáu slug hợp lệ/không hợp lệ, thân yêu cầu sai, lỗi giữa chừng không để lại gì và không có mail, hạn 72 giờ (24 giờ được, ngay trước 72 giờ được, sau 72 giờ không), người không phải quản trị 404 và không tạo gì, header tenant bị bỏ qua.
+
+### Kiểm tra (cục bộ)
+
+`composer lint` sạch; `pest` **887 test, 4292 assertion đạt** ở cả cấu hình mặc định và cấu hình CI (trước đó 854).
+
+### Làm hỏng có chủ đích (25 phép; 24 bị bắt ngay, 1 bắt sau khi bổ sung test)
+
+Bỏ kiểm trùng slug; bỏ tạo role; cờ owner tắt; membership không `ACTIVE`; nhận tài khoản không `ACTIVE`; luôn tạo tài khoản mới; bỏ audit; mail mời thay cho thông báo và ngược lại; bỏ `TenantContext::run`; danh sách dành riêng rỗng hoặc thiếu `www`; slug cho phép `--`, dài 41 ký tự, ngắn 2 ký tự; tên cho phép ký tự điều khiển; bỏ kiểm email; thiếu route; email không hạ chữ thường; tài khoản mới `INACTIVE`; mật khẩu đoán được; hạn mời bị bỏ qua hoặc cố định 24 giờ; tham số hạn của token bị bỏ qua.
+
+- **Bắt sau khi bổ sung test:** ghi `owner_is_new` luôn là `true` trong audit (test cho owner có sẵn chưa kiểm bản ghi audit).
+
+### Quyết định nhỏ khi làm
+
+- Hai yêu cầu đồng thời tạo cùng một slug: kiểm trùng trước giao dịch không chặn được, ràng buộc `UNIQUE` của bảng chặn (một yêu cầu thành công, một lỗi 500 thay vì 409). Chưa xử lý riêng vì cần quản trị viên cùng lúc tạo cùng slug; dữ liệu vẫn nhất quán.
+- Link trong mail mời dùng đúng đường dẫn đặt lại mật khẩu của giao diện (`/reset-password?token=...&email=...`); màn hình đó thuộc P1-15 và chưa có.
+- Hạn mời không có trần trong tiện ích: chỉ cấu hình bằng biến môi trường.
+
+### Chưa kiểm chứng
+
+- CI (số test phải là 887). Sau khi CI xanh, P1-12 đủ điều kiện "Xong" (tạo tenant end-to-end bằng API và owner đăng nhập được).

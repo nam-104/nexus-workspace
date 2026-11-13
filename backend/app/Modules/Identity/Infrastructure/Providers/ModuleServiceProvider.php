@@ -6,6 +6,8 @@ use App\Modules\Identity\Infrastructure\Persistence\Models\PersonalAccessToken;
 use App\Modules\Identity\Infrastructure\Persistence\Models\User;
 use App\Modules\Identity\Infrastructure\Services\ActiveEloquentUserProvider;
 use App\Modules\Identity\Infrastructure\Services\EloquentUserDirectory;
+use App\Modules\Identity\Infrastructure\Services\MailOwnerInvitations;
+use App\Shared\Contracts\OwnerInvitations;
 use App\Shared\Contracts\UserDirectory;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Database\Eloquent\Relations\Relation;
@@ -22,6 +24,7 @@ class ModuleServiceProvider extends ServiceProvider
     public function register(): void
     {
         $this->app->bind(UserDirectory::class, EloquentUserDirectory::class);
+        $this->app->bind(OwnerInvitations::class, MailOwnerInvitations::class);
     }
 
     public function boot(): void
