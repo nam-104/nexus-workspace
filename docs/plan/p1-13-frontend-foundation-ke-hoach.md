@@ -1,0 +1,39 @@
+# Kế hoạch P1-13 · Nền tảng giao diện
+
+Trạng thái: **đang làm** (13.1 xong cục bộ, chờ CI). Nằm trong [phase-1-core.md](phase-1-core.md); phụ thuộc P1-01 (xong). Quy chuẩn: [ui-guidelines.md](../ui-ux/ui-guidelines.md), [AGENTS.md](../../AGENTS.md).
+
+## 1. Đã chốt với user (14/11/2026)
+
+1. **Thư viện:** duyệt `reka-ui` (headless: focus trap, ARIA, ESC, định vị cho Dialog, Dropdown, Tooltip, Select; không mang giao diện riêng). Còn lại theo plan: `vue`, `vue-router`, `pinia`, `@tanstack/vue-query`, `lucide-vue-next`, `tailwindcss`, `vue-i18n`; công cụ: `vitest`, `@vue/test-utils`, `@playwright/test`, `@axe-core/playwright`, `eslint` (+ `vuejs-accessibility`, `@intlify/eslint-plugin-vue-i18n`), `stylelint`, `vue-tsc`. Thêm gói ngoài danh sách phải hỏi lại. Ghim phiên bản, commit `package-lock.json`, CI dùng `npm ci`, ghi `npm audit` vào bằng chứng.
+2. **Tailwind v4**, token là CSS variable nối qua `@theme`; **tắt bảng màu mặc định** (không có `bg-red-500`), chỉ có màu ngữ nghĩa (`bg-surface`, `text-danger`...). Stylelint cấm màu cứng (hex/rgb/hsl) ngoài `styles/`.
+3. **`usePermission`:** phương án A, thêm `GET /api/v1/me/permissions` ở backend (mã quyền + scope trong workspace hiện tại + `is_owner`) ở đầu bước 13.6.
+4. **Gói (plan) của menu:** khai báo sẵn kiểu `plan` trong cấu hình menu nhưng chưa chặn (Phase 5); chỉ lọc theo `permission`.
+5. **Playwright:** thử Chromium của Playwright trước; nếu bị chặn trên máy công ty thì hỏi user trước khi dùng `channel: 'msedge'`; không né kiểm soát của máy.
+6. **Ảnh bằng chứng:** 4 khung (375, 768, 1280, 1920) ở chế độ sáng + 2 khung (375, 1280) ở chế độ tối, mở xem từng ảnh theo checklist mục 7 của ui-guidelines. Chưa bật `toHaveScreenshot` (ảnh chuẩn Windows và Linux khác nhau; để task Gate).
+7. **i18n:** chỉ tiếng Việt (`locales/vi.json`); `no-raw-text` áp dụng cả playground.
+8. **Playground** sau cờ `VITE_PLAYGROUND=true`, loại khỏi bản build production.
+9. **Dev server:** Vite proxy `/api` về backend (cùng origin cho cookie và CSRF).
+
+Quyết định kèm theo: P1-12 đánh dấu "Xong" được gộp vào commit đầu của P1-13.
+
+## 2. Các bước
+
+| Bước | Nội dung | Kiểm tra |
+| :-- | :-- | :-- |
+| 13.1 | Khởi tạo `frontend/` (Vue 3, TS strict, Vite, Tailwind v4, Pinia, Vue Router, Vue Query), cấu trúc thư mục mục 8; ESLint, Stylelint, `vue-tsc`, Vitest; bật job CI Frontend | `npm run lint`, `type-check`, `test:unit` xanh; mẫu vi phạm cố ý (màu cứng, `alert/confirm/prompt`, import ngược từ module, chữ cứng trong template, emoji, `BaseIconButton` thiếu `aria-label`) đều bị chặn |
+| 13.2 | `tokens.css`, `theme.css`, sáng/tối (theo hệ thống + công tắc, lưu localStorage, không nháy khi tải), `design-system.md` | không còn màu cứng ngoài `styles/`; tương phản đạt; test đổi theme |
+| 13.3 | Component nền nhóm form/hiển thị: Button, IconButton, Input, Select, Tooltip, Badge, Status, Avatar, Skeleton, Tabs | Vitest mọi trạng thái (mặc định, hover/focus, disabled, loading, lỗi); IconButton thiếu `aria-label` fail |
+| 13.4 | Overlay/phản hồi: Dialog, Drawer, Dropdown, ConfirmDialog, Toast, LoadingOverlay, EmptyState | focus trap, ESC, trả focus; `ConfirmDialog` thay hẳn `confirm()` |
+| 13.5 | Table và Pagination (lọc, sắp xếp, trang lưu trên URL) | trạng thái trên URL khôi phục khi tải lại; hiển thị ổn trên 375px |
+| 13.6 | `GET /me/permissions` (backend); client API (401/403/429, `X-Tenant-ID`, CSRF, định dạng lỗi và phân trang của P1-01); `useAuth/useTenant/usePermission/useToast`; i18n vi | test backend cho endpoint mới; test client với từng mã lỗi |
+| 13.7 | `AppLayout`, `AuthLayout`, `PlatformLayout`: topbar 64px, sidebar 256/72px, breadcrumb, page header, drawer/bottom nav mobile; menu lọc theo permission | sidebar mở/thu gọn/drawer; menu ẩn đúng theo quyền |
+| 13.8 | Playground, Playwright 4 khung sáng/tối, axe, `component-catalog.md`, bằng chứng | ảnh theo mục 1.6, xem từng ảnh; axe không lỗi nghiêm trọng |
+
+Mỗi bước: lint, test, kiểm tra vi phạm có chủ đích, bằng chứng ở `docs/evidence/P1-13/`, hỏi user trước khi commit, so kết quả CI với local. Bước 13.6 có phần backend: thêm `composer lint` và Pest hai cấu hình.
+
+## 3. Rủi ro đã thấy
+
+- Chuỗi cung ứng npm: chỉ thêm gói trong danh sách đã duyệt, ghim phiên bản, `npm audit`.
+- Playwright tải trình duyệt có thể bị chặn (xem mục 1.5).
+- Ảnh bằng chứng nhiều: giới hạn theo mục 1.6.
+- Cấu hình Tailwind v4 tắt palette phải kiểm chứng bằng một test: dùng `bg-red-500` thì build/lint phải lỗi.

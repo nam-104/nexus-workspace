@@ -1,0 +1,22 @@
+/* Design tokens: the only place raw colour values are allowed. Step 13.2 completes the palette and the dark theme. */
+:root {
+  --surface: #fff;
+  --surface-muted: #f4f5f7;
+  --text: #1a1d23;
+  --text-muted: #5b6270;
+  --border: #d9dce2;
+  --primary: #2f5fe3;
+  --primary-contrast: #fff;
+  --danger: #c62828;
+}
+
+:root[data-theme='dark'] {
+  --surface: #14171c;
+  --surface-muted: #1c2027;
+  --text: #eef0f4;
+  --text-muted: #a3aab8;
+  --border: #2d333d;
+  --primary: #6f93ff;
+  --primary-contrast: #0c1020;
+  --danger: #ef6b6b;
+}

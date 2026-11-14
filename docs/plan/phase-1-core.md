@@ -184,7 +184,7 @@ P1-00 ─┬─ P1-01 ─┬─ P1-03 ── P1-04 ── P1-05 ─┬─ P1-06
 - **Kiểm tra chéo:** `rbac` (data_scope trong `role_permissions`), `rls`, `tenant`; kết quả khớp bảng ma trận Data Scope trong tài liệu kiến trúc.
 - **Xong khi:** thẻ `scope` xanh; interface `TEAM`/`PARTICIPANT` có test hành vi "chưa hỗ trợ".
 
-### P1-12 · Tạo tenant, super-admin tối thiểu, module Audit — `Đang làm` (kế hoạch chi tiết: [p1-12-tenant-admin-audit-ke-hoach.md](p1-12-tenant-admin-audit-ke-hoach.md))
+### P1-12 · Tạo tenant, super-admin tối thiểu, module Audit — `Xong` (kế hoạch chi tiết: [p1-12-tenant-admin-audit-ke-hoach.md](p1-12-tenant-admin-audit-ke-hoach.md))
 - **Phụ thuộc:** P1-10.
 - **Việc làm:**
   1. Luồng tạo tenant trong một transaction: tenant, owner, `tenant_users`, role hệ thống, permission mặc định.
@@ -195,7 +195,7 @@ P1-00 ─┬─ P1-01 ─┬─ P1-03 ── P1-04 ── P1-05 ─┬─ P1-06
 - **Kiểm tra chéo:** `rbac` (role mặc định đủ quyền), `rls` (bảng audit log), `tenant` (kết nối admin không bị dùng nhầm trong request tenant), `auth` (owner đăng nhập được ngay sau khi tạo tenant).
 - **Xong khi:** tạo tenant mới end-to-end bằng API và đăng nhập được bằng owner vừa tạo.
 
-### P1-13 · Nền tảng giao diện — `Chưa làm`
+### P1-13 · Nền tảng giao diện — `Đang làm` (kế hoạch chi tiết: [p1-13-frontend-foundation-ke-hoach.md](p1-13-frontend-foundation-ke-hoach.md))
 - **Phụ thuộc:** P1-01 (song song được với P1-02 đến P1-12).
 - **Việc làm:**
   1. Khởi tạo `frontend/` (Vue 3, TypeScript strict, Vite, Tailwind, Pinia, Vue Router, Vue Query, `lucide-vue-next`) theo cấu trúc thư mục ở mục 8 của [ui-guidelines.md](../ui-ux/ui-guidelines.md).

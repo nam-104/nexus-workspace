@@ -1,6 +1,6 @@
 # Kế hoạch P1-12 · Tạo tenant, super-admin tối thiểu, module Audit
 
-Trạng thái: **đang làm** (bước 12.1). Nằm trong [phase-1-core.md](phase-1-core.md); phụ thuộc P1-10 (xong).
+Trạng thái: **xong** (12.1 đến 12.4b, CI xanh 18fa1c3, 887 test). Nằm trong [phase-1-core.md](phase-1-core.md); phụ thuộc P1-10 (xong).
 
 ## 1. Đã chốt với user (12/11/2026)
 

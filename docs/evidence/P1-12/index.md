@@ -1,6 +1,6 @@
 # Bằng chứng P1-12 - Tạo tenant, super-admin tối thiểu, module Audit
 
-Trạng thái: **đang làm**. Bước 12.1 xong: CI xanh ở bd664fc (819 test, đúng bằng máy local). Bước 12.2 xong: CI xanh ở 743148f (826 test, đúng bằng máy local). Bước 12.3 xong: CI xanh ở a0657d0 (842 test, đúng bằng máy local). Bước 12.4a xong: CI xanh ở d65e0ff (854 test, đúng bằng máy local). Bước 12.4b xong cục bộ (chờ commit và CI). Kế hoạch và quyết định: [p1-12-tenant-admin-audit-ke-hoach.md](../../plan/p1-12-tenant-admin-audit-ke-hoach.md).
+Trạng thái: **xong**. Bước 12.1 xong: CI xanh ở bd664fc (819 test, đúng bằng máy local). Bước 12.2 xong: CI xanh ở 743148f (826 test, đúng bằng máy local). Bước 12.3 xong: CI xanh ở a0657d0 (842 test, đúng bằng máy local). Bước 12.4a xong: CI xanh ở d65e0ff (854 test, đúng bằng máy local). Bước 12.4b xong: CI xanh ở 18fa1c3 (887 test, đúng bằng máy local). **P1-12 Xong.** Kế hoạch và quyết định: [p1-12-tenant-admin-audit-ke-hoach.md](../../plan/p1-12-tenant-admin-audit-ke-hoach.md).
 
 ## Bước 12.1 - Module Audit: bảng `audit_logs` chỉ thêm, `AuditLogger`
 
@@ -157,4 +157,4 @@ Bỏ kiểm trùng slug; bỏ tạo role; cờ owner tắt; membership không `A
 
 ### Chưa kiểm chứng
 
-- CI (số test phải là 887). Sau khi CI xanh, P1-12 đủ điều kiện "Xong" (tạo tenant end-to-end bằng API và owner đăng nhập được).
+- ~~CI (số test phải là 887)~~: đã xanh ở 18fa1c3, 887 test. P1-12 đạt "Xong" (tạo tenant end-to-end bằng API và owner đăng nhập được).

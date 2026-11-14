@@ -1,0 +1,12 @@
+/* Maps the tokens to Tailwind. The default palette is removed so bg-red-500 and friends cannot bypass the tokens. */
+@theme {
+  --color-*: initial;
+  --color-surface: var(--surface);
+  --color-surface-muted: var(--surface-muted);
+  --color-content: var(--text);
+  --color-content-muted: var(--text-muted);
+  --color-line: var(--border);
+  --color-primary: var(--primary);
+  --color-primary-contrast: var(--primary-contrast);
+  --color-danger: var(--danger);
+}
