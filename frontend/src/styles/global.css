@@ -6,4 +6,10 @@ body {
   margin: 0;
   background-color: var(--surface);
   color: var(--text);
+  font-family: var(--font-sans);
+}
+
+:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
 }

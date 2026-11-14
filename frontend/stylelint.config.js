@@ -8,6 +8,8 @@ export default {
     'function-disallowed-list': ['rgb', 'rgba', 'hsl', 'hsla', 'hwb', 'lab', 'lch', 'oklab', 'oklch', 'color'],
     // Tailwind v4 at-rules.
     'at-rule-no-unknown': [true, { ignoreAtRules: ['theme', 'source', 'utility', 'variant', 'custom-variant', 'apply', 'plugin', 'config'] }],
+    // Token files group custom properties with blank lines and comments on purpose.
+    'custom-property-empty-line-before': null,
     'import-notation': null,
     'custom-property-pattern': null,
     'selector-class-pattern': null,

@@ -1,6 +1,6 @@
 # Bằng chứng P1-13 · Nền tảng giao diện
 
-Trạng thái: **đang làm**. Bước 13.1 xong cục bộ (chờ commit và CI). Kế hoạch và quyết định: [p1-13-frontend-foundation-ke-hoach.md](../../plan/p1-13-frontend-foundation-ke-hoach.md).
+Trạng thái: **đang làm**. Bước 13.1 xong: CI xanh ở 316b4ca và 3acd5b2 (32 test, đúng bằng máy local). Bước 13.2 xong cục bộ (chờ commit và CI). Kế hoạch và quyết định: [p1-13-frontend-foundation-ke-hoach.md](../../plan/p1-13-frontend-foundation-ke-hoach.md).
 
 ## Bước 13.1 - Khởi tạo `frontend/` và công cụ chặn
 
@@ -34,7 +34,7 @@ Tắt `no-alert`; tắt `no-raw-text`; tắt `no-v-html`; bảng màu bỏ `red`
 - `eslint .` bỏ qua `*.json` ở gốc (plugin i18n lint cả JSON, không phải việc của `package.json`); `src/locales/*.json` vẫn được lint khi thêm ở bước 13.6.
 - `vue-tsc` chạy với `-p` từng tsconfig (tsconfig gốc dạng "solution" với `files: []` sẽ không kiểm gì).
 - `@intlify/vue-i18n/no-v-html` kiểm thông điệp i18n, không phải template; dùng `vue/no-v-html` ở mức lỗi.
-- Test chặn bằng palette Tailwind tự động để bước 13.2 (khi hoàn thiện theme).
+- Test chặn bằng palette Tailwind tự động: đã làm ở bước 13.2.
 
 ### Còn lưu ý
 
@@ -42,4 +42,42 @@ Tắt `no-alert`; tắt `no-raw-text`; tắt `no-v-html`; bảng màu bỏ `red`
 
 ### Chưa kiểm chứng
 
-- CI job `Frontend` trên Ubuntu (npm ci, lint, type-check, test:unit đều phải xanh; số test phải là 32).
+- ~~CI job `Frontend`~~: đã xanh ở 316b4ca và 3acd5b2, 32 test.
+
+
+## Bước 13.2 - Design token, chế độ sáng/tối, `design-system.md`
+
+### Thay đổi
+
+- `src/styles/tokens.css`: bộ token đủ dùng cho hai chế độ (nền ba cấp, chữ hai cấp, hai đường kẻ, Primary, bốn trạng thái mỗi trạng thái có `*`, `*-soft`, `*-ink`, vòng focus, lớp phủ, ba mức đổ bóng) và kích thước layout (`--topbar-height` 64px, `--sidebar-width` 256px, `--sidebar-width-collapsed` 72px). Chỉ token cho thứ đã làm; token của component thêm cùng component.
+- `src/styles/theme.css`: ánh xạ sang Tailwind; gỡ bảng màu, thang chữ, bo góc, đổ bóng và font mặc định. Giữ khoảng cách bước 4px. Layout không đưa vào `@theme`.
+- Chữ Inter tự host bằng `@fontsource-variable/inter` (OFL-1.1, có bộ ký tự tiếng Việt; build sinh `inter-vietnamese-wght-normal-*.woff2`). **Gói thêm theo duyệt của user (14/11).**
+- Màu thương hiệu Primary `#2563EB` theo ui-guidelines mục 7. Warning sáng dùng `#B45309` thay vì `#D97706` ban đầu: `#D97706` không đạt 3:1 trên `--surface-muted`; đã sửa `ui-guidelines.md` mục 7 cho khớp.
+- Chế độ sáng/tối: `public/theme-init.js` (đặt `data-theme` trước khi vẽ, tệp cùng nguồn, không script nội tuyến) và `useTheme()` / `initTheme()` (ba lựa chọn sáng, tối, theo hệ thống; lưu `localStorage` khoá `nexus.theme`; theo dõi hệ thống khi ở "theo hệ thống"; chịu được storage bị chặn). Công tắc giao diện là component, chưa có ở bước này.
+- `docs/ui-ux/design-system.md`: bảng token với giá trị sáng/tối và class Tailwind, bảng tương phản, chữ, khoảng cách, bo góc, đổ bóng, layout, chế độ sáng/tối, cách thêm token. Bảng sinh từ `tokens.css`.
+- `stylelint.config.js`: tắt `custom-property-empty-line-before` (tệp token nhóm biến bằng dòng trống và chú thích có chủ đích).
+
+### Test mới (118; tổng 150)
+
+- `tests/tokens/contrast.test.ts` (75): tỷ lệ tương phản WCAG AA của mọi cặp có chữ hoặc ranh giới điều khiển, ở cả hai chế độ (chữ thường 4,5:1; viền điều khiển, biểu tượng, vòng focus 3:1; chữ trên nền nhạt và trên nền trang cho bốn trạng thái); hai chế độ đủ cùng danh sách token; công thức tương phản đúng (21:1 và 1:1); Primary sáng khớp ui-guidelines.
+- `tests/tokens/theme.test.ts` (18): `useTheme` (theo hệ thống, lựa chọn rõ ràng, lưu và khôi phục, giá trị lưu sai, theo dõi hệ thống chỉ khi ở "theo hệ thống", gỡ listener, storage bị chặn) và `public/theme-init.js` (cùng khoá, 8 tổ hợp lưu trữ x hệ thống, storage bị chặn).
+- `tests/tokens/tailwind-palette.test.ts` (25): build thật trang thử với `global.css`, 16 class token phải sinh CSS, 9 class mặc định của Tailwind (`bg-red-500`, `text-blue-600`, `bg-white`, `text-2xl`, `rounded-3xl`, `shadow-2xl`...) không được sinh. Làm nốt phần hẹn ở 13.1.
+
+### Kiểm tra (cục bộ)
+
+`npm run lint`, `npm run type-check`, `npm run build` sạch; `npm run test:unit` **150 test đạt** (trước đó 32). `npm audit --omit=dev`: 0 lỗ hổng.
+
+### Làm hỏng có chủ đích (22 phép, đều bị bắt)
+
+Chữ phụ sáng quá nhạt; chữ phụ tối quá tối; viền điều khiển tối quá tối; warning sáng quá nhạt; `success-ink` tối quá tối; chữ nút primary tối là trắng; thiếu một token ở chế độ tối; Primary lệch khỏi `#2563EB`; bảng màu, thang chữ, bo góc, đổ bóng mặc định của Tailwind quay lại (4 phép); một token chưa ánh xạ; khoá lưu trữ lệch giữa `useTheme` và `theme-init.js` (hai phép); bỏ qua lựa chọn rõ ràng; nhận giá trị lưu sai; không gỡ listener; `setItem` ném lỗi khi storage bị chặn; không khôi phục lựa chọn đã lưu; `theme-init.js` bỏ qua hệ thống; `theme-init.js` nhận giá trị rác (lúc đầu lọt, đã bổ sung tổ hợp `garbage` + hệ thống tối).
+
+### Quyết định nhỏ khi làm
+
+- Token đổ bóng đặt tên `--elevation-*` (không phải `--shadow-*`) vì `--shadow-*` trong `@theme` là tên Tailwind; trùng tên sẽ tự tham chiếu vòng.
+- `font-sans` đặt làm mặc định ở `body`; font hệ thống làm dự phòng.
+- Tên font dự phòng viết chữ thường (`roboto`, `menlo`, `consolas`) theo `value-keyword-case`; tên font không phân biệt hoa thường.
+
+### Chưa kiểm chứng
+
+- CI (job Frontend, số test phải là 150). Chưa có ảnh: giao diện chưa có component; ảnh bắt đầu ở bước 13.3 và 13.8.
+- Chưa xem tay trên trình duyệt (chưa có trang nào hiển thị token ngoài trang trống); xem ở playground bước 13.8.

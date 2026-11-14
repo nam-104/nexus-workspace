@@ -1,10 +1,10 @@
 # Kế hoạch P1-13 · Nền tảng giao diện
 
-Trạng thái: **đang làm** (13.1 xong cục bộ, chờ CI). Nằm trong [phase-1-core.md](phase-1-core.md); phụ thuộc P1-01 (xong). Quy chuẩn: [ui-guidelines.md](../ui-ux/ui-guidelines.md), [AGENTS.md](../../AGENTS.md).
+Trạng thái: **đang làm** (13.1 xong, CI xanh 3acd5b2; 13.2 xong cục bộ, chờ commit và CI). Nằm trong [phase-1-core.md](phase-1-core.md); phụ thuộc P1-01 (xong). Quy chuẩn: [ui-guidelines.md](../ui-ux/ui-guidelines.md), [AGENTS.md](../../AGENTS.md).
 
 ## 1. Đã chốt với user (14/11/2026)
 
-1. **Thư viện:** duyệt `reka-ui` (headless: focus trap, ARIA, ESC, định vị cho Dialog, Dropdown, Tooltip, Select; không mang giao diện riêng). Còn lại theo plan: `vue`, `vue-router`, `pinia`, `@tanstack/vue-query`, `lucide-vue-next`, `tailwindcss`, `vue-i18n`; công cụ: `vitest`, `@vue/test-utils`, `@playwright/test`, `@axe-core/playwright`, `eslint` (+ `vuejs-accessibility`, `@intlify/eslint-plugin-vue-i18n`), `stylelint`, `vue-tsc`. Thêm gói ngoài danh sách phải hỏi lại. Ghim phiên bản, commit `package-lock.json`, CI dùng `npm ci`, ghi `npm audit` vào bằng chứng.
+1. **Thư viện:** duyệt `reka-ui` (headless: focus trap, ARIA, ESC, định vị cho Dialog, Dropdown, Tooltip, Select; không mang giao diện riêng). Còn lại theo plan: `vue`, `vue-router`, `pinia`, `@tanstack/vue-query`, `lucide-vue-next`, `tailwindcss`, `vue-i18n`; công cụ: `vitest`, `@vue/test-utils`, `@playwright/test`, `@axe-core/playwright`, `eslint` (+ `vuejs-accessibility`, `@intlify/eslint-plugin-vue-i18n`), `stylelint`, `vue-tsc`; **bổ sung 14/11:** `@fontsource-variable/inter` (font Inter tự host, giấy phép OFL-1.1, không dùng CDN). Thêm gói ngoài danh sách phải hỏi lại. Ghim phiên bản, commit `package-lock.json`, CI dùng `npm ci`, ghi `npm audit` vào bằng chứng.
 2. **Tailwind v4**, token là CSS variable nối qua `@theme`; **tắt bảng màu mặc định** (không có `bg-red-500`), chỉ có màu ngữ nghĩa (`bg-surface`, `text-danger`...). Stylelint cấm màu cứng (hex/rgb/hsl) ngoài `styles/`.
 3. **`usePermission`:** phương án A, thêm `GET /api/v1/me/permissions` ở backend (mã quyền + scope trong workspace hiện tại + `is_owner`) ở đầu bước 13.6.
 4. **Gói (plan) của menu:** khai báo sẵn kiểu `plan` trong cấu hình menu nhưng chưa chặn (Phase 5); chỉ lọc theo `permission`.
@@ -13,6 +13,8 @@ Trạng thái: **đang làm** (13.1 xong cục bộ, chờ CI). Nằm trong [pha
 7. **i18n:** chỉ tiếng Việt (`locales/vi.json`); `no-raw-text` áp dụng cả playground.
 8. **Playground** sau cờ `VITE_PLAYGROUND=true`, loại khỏi bản build production.
 9. **Dev server:** Vite proxy `/api` về backend (cùng origin cho cookie và CSRF).
+
+Chốt thêm cho 13.2 (14/11): màu thương hiệu Primary `#2563EB` theo ui-guidelines mục 7; công tắc giao diện (component) để 13.3 trở đi, 13.2 chỉ có `useTheme`; layout (topbar, sidebar) là biến `--topbar-height`... dùng trực tiếp, không đưa vào `@theme`; chỉ khai báo token cho thứ đã làm (token của component thêm cùng component).
 
 Quyết định kèm theo: P1-12 đánh dấu "Xong" được gộp vào commit đầu của P1-13.
 

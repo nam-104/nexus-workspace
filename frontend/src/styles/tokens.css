@@ -1,22 +1,91 @@
-/* Design tokens: the only place raw colour values are allowed. Step 13.2 completes the palette and the dark theme. */
+/*
+ * Design tokens: the only place raw colour values are allowed (Stylelint enforces it).
+ * Light is the default; the dark values apply when <html data-theme="dark"> (set by public/theme-init.js and useTheme).
+ * Every colour pair that carries text or a control boundary is checked for WCAG AA by tests/tokens/contrast.test.ts.
+ * Tokens exist only for what is built; component-level tokens are added with their components (13.3 onwards).
+ */
 :root {
+  color-scheme: light;
+
+  /* Surfaces */
   --surface: #fff;
-  --surface-muted: #f4f5f7;
-  --text: #1a1d23;
-  --text-muted: #5b6270;
-  --border: #d9dce2;
-  --primary: #2f5fe3;
+  --surface-raised: #fff;
+  --surface-muted: #f1f5f9;
+
+  /* Text */
+  --text: #0f172a;
+  --text-muted: #475569;
+
+  /* Lines: --border is decorative, --border-strong bounds controls (needs 3:1) */
+  --border: #e2e8f0;
+  --border-strong: #64748b;
+
+  /* Brand */
+  --primary: #2563eb;
   --primary-contrast: #fff;
-  --danger: #c62828;
+
+  /* Status: base = border/icon, soft = background, ink = text on soft */
+  --success: #16a34a;
+  --success-soft: #f0fdf4;
+  --success-ink: #166534;
+  --warning: #b45309;
+  --warning-soft: #fffbeb;
+  --warning-ink: #92400e;
+  --danger: #dc2626;
+  --danger-soft: #fef2f2;
+  --danger-ink: #991b1b;
+  --info: #2563eb;
+  --info-soft: #eff6ff;
+  --info-ink: #1e40af;
+
+  /* Focus ring and the scrim behind dialogs and drawers */
+  --focus: #2563eb;
+  --overlay: #0f172a99;
+
+  /* Elevation */
+  --elevation-sm: 0 1px 2px 0 rgb(15 23 42 / 6%);
+  --elevation-md: 0 4px 8px -2px rgb(15 23 42 / 10%), 0 2px 4px -2px rgb(15 23 42 / 6%);
+  --elevation-lg: 0 12px 24px -6px rgb(15 23 42 / 16%), 0 4px 8px -4px rgb(15 23 42 / 8%);
+
+  /* Layout (used directly as var(--...) by the layouts, not mapped to Tailwind) */
+  --topbar-height: 64px;
+  --sidebar-width: 256px;
+  --sidebar-width-collapsed: 72px;
 }
 
 :root[data-theme='dark'] {
-  --surface: #14171c;
-  --surface-muted: #1c2027;
-  --text: #eef0f4;
-  --text-muted: #a3aab8;
-  --border: #2d333d;
-  --primary: #6f93ff;
-  --primary-contrast: #0c1020;
-  --danger: #ef6b6b;
+  color-scheme: dark;
+
+  --surface: #0f172a;
+  --surface-raised: #1e293b;
+  --surface-muted: #0b1220;
+
+  --text: #f1f5f9;
+  --text-muted: #94a3b8;
+
+  --border: #334155;
+  --border-strong: #8190a6;
+
+  --primary: #60a5fa;
+  --primary-contrast: #0f172a;
+
+  --success: #22c55e;
+  --success-soft: #052e16;
+  --success-ink: #86efac;
+  --warning: #f59e0b;
+  --warning-soft: #451a03;
+  --warning-ink: #fcd34d;
+  --danger: #f87171;
+  --danger-soft: #450a0a;
+  --danger-ink: #fca5a5;
+  --info: #60a5fa;
+  --info-soft: #172554;
+  --info-ink: #93c5fd;
+
+  --focus: #93c5fd;
+  --overlay: #000000b3;
+
+  --elevation-sm: 0 1px 2px 0 rgb(0 0 0 / 40%);
+  --elevation-md: 0 4px 8px -2px rgb(0 0 0 / 50%), 0 2px 4px -2px rgb(0 0 0 / 40%);
+  --elevation-lg: 0 12px 24px -6px rgb(0 0 0 / 60%), 0 4px 8px -4px rgb(0 0 0 / 50%);
 }

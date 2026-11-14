@@ -134,7 +134,7 @@ Không dùng modal cho mọi thao tác. Ví dụ: xem nhân viên là trang chi 
 
 ## 7. Màu sắc và chữ
 
-Màu thương hiệu (đề xuất, có thể chỉnh ở token): Primary `#2563EB`, Navy `#0F172A`, Success `#16A34A`, Warning `#D97706`, Danger `#DC2626`, Neutral `#64748B`.
+Màu thương hiệu (đã chốt ở token, giá trị và tương phản xem [design-system.md](design-system.md)): Primary `#2563EB`, Navy `#0F172A`, Success `#16A34A`, Warning `#B45309` (đậm hơn đề xuất ban đầu `#D97706` để đủ tương phản), Danger `#DC2626`, Neutral `#64748B`.
 
 Chữ: font **Inter**; tiêu đề 600 - 700; nội dung 400 - 500; chữ thường và bảng 13 - 14 px; tiêu đề trang 22 - 24 px.
 
