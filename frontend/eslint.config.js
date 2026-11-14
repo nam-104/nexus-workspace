@@ -24,6 +24,9 @@ export default defineConfig([
   ...vueA11y.configs['flat/recommended'],
   intlify.configs['flat/base'],
   {
+    settings: { 'vue-i18n': { localeDir: './src/locales/*.json', messageSyntaxVersion: '^11.0.0' } },
+  },
+  {
     languageOptions: { globals: globals.browser, parserOptions: { parser: tseslint.parser, extraFileExtensions: ['.vue'] } },
   },
   {
@@ -57,11 +60,23 @@ export default defineConfig([
         },
       ],
       'vue/multi-word-component-names': 'off',
+      // Layout of attributes and tags is not a policy this project enforces (no formatter); TS covers optional props.
+      'vue/max-attributes-per-line': 'off',
+      'vue/singleline-html-element-content-newline': 'off',
+      'vue/multiline-html-element-content-newline': 'off',
+      'vue/require-default-prop': 'off',
+      '@intlify/vue-i18n/no-missing-keys': 'error',
+      // The label's for= is bound to a generated id (useId), which the default "nesting and id" requirement cannot see.
+      'vuejs-accessibility/label-has-for': ['error', { required: { some: ['nesting', 'id'] } }],
     },
   },
   {
     files: ['src/**/*.vue'],
     rules: { 'local/icon-button-label': 'error' },
+  },
+  {
+    files: ['src/locales/*.json'],
+    rules: { '@typescript-eslint/no-unused-expressions': 'off' },
   },
   {
     // Shared code does not know about feature modules and UI components do not call the API.

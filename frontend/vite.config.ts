@@ -3,7 +3,11 @@ import vue from '@vitejs/plugin-vue'
 import tailwindcss from '@tailwindcss/vite'
 import { defineConfig } from 'vitest/config'
 
-export default defineConfig({
+// The component playground (/playground) is on for the dev server and off for builds, unless VITE_PLAYGROUND says otherwise.
+export default defineConfig(({ command }) => ({
+  define: {
+    'import.meta.env.VITE_PLAYGROUND': JSON.stringify(process.env.VITE_PLAYGROUND ?? (command === 'serve' ? 'true' : 'false')),
+  },
   plugins: [vue(), tailwindcss()],
   resolve: {
     alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) },
@@ -17,7 +21,8 @@ export default defineConfig({
   },
   test: {
     environment: 'jsdom',
+    setupFiles: ['tests/setup.ts'],
     include: ['tests/**/*.test.ts', 'src/**/*.test.ts'],
     exclude: ['tests/fixtures/**', 'node_modules/**'],
   },
-})
+}))

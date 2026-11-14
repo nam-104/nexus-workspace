@@ -1,6 +1,6 @@
 # Kế hoạch P1-13 · Nền tảng giao diện
 
-Trạng thái: **đang làm** (13.1 xong, CI xanh 3acd5b2; 13.2 xong cục bộ, chờ commit và CI). Nằm trong [phase-1-core.md](phase-1-core.md); phụ thuộc P1-01 (xong). Quy chuẩn: [ui-guidelines.md](../ui-ux/ui-guidelines.md), [AGENTS.md](../../AGENTS.md).
+Trạng thái: **đang làm** (13.1 và 13.2 xong, CI xanh; 13.3 xong cục bộ, chờ commit và CI). Nằm trong [phase-1-core.md](phase-1-core.md); phụ thuộc P1-01 (xong). Quy chuẩn: [ui-guidelines.md](../ui-ux/ui-guidelines.md), [AGENTS.md](../../AGENTS.md).
 
 ## 1. Đã chốt với user (14/11/2026)
 
@@ -15,6 +15,8 @@ Trạng thái: **đang làm** (13.1 xong, CI xanh 3acd5b2; 13.2 xong cục bộ,
 9. **Dev server:** Vite proxy `/api` về backend (cùng origin cho cookie và CSRF).
 
 Chốt thêm cho 13.2 (14/11): màu thương hiệu Primary `#2563EB` theo ui-guidelines mục 7; công tắc giao diện (component) để 13.3 trở đi, 13.2 chỉ có `useTheme`; layout (topbar, sidebar) là biến `--topbar-height`... dùng trực tiếp, không đưa vào `@theme`; chỉ khai báo token cho thứ đã làm (token của component thêm cùng component).
+
+Chốt thêm cho 13.3 (14/11): trang xem trước `/playground` làm sớm, tối giản, ở bước 13.3 (bước 13.8 thêm Playwright, axe, catalog); `BaseStatus` chỉ nhận `variant`, bảng ánh xạ trạng thái nghiệp vụ ở `src/types/status.ts`; giữ `:focus-visible` toàn cục làm mức nền cộng tiện ích `focus-ring`; token riêng của component chỉ khi giá trị khác nhau giữa sáng và tối hoặc dùng nhiều nơi (hover dùng độ trong suốt); `BaseSelect` chỉ chọn đơn, tìm kiếm là `BaseCombobox` sau; `vue-i18n` và `vi.json` dựng sớm ở 13.3 để playground tuân `no-raw-text`.
 
 Quyết định kèm theo: P1-12 đánh dấu "Xong" được gộp vào commit đầu của P1-13.
 

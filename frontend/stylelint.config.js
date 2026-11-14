@@ -10,6 +10,8 @@ export default {
     'at-rule-no-unknown': [true, { ignoreAtRules: ['theme', 'source', 'utility', 'variant', 'custom-variant', 'apply', 'plugin', 'config'] }],
     // Token files group custom properties with blank lines and comments on purpose.
     'custom-property-empty-line-before': null,
+    // &:focus-visible inside @utility is Tailwind v4 syntax; the scoping root is the generated class.
+    'nesting-selector-no-missing-scoping-root': null,
     'import-notation': null,
     'custom-property-pattern': null,
     'selector-class-pattern': null,

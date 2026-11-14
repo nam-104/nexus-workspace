@@ -44,6 +44,7 @@ const pairs: Array<[string, string, number, string]> = [
     ...STATUSES.map((status): [string, string, number, string] => [status, surface, 3, `${status} border and icon`]),
   ]),
   ['primary-contrast', 'primary', 4.5, 'text on a primary button'],
+  ['danger-contrast', 'danger', 4.5, 'text on a danger button'],
   ...STATUSES.flatMap((status): Array<[string, string, number, string]> => [
     [`${status}-ink`, `${status}-soft`, 4.5, `${status} text on its background`],
     [`${status}-ink`, 'surface', 4.5, `${status} text on the page`],

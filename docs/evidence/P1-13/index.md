@@ -1,6 +1,6 @@
 # Bằng chứng P1-13 · Nền tảng giao diện
 
-Trạng thái: **đang làm**. Bước 13.1 xong: CI xanh ở 316b4ca và 3acd5b2 (32 test, đúng bằng máy local). Bước 13.2 xong cục bộ (chờ commit và CI). Kế hoạch và quyết định: [p1-13-frontend-foundation-ke-hoach.md](../../plan/p1-13-frontend-foundation-ke-hoach.md).
+Trạng thái: **đang làm**. Bước 13.1 xong: CI xanh ở 316b4ca và 3acd5b2 (32 test, đúng bằng máy local). Bước 13.2 xong: CI xanh ở 6189f48 (150 test frontend, 887 backend, đúng bằng máy local). Bước 13.3 xong cục bộ (chờ commit và CI). Kế hoạch và quyết định: [p1-13-frontend-foundation-ke-hoach.md](../../plan/p1-13-frontend-foundation-ke-hoach.md).
 
 ## Bước 13.1 - Khởi tạo `frontend/` và công cụ chặn
 
@@ -79,5 +79,53 @@ Chữ phụ sáng quá nhạt; chữ phụ tối quá tối; viền điều khi�
 
 ### Chưa kiểm chứng
 
-- CI (job Frontend, số test phải là 150). Chưa có ảnh: giao diện chưa có component; ảnh bắt đầu ở bước 13.3 và 13.8.
+- ~~CI (job Frontend, số test phải là 150)~~: đã xanh ở 6189f48. Chưa có ảnh: ảnh bắt đầu ở bước 13.8.
 - Chưa xem tay trên trình duyệt (chưa có trang nào hiển thị token ngoài trang trống); xem ở playground bước 13.8.
+
+
+## Bước 13.3 - Component nền nhóm form/hiển thị, trang xem trước
+
+### Thay đổi
+
+- 10 component: `ui/` BaseButton, BaseIconButton, BaseInput, BaseSelect, BaseTooltip, BaseBadge, BaseSkeleton, BaseTabs; `data-display/` BaseStatus, BaseAvatar. Icon là `lucide-vue-next`, không ký tự hay emoji.
+  - **BaseButton:** bốn biến thể (primary, secondary, danger, ghost), ba cỡ, `loading` (vòng quay, `aria-busy`, không bấm được nên không gửi form hai lần), `disabled`, `iconOnly` (nút vuông), mặc định `type="button"`.
+  - **BaseIconButton:** `aria-label` là bắt buộc (rule lint `local/icon-button-label`; vue-tsc không ánh xạ thuộc tính `aria-*` sang prop nên không thể bắt buộc bằng kiểu) và cũng là chữ của tooltip; dùng chung `BaseButton`.
+  - **BaseInput:** nhãn nằm trên và gắn với ô nhập bằng `id` sinh tự động (`useId`), dấu `*` ẩn khỏi trình đọc màn hình kèm thuộc tính `required`, lỗi ngay dưới ô kèm biểu tượng và chữ (`role="alert"`, `aria-invalid`, `aria-describedby` trỏ tới lỗi và gợi ý), `disabled`, `readonly`, thuộc tính phụ chuyển vào ô nhập.
+  - **BaseSelect** (`reka-ui`): chọn đơn, nhãn, lỗi, gợi ý, tuỳ chọn bị khoá; chưa có tìm kiếm trong danh sách (sẽ là `BaseCombobox` riêng khi cần).
+  - **BaseTooltip** (`reka-ui`): hiện khi trỏ hoặc focus bàn phím, ẩn khi rời, blur, Escape.
+  - **BaseTabs** (`reka-ui`): tab có thể khoá, mỗi panel là slot đặt theo giá trị tab, tab list có tên.
+  - **BaseStatus:** chỉ biết năm biến thể (success, warning, danger, info, neutral), mỗi biến thể một biểu tượng riêng cạnh nhãn (màu không phải tín hiệu duy nhất). **Bảng ánh xạ nghiệp vụ nằm ở `src/types/status.ts`** (ACTIVE success, INVITED/PENDING info, SUSPENDED/LEAVE warning, EXPIRED/BLOCKED/TERMINATED danger, INACTIVE neutral; trạng thái lạ là neutral), không nằm trong component (theo góp ý của user: component dùng chung không chứa nghiệp vụ). Mã trạng thái lấy từ các ràng buộc `CHECK` của CSDL; một test bảo đảm mọi mã đều có biến thể và nhãn tiếng Việt.
+  - **BaseAvatar:** ảnh hoặc chữ cái đầu của từ đầu và từ cuối, ảnh lỗi thì quay về chữ cái, đổi `src` thì thử lại.
+  - **BaseBadge, BaseSkeleton** (ẩn khỏi trình đọc màn hình).
+- **Token mới duy nhất:** `--danger-contrast` (chữ trên nút nguy hiểm; trắng ở chế độ sáng, navy ở chế độ tối vì danger tối là màu sáng). Nút hover dùng độ trong suốt (`hover:bg-primary/90`), không thêm token (góp ý của user). Cặp tương phản mới nằm trong `contrast.test.ts` và `design-system.md`.
+- **Focus:** giữ quy tắc `:focus-visible` toàn cục làm mức nền (góp ý của user), thêm tiện ích `focus-ring` cho component; ghi trong `design-system.md` mục 6.
+- **Trang xem trước** `/playground` (`PlaygroundPage.vue`): hiển thị mọi biến thể và trạng thái của 10 component và công tắc ba chế độ giao diện. Chỉ có khi `VITE_PLAYGROUND=true`; mặc định bật ở máy chủ dev (`npm run dev`) và tắt ở bản build (`vite.config.ts`). Test dựng bản build thật xác nhận trang và chunk của nó **không có** trong bản build mặc định và **có** khi bật cờ.
+- **i18n sớm hơn kế hoạch:** để trang xem trước tuân quy tắc `no-raw-text` (user yêu cầu áp dụng cả playground), cài `vue-i18n` (đã duyệt) và dựng sẵn `src/i18n`, `src/locales/vi.json` ở bước này; bước 13.6 mở rộng. Thêm rule `@intlify/vue-i18n/no-missing-keys` (khoá không có trong `vi.json` là lỗi lint) và `label-has-for` chấp nhận `for` gắn với `id` sinh tự động.
+- Gói mới (đã duyệt): `reka-ui` 2.11.0, `vue-i18n` 11.4.20; ghim phiên bản.
+- Cấu hình lint: tắt các quy tắc chỉ về bố cục thẻ/thuộc tính (`max-attributes-per-line`, `*-content-newline`, `require-default-prop`) vì dự án không có công cụ định dạng; `nesting-selector-no-missing-scoping-root` tắt cho cú pháp `@utility` của Tailwind.
+
+### Test mới (97; tổng 247)
+
+BaseButton 16, BaseIconButton 7, BaseInput 11, BaseSelect 11, BaseTooltip 5, BaseTabs 7, Badge/Status/trạng thái/Avatar/Skeleton 30, trang xem trước 5, bản build có/không có playground 2, thêm 1 mẫu vi phạm (khoá dịch thiếu) vào test lint và 2 cặp tương phản cho `--danger-contrast`. Mỗi component được kiểm các trạng thái mặc định, biến thể, disabled, loading, lỗi, nhãn truy cập và lớp focus.
+
+### Kiểm tra (cục bộ)
+
+`npm run lint`, `npm run type-check`, `npm run build` sạch; `npm run test:unit` **247 test đạt** (trước đó 150; ước lượng trước 220 đến 280). `npm audit --omit=dev`: 0 lỗ hổng.
+
+### Làm hỏng có chủ đích (33 phép)
+
+- **Bị bắt (29):** nút đang tải vẫn bấm được; bỏ `aria-busy`; chữ nút danger dùng token sai; bỏ lớp focus; kiểu mặc định thành `submit`; nút biểu tượng không vuông; tooltip rỗng; lỗi ô nhập không được mô tả, không `role="alert"`, mất `aria-invalid`; dấu `*` bị đọc to; nhãn không gắn với ô; select mất `aria-invalid`; tuỳ chọn khoá vẫn chọn được; tab khoá vẫn chọn được; tab list không tên; skeleton bị đọc to; biểu tượng warning trùng info; avatar không thử lại ảnh mới, lấy chữ cái từ hai, giữ ảnh lỗi; ACTIVE sai màu; thiếu LEAVE; trạng thái lạ thành danger; thiếu nhãn tiếng Việt; playground luôn có route; bản build có playground; chữ nút danger tối là trắng.
+- **Không bị bắt (4), đều tương đương:** `if (!inert) emit('click')` trong `BaseButton` thừa vì nút `disabled` gốc không phát click; đã bỏ đoạn đó và để `@click` của cha chuyển thẳng vào nút (đã chạy lại bộ test). Ba phép còn lại bỏ `aria-hidden="true"` tường minh khỏi biểu tượng hoặc bỏ kiểm tra kiểu chuỗi: `lucide-vue-next` tự đặt `aria-hidden="true"` khi biểu tượng không có nhãn, và giá trị `reka-ui` luôn là chuỗi, nên kết quả không đổi; giữ nguyên mã vì rõ ý.
+
+### Quyết định nhỏ khi làm
+
+- vue-tsc không ánh xạ `aria-label` thành prop `ariaLabel`, nên `BaseIconButton` đọc `aria-label` từ thuộc tính chuyển vào; `BaseTabs` dùng prop `label` (rule lint chỉ áp cho nút biểu tượng).
+- Test dùng `tests/setup.ts` bù `ResizeObserver`, `scrollIntoView` và pointer capture cho jsdom khi chạy `reka-ui`.
+- Phím mũi tên giữa các tab do `reka-ui` quản lý; trong jsdom không điều khiển được focus cuộn, nên test chỉ kiểm tab được kích hoạt khi nhận focus; Playwright kiểm phím mũi tên thật ở bước 13.8.
+- `reka-ui` Tabs không đặt `aria-controls` trên tab; panel có `aria-labelledby`. axe chạy ở 13.8 sẽ xác nhận có đủ hay không.
+- Dùng `disabled` gốc của nút cho trạng thái khoá và đang tải; tooltip của nút khoá (không nhận focus) sẽ không hiện bằng bàn phím, chấp nhận ở bước này.
+
+### Chưa kiểm chứng
+
+- CI (job Frontend, số test phải là 247).
+- **Chưa xem tay giao diện trên trình duyệt** và chưa có ảnh: môi trường này không mở được trình duyệt, Playwright thuộc bước 13.8. Cần xem `/playground` bằng `npm run dev` ở sáng/tối, 375px và 1280px; cụ thể kiểm bóng đổ ở chế độ tối (góp ý của user), khoảng cách và focus.

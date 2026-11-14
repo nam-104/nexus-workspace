@@ -1,6 +1,6 @@
 # Design system
 
-Nguồn sự thật cho màu, chữ, khoảng cách và chế độ sáng/tối của giao diện Nexus. Quy tắc dùng (bố cục, bảng, form, modal...) nằm ở [ui-guidelines.md](ui-guidelines.md); tài liệu này là **giá trị token và cách dùng**. Giá trị thật nằm ở `frontend/src/styles/tokens.css` (màu và kích thước) và `theme.css` (ánh xạ sang Tailwind); bảng dưới được sinh từ đúng hai tệp đó.
+Nguồn sự thật cho màu, chữ, khoảng cách và chế độ sáng/tối của giao diện Nexus. Quy tắc dùng (bố cục, bảng, form, modal...) nằm ở [ui-guidelines.md](ui-guidelines.md); tài liệu này là **giá trị token và cách dùng**. Token riêng cho component chỉ thêm khi giá trị **khác nhau giữa sáng và tối mà không suy ra được** hoặc được dùng ở nhiều nơi (ví dụ `--danger-contrast`); trạng thái hover của nút dùng độ trong suốt (`hover:bg-primary/90`), không có token riêng. Giá trị thật nằm ở `frontend/src/styles/tokens.css` (màu và kích thước) và `theme.css` (ánh xạ sang Tailwind); bảng dưới được sinh từ đúng hai tệp đó.
 
 ## 1. Nguyên tắc
 
@@ -24,6 +24,7 @@ Nguồn sự thật cho màu, chữ, khoảng cách và chế độ sáng/tối 
 | `--border-strong` | `border-line-strong` | `#64748b` | `#8190a6` | Viền ô nhập, checkbox, nút viền (cần đạt 3:1) |
 | `--primary` | `bg-primary / text-primary` | `#2563eb` | `#60a5fa` | Màu thương hiệu: nút chính, liên kết, mục đang chọn |
 | `--primary-contrast` | `text-primary-contrast` | `#fff` | `#0f172a` | Chữ trên nền primary |
+| `--danger-contrast` | `text-danger-contrast` | `#fff` | `#0f172a` | Chữ trên nền danger (nút nguy hiểm); đổi theo chế độ vì danger tối là màu sáng |
 | `--success` | `border-success / text-success` | `#16a34a` | `#22c55e` | Viền và biểu tượng của trạng thái thành công |
 | `--success-soft` | `bg-success-soft` | `#f0fdf4` | `#052e16` | Nền nhạt của thành công |
 | `--success-ink` | `text-success-ink` | `#166534` | `#86efac` | Chữ trên nền nhạt của thành công |
@@ -56,6 +57,7 @@ Ngưỡng: chữ thường 4,5:1; biểu tượng, viền điều khiển, vòng
 | `--text-muted` trên `--surface-muted` | 4,5:1 | 6.92:1 | 7.30:1 |
 | `--primary` trên `--surface` (liên kết) | 4,5:1 | 5.17:1 | 7.02:1 |
 | `--primary-contrast` trên `--primary` (nút chính) | 4,5:1 | 5.17:1 | 7.02:1 |
+| `--danger-contrast` trên `--danger` (nút nguy hiểm) | 4,5:1 | 4.83:1 | 6.45:1 |
 | `--border-strong` trên `--surface` | 3:1 | 4.76:1 | 5.50:1 |
 | `--border-strong` trên `--surface-raised` | 3:1 | 4.76:1 | 4.51:1 |
 | `--focus` trên `--surface` | 3:1 | 5.17:1 | 9.90:1 |
@@ -94,14 +96,19 @@ Ngưỡng: chữ thường 4,5:1; biểu tượng, viền điều khiển, vòng
 - **Điểm gãy:** mặc định Tailwind (`sm` 640, `md` 768, `lg` 1024, `xl` 1280); thiết kế kiểm ở 375, 768, 1280, 1920.
 - **Layout** (dùng trực tiếp bằng `var(--...)` trong layout, bước 13.7; không ánh xạ sang Tailwind): `--topbar-height` 64px, `--sidebar-width` 256px, `--sidebar-width-collapsed` 72px.
 
-## 6. Chế độ sáng, tối
+## 6. Focus bàn phím
+
+- `global.css` giữ một quy tắc `:focus-visible` toàn cục (viền 2px màu `--focus`, cách 2px) làm **mức nền**: mọi phần tử tương tác, kể cả thẻ `<a>`, `<button>` hay `<input>` chưa bọc component, đều thấy được focus.
+- Component dùng tiện ích `focus-ring` (cùng giao diện) để chỉ định rõ, đặc biệt với phần tử của `reka-ui` có thể bị đổi `outline`. Component tinh chỉnh bằng cách ghi đè với độ ưu tiên cao hơn, **không xoá quy tắc nền**.
+
+## 7. Chế độ sáng, tối
 
 - Ba lựa chọn: **sáng**, **tối**, **theo hệ thống** (mặc định). Lựa chọn lưu ở `localStorage` khoá `nexus.theme`.
 - Thuộc tính `data-theme` trên `<html>` quyết định bộ token. `public/theme-init.js` đặt nó **trước khi trình duyệt vẽ** nên không bị nháy sai chế độ; là tệp cùng nguồn (không dùng script nội tuyến) để còn bật được Content-Security-Policy chặt.
 - `useTheme()` (`src/composables/useTheme.ts`) trả `mode`, `resolved`, `setMode`; `initTheme()` gọi một lần ở `main.ts`, theo dõi thay đổi của hệ thống khi đang ở "theo hệ thống". Công tắc giao diện là component (bước 13.3/13.7), chưa có ở bước này.
 - Test giữ `theme-init.js` và `useTheme` khớp nhau (cùng khoá, cùng kết quả cho các tổ hợp lưu trữ và hệ thống).
 
-## 7. Cách thêm hoặc đổi token
+## 8. Cách thêm hoặc đổi token
 
 1. Thêm vào **cả hai** khối của `tokens.css`; thêm ánh xạ ở `theme.css` nếu cần class Tailwind.
 2. Nếu token mang chữ hoặc ranh giới điều khiển, thêm cặp tương phản vào `tests/tokens/contrast.test.ts`.

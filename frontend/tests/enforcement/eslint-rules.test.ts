@@ -34,6 +34,7 @@ describe('ESLint blocks what the UI rules forbid', () => {
     ['BaseIconButton with empty aria-label', 'src/modules/hrm/Page.vue', vue('<BaseIconButton aria-label="" />'), 'local/icon-button-label'],
     ['kebab-case icon button without aria-label', 'src/modules/hrm/Page.vue', vue('<base-icon-button />'), 'local/icon-button-label'],
     ['image without alt', 'src/modules/hrm/Page.vue', vue('<img src="a.png">'), 'vuejs-accessibility/alt-text'],
+    ['translation key missing from vi.json', 'src/modules/hrm/Page.vue', vue('<p>{{ t("hrm.nothing") }}</p>', 'const t = (key: string) => key\n'), '@intlify/vue-i18n/no-missing-keys'],
     ['v-html', 'src/modules/hrm/Page.vue', vue('<div v-html="html" />', 'const html = ""\n'), 'vue/no-v-html'],
   ]
 
@@ -42,7 +43,7 @@ describe('ESLint blocks what the UI rules forbid', () => {
   })
 
   const allowed: Array<[string, string, string]> = [
-    ['translated text and semantic classes', 'src/modules/hrm/Page.vue', vue('<p class="bg-surface text-danger hover:bg-surface-muted">{{ t("hrm.title") }}</p>', 'const t = (key: string) => key\n')],
+    ['translated text and semantic classes', 'src/modules/hrm/Page.vue', vue('<p class="bg-surface text-danger hover:bg-surface-muted">{{ t("status.ACTIVE") }}</p>', 'const t = (key: string) => key\n')],
     ['BaseIconButton with static aria-label', 'src/modules/hrm/Page.vue', vue('<BaseIconButton aria-label="Edit" />')],
     ['BaseIconButton with bound aria-label', 'src/modules/hrm/Page.vue', vue('<BaseIconButton :aria-label="label" />', 'const label = "Edit"\n')],
     ['a module importing its own files', 'src/modules/hrm/a.ts', "import { x } from './x'\nexport { x }\n"],
