@@ -1,6 +1,6 @@
 # Bằng chứng P1-13 · Nền tảng giao diện
 
-Trạng thái: **đang làm**. Bước 13.1 xong: CI xanh ở 316b4ca và 3acd5b2 (32 test, đúng bằng máy local). Bước 13.2 xong: CI xanh ở 6189f48 (150 test frontend, 887 backend, đúng bằng máy local). Bước 13.3 xong: CI xanh ở 6ed08be (247 test frontend, 887 backend, đúng bằng máy local); user đã xem tay giao diện. Bước 13.4 xong: CI xanh ở 0a3e065 (333 test frontend, 887 backend, đúng bằng máy local); user đã xem tay giao diện. Bước 13.5 xong cục bộ (chờ commit và CI). Kế hoạch và quyết định: [p1-13-frontend-foundation-ke-hoach.md](../../plan/p1-13-frontend-foundation-ke-hoach.md).
+Trạng thái: **đang làm**. Bước 13.1 xong: CI xanh ở 316b4ca và 3acd5b2 (32 test, đúng bằng máy local). Bước 13.2 xong: CI xanh ở 6189f48 (150 test frontend, 887 backend, đúng bằng máy local). Bước 13.3 xong: CI xanh ở 6ed08be (247 test frontend, 887 backend, đúng bằng máy local); user đã xem tay giao diện. Bước 13.4 xong: CI xanh ở 0a3e065 (333 test frontend, 887 backend, đúng bằng máy local); user đã xem tay giao diện. Bước 13.5 xong: CI xanh ở 6393872 (443 test frontend, 887 backend, đúng bằng máy local); user đã xem tay bảng và phân trang. Bước 13.5b (Playwright, ảnh tự sinh, axe) xong cục bộ (chờ commit). Kế hoạch và quyết định: [p1-13-frontend-foundation-ke-hoach.md](../../plan/p1-13-frontend-foundation-ke-hoach.md).
 
 ## Bước 13.1 - Khởi tạo `frontend/` và công cụ chặn
 
@@ -213,6 +213,31 @@ Tabs có lại thanh cuộn dọc; Dialog bỏ qua `closeOnOverlay`, tiêu đề
 
 ### Chưa kiểm chứng
 
-- CI (job Frontend, số test phải là 443).
+- ~~CI (job Frontend, số test phải là 443)~~: đã xanh ở 6393872 (Frontend 443, Backend 887). User đã xem tay bảng và phân trang ở `/playground` (cột cố định, vạch ngăn, nhãn trạng thái amber, thanh phân trang).
 - Chưa xem tay ở trình duyệt: cần xem mục "Bảng và phân trang" ở `/playground` (sáng/tối, 375px và 1280px): cột tên cố định khi cuộn ngang và nền của nó khi rê chuột hoặc chọn dòng, vạch ngăn cột cố định, Back/Forward và F5 giữ trang, sắp xếp, bộ lọc; ô chọn tất cả ở trạng thái lưng chừng; thanh phân trang khi bị gập dòng ở 375px.
 - Bàn phím và trình đọc màn hình (nút tiêu đề cột, `aria-sort`, vòng chọn) chỉ kiểm thật ở 13.8 (Playwright, axe).
+
+## Bước 13.5b - Playwright và ảnh bằng chứng tự sinh (làm sớm từ 13.8)
+
+### Thay đổi
+
+- **Gói (ghim đúng phiên bản, không `^`/`~`, đã duyệt trong kế hoạch):** `@playwright/test` 1.65.1, `@axe-core/playwright` 4.14.0 (`devDependencies`). `npx playwright install chromium` tải được bình thường trên máy này nên **không cần** `channel: 'msedge'`. `npm audit --omit=dev`: 0 lỗ hổng.
+- **`playwright.config.ts`:** thư mục `tests/e2e`; bốn dự án theo khung nhìn `mobile` 375×667, `tablet` 768×1024, `desktop` 1280×800, `wide` 1920×1080; `webServer` chạy `npm run dev -- --port 5173 --strictPort` với `VITE_PLAYGROUND=true`, dùng lại server có sẵn khi không ở CI. Thêm vào `tsconfig.node.json`. Script `npm run test:e2e`.
+- **`tests/e2e/playground.spec.ts` (36 ca định nghĩa, 15 chạy, 21 bỏ qua theo thiết kế):**
+  - **Ảnh bằng chứng (6):** sáng ở 375, 768, 1280, 1920; tối ở 375 và 1280. Ghi vào `docs/evidence/P1-13/screenshots/playground/playground-<rộng>-<sáng|tối>.png` (cả trang) và cắt thành các phần cao 1400px ở `screenshots/playground/parts/` (ảnh cả trang rất dài nên bị thu nhỏ khi mở xem; phần cắt đọc được ở cỡ thật). Mỗi lần chụp kiểm `data-theme` của `<html>` đúng chế độ và `reducedMotion` để ảnh ổn định. Không dùng `toHaveScreenshot`.
+  - **Hành vi thật (desktop, 5):** phím mũi tên chuyển thẻ (phải rồi trái, focus và `aria-selected` đi theo, nội dung thẻ đổi); Escape đóng hộp thoại, ngăn kéo phải, ngăn kéo trái **và trả focus về nút đã mở**; hộp xác nhận: focus vào Huỷ, bấm nền không đóng, Escape huỷ.
+  - **axe (4):** trang `/playground` ở sáng và tối, desktop và điện thoại, thẻ WCAG 2.0/2.1 A và AA; không được có vi phạm `critical` hay `serious`.
+- Hai việc kế hoạch ghi "chưa kiểm chứng" từ 13.4 nay đã kiểm bằng trình duyệt thật: Escape và trả focus của Dialog/Drawer (đạt), phím mũi tên của Tabs (đạt).
+
+### Kiểm tra
+
+`npm run test:e2e` **15 đạt, 21 bỏ qua** (headless, ~4 giây); `npm run lint`, `type-check`, `test:unit` (443) vẫn xanh. Chứng minh axe không chạy suông: tạm đổi màu tiêu đề `EmptyState` sang màu nền thì cả hai ca axe desktop báo `color-contrast (serious)` ở thẻ `h3`; đã hoàn lại.
+
+### Xem ảnh (16/11, do Claude đọc từng phần)
+
+Mới xem hai phần (điện thoại tối, phần cuối bảng và phân trang; desktop sáng, phần cuối bảng): hàng bảng, cột tên cố định có vạch ngăn, nhãn trạng thái, thanh phân trang, trạng thái trống đều ổn. Các phần còn lại chưa xem; sẽ xem theo từng bước tiếp theo và ở 13.8.
+
+### Chưa kiểm chứng
+
+- CI chưa chạy bước e2e: job Frontend của CI chỉ chạy `lint`, `type-check`, `test:unit`. Thêm `npm run test:e2e` vào CI (cần cài Chromium và các thư viện hệ thống ở runner) để cuối 13.8.
+- Ảnh ở thư mục `screenshots/playground/` được tạo lại mỗi lần chạy `test:e2e`, nên lệch dòng giữa các lần chạy nếu giao diện đổi: cần chạy lại và commit khi sửa giao diện.
