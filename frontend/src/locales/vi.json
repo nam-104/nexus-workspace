@@ -6,6 +6,23 @@
     "dismiss": "Đóng thông báo",
     "notifications": "Thông báo"
   },
+  "pagination": {
+    "label": "Phân trang",
+    "previous": "Trang trước",
+    "next": "Trang sau",
+    "perPage": "Số dòng mỗi trang",
+    "range": "Hiển thị {from}–{to} trên {total}",
+    "empty": "Không có bản ghi",
+    "pageOf": "Trang {page} / {pages}"
+  },
+  "table": {
+    "loading": "Đang tải dữ liệu",
+    "selectAll": "Chọn tất cả dòng trên trang",
+    "selectRow": "Chọn dòng {name}",
+    "emptyTitle": "Chưa có dữ liệu",
+    "errorTitle": "Không tải được dữ liệu",
+    "retry": "Thử lại"
+  },
   "status": {
     "ACTIVE": "Đang hoạt động",
     "INVITED": "Đã mời",
@@ -103,6 +120,23 @@
     "empty": "Trạng thái trống",
     "emptyTitle": "Chưa có nhân viên",
     "emptyDescription": "Thêm nhân viên đầu tiên để bắt đầu quản lý nhân sự.",
-    "emptyAction": "Thêm nhân viên"
+    "emptyAction": "Thêm nhân viên",
+    "tableSection": "Bảng và phân trang",
+    "tableLabel": "Danh sách nhân viên mẫu",
+    "tablePerson": "Nhân viên",
+    "tableName": "Họ và tên",
+    "tableEmail": "Email",
+    "tableStatus": "Trạng thái",
+    "tableActions": "Hành động",
+    "tableFilter": "Lọc theo trạng thái",
+    "tableAllStatuses": "Tất cả trạng thái",
+    "tableStateReady": "Có dữ liệu",
+    "tableStateLoading": "Đang tải",
+    "tableStateError": "Lỗi",
+    "tableStateEmpty": "Trống",
+    "tableErrorMessage": "Máy chủ không phản hồi.",
+    "tableSelected": "Đã chọn {count} dòng",
+    "tableReset": "Về mặc định",
+    "tableUrlHint": "Trang, sắp xếp và bộ lọc nằm trên địa chỉ trang: tải lại hoặc gửi đường dẫn vẫn giữ nguyên."
   }
 }

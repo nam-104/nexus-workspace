@@ -1,6 +1,6 @@
 # Bằng chứng P1-13 · Nền tảng giao diện
 
-Trạng thái: **đang làm**. Bước 13.1 xong: CI xanh ở 316b4ca và 3acd5b2 (32 test, đúng bằng máy local). Bước 13.2 xong: CI xanh ở 6189f48 (150 test frontend, 887 backend, đúng bằng máy local). Bước 13.3 xong: CI xanh ở 6ed08be (247 test frontend, 887 backend, đúng bằng máy local); user đã xem tay giao diện. Bước 13.4 xong cục bộ (chờ commit và CI). Kế hoạch và quyết định: [p1-13-frontend-foundation-ke-hoach.md](../../plan/p1-13-frontend-foundation-ke-hoach.md).
+Trạng thái: **đang làm**. Bước 13.1 xong: CI xanh ở 316b4ca và 3acd5b2 (32 test, đúng bằng máy local). Bước 13.2 xong: CI xanh ở 6189f48 (150 test frontend, 887 backend, đúng bằng máy local). Bước 13.3 xong: CI xanh ở 6ed08be (247 test frontend, 887 backend, đúng bằng máy local); user đã xem tay giao diện. Bước 13.4 xong: CI xanh ở 0a3e065 (333 test frontend, 887 backend, đúng bằng máy local); user đã xem tay giao diện. Bước 13.5 xong cục bộ (chờ commit và CI). Kế hoạch và quyết định: [p1-13-frontend-foundation-ke-hoach.md](../../plan/p1-13-frontend-foundation-ke-hoach.md).
 
 ## Bước 13.1 - Khởi tạo `frontend/` và công cụ chặn
 
@@ -170,5 +170,49 @@ Tabs có lại thanh cuộn dọc; Dialog bỏ qua `closeOnOverlay`, tiêu đề
 
 ### Chưa kiểm chứng
 
-- CI (job Frontend, số test phải là 333).
+- ~~CI (job Frontend, số test phải là 333)~~: đã xanh ở 0a3e065 (Frontend 333, Backend 887). User đã xem tay `/playground` (16/11): Tabs hết mũi tên cuộn dọc; vùng tải, trạng thái trống ổn; các lớp đang mở (hộp thoại, ngăn kéo, toast) chưa được bấm thử.
 - Chưa xem tay ở trình duyệt: cần xem `/playground` (hộp thoại, hai ngăn kéo, menu, xác nhận, bốn thông báo, vùng tải, trạng thái trống) ở sáng/tối và 375px; đặc biệt viền lớp nổi ở chế độ tối, toast trên hộp thoại, bố cục ngăn kéo trên màn hẹp, và tooltip trên nút khoá.
+
+## Bước 13.5 - Bảng và phân trang (trạng thái trên URL)
+
+### Thay đổi
+
+- **`data-display/BaseTable`:** thẻ `<table>` thật (caption ẩn, `scope="col"`, ô nêu tên dòng là `<th scope="row">`), không tự lấy dữ liệu. Cột khai báo bằng `TableColumn` (`src/types/table.ts`: `sortable`, `align`, `sticky`, `rowHeader`, `hideLabel`); ô tuỳ biến bằng slot `cell-<key>` với `{ row, value }`.
+  - **Trạng thái:** khung chờ (5 dòng, lần tải đầu) > lỗi (dùng `EmptyState`, nút Thử lại phát `retry`) > trống (chữ tuỳ chỉnh, slot `empty-action`) > dòng; tải lại khi đã có dòng thì giữ dòng và phủ `LoadingOverlay`. Tiêu đề cột luôn hiện.
+  - **Sắp xếp:** nút thật trong tiêu đề, `aria-sort`, icon ẩn khỏi trình đọc; `v-model:sort` theo cú pháp API (`-created_at,name`).
+  - **Chọn dòng (theo góp ý của user, giữ cột checkbox sẵn):** `selectable` + `v-model:selected` (danh sách khoá), ô chọn tất cả chỉ tác động dòng của trang đang xem và giữ phần đã chọn ở trang khác, trạng thái lưng chừng khi chọn một phần; nhãn truy cập cho từng ô (`rowLabel`). Thanh thao tác hàng loạt để module tự đặt.
+  - **Điện thoại 375px:** khung `overflow-x-auto` riêng; cột đầu `sticky` có nền riêng, vạch ngăn, `max-w-40` ở màn hẹp; khi có checkbox thì cả hai cùng cố định (`left-0` và `left-10`).
+  - **Cột hành động:** `align: 'right'`, `hideLabel`, nút `BaseIconButton` qua slot.
+- **`data-display/BasePagination`:** đọc `page`, `perPage`, `total` (khớp `meta` của API), "Hiển thị x–y trên N", Trước/Sau (khoá ở đầu và cuối), "Trang a / b" đọc lịch sự, chọn 10/20/50/100 dòng (khớp mặc định 20, tối đa 100 của API).
+- **`composables/useTableQuery`:** trang, số dòng, sắp xếp, bộ lọc trên URL theo tên của API (`page`, `per_page`, `sort`, `filter[x]`); giá trị sai rơi về mặc định (không báo lỗi), danh sách cột và bộ lọc cho phép tuỳ chọn; đổi lọc, sắp xếp hay số dòng thì về trang 1; không ghi giá trị mặc định lên URL, giữ các khoá không thuộc bảng; `apiParams` đủ tham số để gửi API; nút Back/Forward tự cập nhật vì đọc thẳng `route.query`.
+- **`utils/tableSort`:** `parseSort`, `directionOf`, `isValidSort`, `nextSort`.
+- `/playground` thêm mục "Bảng và phân trang": 53 nhân viên mẫu, lọc theo trạng thái, sắp xếp, phân trang chạy thật trên URL, chọn dòng, nút đổi trạng thái (có dữ liệu, đang tải, lỗi, trống). `vi.json` thêm khoá `pagination.*`, `table.*`, `playground.table*`. `design-system.md` thêm mục 10.
+- Không thêm gói mới (đã chốt không dùng `@tanstack/vue-table`).
+
+### Quyết định nhỏ khi làm
+
+- **Không có trạng thái "bỏ sắp xếp":** API đọc `sort` rỗng là thứ tự mặc định (Laravel đổi chuỗi rỗng thành null), nên vòng bấm là tăng, giảm, về mặc định (`defaultSort`, phải khớp mặc định của API); nếu mặc định đã là trạng thái sắp tới thì đảo chiều, để cột mặc định không bị kẹt. Đây là điều chỉnh so với đề xuất ban đầu ("tăng, giảm, bỏ").
+- Bấm một cột thay cả chuỗi sắp xếp bằng cột đó; URL vẫn đọc và hiển thị được chuỗi nhiều cột (`aria-sort` ở từng cột).
+- `BaseTable` và `BasePagination` dùng `vue-i18n` trực tiếp cho chữ cố định (ít prop hơn); chữ theo ngữ cảnh (tiêu đề trống, mô tả, nhãn bảng) vẫn nhận qua prop.
+- Trang vượt quá số trang (URL `page=99`) để trang cha xử lý (API trả danh sách rỗng, bảng hiện trạng thái trống); chưa tự kẹp về trang cuối.
+- Bốn điều kiện thừa bị bỏ sau khi làm hỏng có chủ đích cho thấy chúng không đổi kết quả: `total === 0 ? 0` trong khoảng "từ" (tổng bằng 0 thì giao diện hiện "Không có bản ghi", không dùng khoảng), `!loading` trong `showEmpty` (khung chờ đứng trước trong template), hàm chặn trang ngoài khoảng trong `BasePagination` (nút đã khoá), `field.startsWith('-')` trong `isValidSort` (danh sách cho phép đã loại).
+
+### Test mới (110; tổng 443)
+
+`tableSort.test.ts` 12, `useTableQuery.test.ts` 35 (đọc URL: mặc định, giá trị sai, danh sách cho phép, khoá lặp; ghi URL: về trang 1, bỏ mặc định, giữ khoá lạ, reset, Back, tải lại; `apiParams`), `BasePagination.test.ts` 15, `BaseTable.test.ts` 46 (cấu trúc, sắp xếp, chọn dòng, trạng thái, màn hẹp), `playground.test.ts` +2 (trang đầu của 53 người; trang, sắp xếp, bộ lọc nằm trên URL).
+
+### Kiểm tra (cục bộ)
+
+`npm run lint`, `npm run type-check`, `npm run build` sạch; `npm run test:unit` **443 test đạt** (trước đó 333; ước lượng trước 390 đến 415, vượt vì các ca `it.each` của giá trị URL sai). `npm audit --omit=dev`: 0 lỗ hổng.
+
+### Làm hỏng có chủ đích (43 phép: 36 bị bắt ngay, 3 bắt sau khi bổ sung test, 4 là điều kiện thừa đã gỡ)
+
+- Bị bắt ngay: `aria-sort` đảo chiều; khung chờ cả khi đã có dòng; dòng cũ nằm cạnh lỗi; `colspan` của trạng thái trống bỏ qua cột checkbox; chọn tất cả xoá cả dòng ở trang khác; lưng chừng khi đã chọn hết; ô chọn tất cả vẫn bật khi không có dòng; cột cố định đè lên cột checkbox; ô nêu tên dòng thành `td`; khung chờ bỏ qua cột checkbox; bỏ qua `defaultSort`; bỏ qua `rowLabel`; nút Thử lại không làm gì; nền cột cố định trong suốt; cột checkbox luôn cố định; dòng được chọn không đánh dấu; số trang làm tròn xuống; khoảng "từ" lệch một; khoảng "đến" vượt tổng; bỏ chặn phát lại cùng số dòng; Sau vẫn bật ở trang cuối; `page=0` được nhận; mọi số dòng được nhận; trang 1 luôn ghi lên URL; đổi số dòng, sắp xếp hay bộ lọc không về trang 1; mất khoá không thuộc bảng; gửi `sort` rỗng; bỏ qua danh sách cột và bộ lọc cho phép; trang không được chuẩn hoá; ghi cả sắp xếp mặc định; không đảo chiều ở mặc định; cột lặp được nhận; giảm không quay về mặc định.
+- **Bị bỏ lọt ban đầu, đã bổ sung test rồi bắt (3):** lỗi thắng trạng thái đang tải (thêm ca thử lại giữ dòng khi đang tải), `colspan` của trạng thái lỗi bỏ qua cột checkbox, tiêu đề ẩn của cột sắp xếp được hiện ra.
+- **Tương đương, đã gỡ điều kiện thừa (4):** xem "Quyết định nhỏ khi làm".
+
+### Chưa kiểm chứng
+
+- CI (job Frontend, số test phải là 443).
+- Chưa xem tay ở trình duyệt: cần xem mục "Bảng và phân trang" ở `/playground` (sáng/tối, 375px và 1280px): cột tên cố định khi cuộn ngang và nền của nó khi rê chuột hoặc chọn dòng, vạch ngăn cột cố định, Back/Forward và F5 giữ trang, sắp xếp, bộ lọc; ô chọn tất cả ở trạng thái lưng chừng; thanh phân trang khi bị gập dòng ở 375px.
+- Bàn phím và trình đọc màn hình (nút tiêu đề cột, `aria-sort`, vòng chọn) chỉ kiểm thật ở 13.8 (Playwright, axe).

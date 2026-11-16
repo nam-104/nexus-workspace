@@ -1,6 +1,6 @@
 # Kế hoạch P1-13 · Nền tảng giao diện
 
-Trạng thái: **đang làm** (13.1 đến 13.3 xong, CI xanh; 13.4 xong cục bộ, chờ commit và CI). Nằm trong [phase-1-core.md](phase-1-core.md); phụ thuộc P1-01 (xong). Quy chuẩn: [ui-guidelines.md](../ui-ux/ui-guidelines.md), [AGENTS.md](../../AGENTS.md).
+Trạng thái: **đang làm** (13.1 đến 13.4 xong, CI xanh; 13.4 xong, CI xanh; 13.5 xong cục bộ, chờ commit và CI). Nằm trong [phase-1-core.md](phase-1-core.md); phụ thuộc P1-01 (xong). Quy chuẩn: [ui-guidelines.md](../ui-ux/ui-guidelines.md), [AGENTS.md](../../AGENTS.md).
 
 ## 1. Đã chốt với user (14/11/2026)
 
@@ -19,6 +19,8 @@ Chốt thêm cho 13.2 (14/11): màu thương hiệu Primary `#2563EB` theo ui-gu
 Chốt thêm cho 13.3 (14/11): trang xem trước `/playground` làm sớm, tối giản, ở bước 13.3 (bước 13.8 thêm Playwright, axe, catalog); `BaseStatus` chỉ nhận `variant`, bảng ánh xạ trạng thái nghiệp vụ ở `src/types/status.ts`; giữ `:focus-visible` toàn cục làm mức nền cộng tiện ích `focus-ring`; token riêng của component chỉ khi giá trị khác nhau giữa sáng và tối hoặc dùng nhiều nơi (hover dùng độ trong suốt); `BaseSelect` chỉ chọn đơn, tìm kiếm là `BaseCombobox` sau; `vue-i18n` và `vi.json` dựng sớm ở 13.3 để playground tuân `no-raw-text`.
 
 Chốt thêm cho 13.4 (14/11): `useToast` và store toast làm ở 13.4 (không chờ 13.6; 13.6 chỉ nối vào client API); sửa `BaseTabs` `overflow-y-hidden` ở đầu 13.4; viền `border-line` cho mọi lớp nổi; `useConfirm()` không để Promise treo (câu hỏi mới, đổi trang, host bị gỡ đều trả lời "không"); `BaseDrawer` có hướng trái và phải; `LoadingOverlay` bám bo góc (`rounded-[inherit]`); toast `z-60` trên hộp thoại `z-50`.
+
+Chốt thêm cho 13.5 (16/11): không dùng `@tanstack/vue-table`; `BaseTable` có sẵn `selectable` + `v-model:selected` (cột checkbox, chọn tất cả theo trang), thanh thao tác hàng loạt để module tự đặt; điện thoại chỉ cuộn ngang trong khung (dạng thẻ do module quyết); số dòng 10/20/50/100, mặc định 20, tối đa 100 như API; Back/Forward cập nhật bảng; cột hành động căn phải. Điều chỉnh khi làm: không có trạng thái "bỏ sắp xếp" (API đọc `sort` rỗng là mặc định), vòng bấm là tăng, giảm, về `defaultSort`.
 
 Quyết định kèm theo: P1-12 đánh dấu "Xong" được gộp vào commit đầu của P1-13.
 

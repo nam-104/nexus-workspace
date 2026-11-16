@@ -123,3 +123,15 @@ Ngưỡng: chữ thường 4,5:1; biểu tượng, viền điều khiển, vòng
 - **Hành vi chung (do `reka-ui` đảm nhận):** giữ focus trong hộp, Escape đóng, trả focus về phần tử đã mở, khoá cuộn nền, `aria-labelledby` trỏ tới tiêu đề.
 - **Hộp xác nhận** (`ConfirmDialog`, `useConfirm()`): thay hoàn toàn `window.confirm()`. Là `alertdialog`, focus rơi vào nút Huỷ, Escape huỷ, bấm nền **không** đóng. Câu hỏi bị trả lời "không" khi có câu hỏi mới, khi đổi trang hoặc khi `ConfirmHost` bị gỡ, nên Promise không bao giờ treo.
 - **Thông báo nổi** (`useToast()`): thành công và thông tin đọc lịch sự (`status`), cảnh báo và lỗi đọc ngay (`alert`); tự đóng sau 4 giây (cảnh báo 6, lỗi 8), `duration: 0` thì giữ đến khi đóng tay; tạm dừng khi trỏ chuột hoặc focus bàn phím vào; tối đa 5 thông báo.
+
+
+## 10. Bảng và phân trang
+
+- **`BaseTable` không tự lấy dữ liệu:** nhận `columns`, `rows`, `loading`, `error`, `sort`; trang cha lấy dữ liệu (vue-query) và truyền xuống. Bảng là thẻ `<table>` thật: `<caption>` ẩn mang tên bảng, tiêu đề cột `scope="col"`, ô nêu tên dòng (`rowHeader`) là `<th scope="row">`.
+- **Thứ tự trạng thái:** khung chờ (lần tải đầu, chưa có dòng) > lỗi (kèm nút Thử lại) > trống (chữ tuỳ chỉnh, slot `empty-action`) > dòng. Tải lại khi đã có dòng thì giữ dòng và phủ `LoadingOverlay`. Tiêu đề cột luôn hiện.
+- **Sắp xếp:** cột `sortable` có nút thật trong tiêu đề, `aria-sort` đúng, icon mũi tên (ẩn khỏi trình đọc). Một lần bấm: tăng, rồi giảm, rồi về thứ tự mặc định (`defaultSort`, phải khớp mặc định của API vì API đọc `sort` rỗng là "mặc định"). Nếu thứ tự mặc định chính là trạng thái sắp tới thì đảo chiều thay vì đứng yên. Bấm một cột thay cả chuỗi sắp xếp bằng cột đó.
+- **Chọn dòng:** `selectable` thêm cột checkbox, `v-model:selected` là danh sách khoá dòng. Ô chọn tất cả chỉ tác động các dòng của trang đang xem, giữ phần đã chọn ở trang khác; ô này ở trạng thái lưng chừng khi chọn một phần. Thanh thao tác hàng loạt do từng module tự đặt phía trên bảng.
+- **Điện thoại:** bảng cuộn ngang trong khung riêng, không làm trang cuộn ngang. Cột `sticky` (chỉ cột đầu) đứng yên với nền riêng, vạch ngăn và rộng tối đa `max-w-40` ở màn hẹp; khi có cột checkbox thì cả hai cùng cố định. Dạng thẻ do từng module quyết.
+- **Cột hành động:** `align: 'right'`, `hideLabel: true` (tiêu đề chỉ dành cho trình đọc), nội dung là `BaseIconButton` qua slot `cell-actions`.
+- **`BasePagination`:** đọc `current_page`, `per_page`, `total` của API (`{ data, meta }`), không tự đếm. Có "Hiển thị x–y trên N", Trước/Sau (nút khoá ở đầu và cuối), "Trang a / b" đọc lịch sự và chọn số dòng mỗi trang 10, 20, 50, 100 (mặc định 20, tối đa 100 như API).
+- **`useTableQuery()`:** trang, số dòng, sắp xếp và bộ lọc nằm trên URL theo đúng tên của API (`page`, `per_page`, `sort=-created_at,name`, `filter[status]=ACTIVE`) nên nút Back, F5 và đường dẫn chia sẻ giữ nguyên ngữ cảnh. Giá trị thiếu hoặc sai (`page=abc`, `per_page=15`, cột sắp xếp lạ) rơi về mặc định, không báo lỗi. Đổi bộ lọc, sắp xếp hay số dòng thì về trang 1. Giá trị mặc định không ghi lên URL; khoá không thuộc bảng (như `tab`) được giữ. `apiParams` trả đủ tham số để gửi API.

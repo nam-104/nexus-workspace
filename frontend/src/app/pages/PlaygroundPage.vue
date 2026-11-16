@@ -1,10 +1,12 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Eye, Lock, MoreHorizontal, Monitor, Moon, Pencil, Plus, Sun, Trash2, UserRound } from 'lucide-vue-next'
 import BaseAvatar from '@/components/data-display/BaseAvatar.vue'
 import EmptyState from '@/components/data-display/EmptyState.vue'
+import BasePagination from '@/components/data-display/BasePagination.vue'
 import BaseStatus from '@/components/data-display/BaseStatus.vue'
+import BaseTable from '@/components/data-display/BaseTable.vue'
 import LoadingOverlay from '@/components/feedback/LoadingOverlay.vue'
 import BaseBadge from '@/components/ui/BaseBadge.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
@@ -17,9 +19,12 @@ import BaseSelect from '@/components/ui/BaseSelect.vue'
 import BaseSkeleton from '@/components/ui/BaseSkeleton.vue'
 import BaseTabs from '@/components/ui/BaseTabs.vue'
 import { useConfirm } from '@/composables/useConfirm'
+import { useTableQuery } from '@/composables/useTableQuery'
 import { useTheme } from '@/composables/useTheme'
 import { useToast } from '@/composables/useToast'
 import { STATUS_VARIANT, statusVariant } from '@/types/status'
+import type { TableColumn } from '@/types/table'
+import { parseSort } from '@/utils/tableSort'
 
 // Developer-only preview of the shared components (route registered only when VITE_PLAYGROUND=true).
 const { t } = useI18n()
@@ -65,6 +70,71 @@ const departments = [
   { value: 'fin', label: t('playground.departmentFinance') },
   { value: 'closed', label: t('playground.departmentClosed'), disabled: true },
 ]
+
+// The table demo: 53 made-up people, filtered, sorted and cut into pages here in the browser. Page, size, sort and
+// filter are the real thing, in the URL, exactly as a module page keeps them.
+interface DemoPerson {
+  id: number
+  name: string
+  email: string
+  status: string
+}
+
+const DEMO_STATUSES = ['ACTIVE', 'INVITED', 'LEAVE', 'SUSPENDED']
+const ALL_STATUSES = 'ALL'
+
+const people: DemoPerson[] = Array.from({ length: 53 }, (_, index) => ({
+  id: index + 1,
+  name: `${t('playground.tablePerson')} ${String(index + 1).padStart(2, '0')}`,
+  email: `nhanvien${index + 1}@example.com`,
+  status: DEMO_STATUSES[index % DEMO_STATUSES.length] ?? 'ACTIVE',
+}))
+
+const tableColumns: TableColumn[] = [
+  { key: 'name', label: t('playground.tableName'), sortable: true, rowHeader: true, sticky: true },
+  { key: 'email', label: t('playground.tableEmail'), sortable: true },
+  { key: 'status', label: t('playground.tableStatus'), sortable: true },
+  { key: 'actions', label: t('playground.tableActions'), align: 'right', hideLabel: true },
+]
+
+const query = useTableQuery({ sortable: ['name', 'email', 'status'], filterable: ['status'], defaultSort: 'name' })
+const tableState = ref<'ready' | 'loading' | 'error' | 'empty'>('ready')
+const selected = ref<string[]>([])
+
+const statusOptions = [
+  { value: ALL_STATUSES, label: t('playground.tableAllStatuses') },
+  ...DEMO_STATUSES.map((code) => ({ value: code, label: t(`status.${code}`) })),
+]
+
+const tableStates = [
+  { value: 'ready', label: t('playground.tableStateReady') },
+  { value: 'loading', label: t('playground.tableStateLoading') },
+  { value: 'error', label: t('playground.tableStateError') },
+  { value: 'empty', label: t('playground.tableStateEmpty') },
+] as const
+
+const matching = computed(() => {
+  if (tableState.value === 'empty') return []
+  const status = query.filters.value.status
+  const found = status === undefined ? [...people] : people.filter((person) => person.status === status)
+  const terms = parseSort(query.sort.value)
+  return found.sort((a, b) => {
+    for (const { field, direction } of terms) {
+      const left = String(a[field as keyof DemoPerson])
+      const right = String(b[field as keyof DemoPerson])
+      const order = left.localeCompare(right, 'vi', { numeric: true })
+      if (order !== 0) return direction === 'asc' ? order : -order
+    }
+    return 0
+  })
+})
+
+const pageRows = computed(() => {
+  if (tableState.value === 'loading' || tableState.value === 'error') return []
+  const start = (query.page.value - 1) * query.perPage.value
+  return matching.value.slice(start, start + query.perPage.value)
+})
+
 const tabs = [
   { value: 'profile', label: t('playground.tabProfile') },
   { value: 'contract', label: t('playground.tabContract') },
@@ -229,6 +299,58 @@ const tabs = [
           <BaseButton size="sm" variant="secondary">{{ t('playground.edit') }}</BaseButton>
         </div>
       </LoadingOverlay>
+    </section>
+
+    <section class="flex flex-col gap-3">
+      <h2 class="text-xl font-semibold">{{ t('playground.tableSection') }}</h2>
+      <p class="text-base text-content-muted">{{ t('playground.tableUrlHint') }}</p>
+      <div class="flex flex-wrap items-end gap-3">
+        <div class="w-56">
+          <BaseSelect
+            :label="t('playground.tableFilter')"
+            :options="statusOptions"
+            :model-value="query.filters.value.status ?? ALL_STATUSES"
+            @update:model-value="(value) => query.setFilter('status', value === ALL_STATUSES ? null : value)"
+          />
+        </div>
+        <BaseButton variant="secondary" :icon-only="false" @click="query.reset()">{{ t('playground.tableReset') }}</BaseButton>
+        <div class="flex flex-wrap gap-1">
+          <BaseButton v-for="item in tableStates" :key="item.value" size="sm" :variant="tableState === item.value ? 'primary' : 'ghost'" @click="tableState = item.value">
+            {{ item.label }}
+          </BaseButton>
+        </div>
+      </div>
+      <p v-if="selected.length > 0" class="text-sm text-content-muted" role="status">{{ t('playground.tableSelected', { count: selected.length }) }}</p>
+      <BaseTable
+        v-model:selected="selected"
+        :label="t('playground.tableLabel')"
+        :columns="tableColumns"
+        :rows="pageRows"
+        :loading="tableState === 'loading'"
+        :error="tableState === 'error' ? t('playground.tableErrorMessage') : null"
+        :sort="query.sort.value"
+        default-sort="name"
+        selectable
+        :row-label="(row: DemoPerson) => row.name"
+        :empty-title="t('playground.emptyTitle')"
+        :empty-description="t('playground.emptyDescription')"
+        @update:sort="query.setSort"
+        @retry="tableState = 'ready'"
+      >
+        <template #cell-status="{ value }">
+          <BaseStatus :variant="statusVariant(String(value))" :label="t(`status.${value}`)" />
+        </template>
+        <template #cell-actions>
+          <BaseIconButton :icon="Pencil" :aria-label="t('playground.edit')" />
+        </template>
+      </BaseTable>
+      <BasePagination
+        :page="query.page.value"
+        :per-page="query.perPage.value"
+        :total="matching.length"
+        @update:page="query.setPage"
+        @update:per-page="query.setPerPage"
+      />
     </section>
 
     <section class="flex flex-col gap-3">
