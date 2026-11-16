@@ -1,6 +1,6 @@
 # Bằng chứng P1-13 · Nền tảng giao diện
 
-Trạng thái: **đang làm**. Bước 13.1 xong: CI xanh ở 316b4ca và 3acd5b2 (32 test, đúng bằng máy local). Bước 13.2 xong: CI xanh ở 6189f48 (150 test frontend, 887 backend, đúng bằng máy local). Bước 13.3 xong: CI xanh ở 6ed08be (247 test frontend, 887 backend, đúng bằng máy local); user đã xem tay giao diện. Bước 13.4 xong: CI xanh ở 0a3e065 (333 test frontend, 887 backend, đúng bằng máy local); user đã xem tay giao diện. Bước 13.5 xong: CI xanh ở 6393872 (443 test frontend, 887 backend, đúng bằng máy local); user đã xem tay bảng và phân trang. Bước 13.5b (Playwright, ảnh tự sinh, axe) xong cục bộ (chờ commit). Kế hoạch và quyết định: [p1-13-frontend-foundation-ke-hoach.md](../../plan/p1-13-frontend-foundation-ke-hoach.md).
+Trạng thái: **đang làm**. Bước 13.1 xong: CI xanh ở 316b4ca và 3acd5b2 (32 test, đúng bằng máy local). Bước 13.2 xong: CI xanh ở 6189f48 (150 test frontend, 887 backend, đúng bằng máy local). Bước 13.3 xong: CI xanh ở 6ed08be (247 test frontend, 887 backend, đúng bằng máy local); user đã xem tay giao diện. Bước 13.4 xong: CI xanh ở 0a3e065 (333 test frontend, 887 backend, đúng bằng máy local); user đã xem tay giao diện. Bước 13.5 xong: CI xanh ở 6393872 (443 test frontend, 887 backend, đúng bằng máy local); user đã xem tay bảng và phân trang. Bước 13.5b (Playwright, ảnh tự sinh, axe) xong: CI xanh ở e1036f0 (443 test frontend, 887 backend). Bước 13.6 (client API, đăng nhập, workspace, quyền, `GET /me/permissions`) xong cục bộ (chờ commit). Kế hoạch và quyết định: [p1-13-frontend-foundation-ke-hoach.md](../../plan/p1-13-frontend-foundation-ke-hoach.md).
 
 ## Bước 13.1 - Khởi tạo `frontend/` và công cụ chặn
 
@@ -239,5 +239,48 @@ Mới xem hai phần (điện thoại tối, phần cuối bảng và phân tran
 
 ### Chưa kiểm chứng
 
+- ~~CI của 13.5b~~: đã xanh ở e1036f0 (Frontend 443, Backend 887).
 - CI chưa chạy bước e2e: job Frontend của CI chỉ chạy `lint`, `type-check`, `test:unit`. Thêm `npm run test:e2e` vào CI (cần cài Chromium và các thư viện hệ thống ở runner) để cuối 13.8.
 - Ảnh ở thư mục `screenshots/playground/` được tạo lại mỗi lần chạy `test:e2e`, nên lệch dòng giữa các lần chạy nếu giao diện đổi: cần chạy lại và commit khi sửa giao diện.
+
+## Bước 13.6 - Client API, đăng nhập, workspace, quyền (và `GET /me/permissions`)
+
+### Backend
+
+- **`GET /api/v1/me/permissions`** (`Modules/Authorization`, `MyPermissionsController`): middleware `auth:sanctum`, `human`, `tenant`, **không** có `permission:` (mọi thành viên `ACTIVE` đều đọc được quyền của chính mình; người ngoài nhận 403 `not_a_member` từ `tenant`). Trả `{ data: { permissions: { "<mã quyền>": "<scope>" }, is_owner } }` từ `PermissionChecker::effective()` (owner có toàn bộ catalog ở `TENANT`), sắp theo mã, `permissions` luôn là **đối tượng** (`{}` khi không có vai trò, không phải `[]`), `Cache-Control: no-store`. Có trong Scribe (`@group Permissions`) và hợp đồng OpenAPI.
+- **CORS:** thêm `Retry-After` vào `exposed_headers` để trình duyệt đọc được thời gian chờ của 429 khi SPA và API khác origin.
+- **Test Pest mới (16; tổng 903, trước đó 887):** `tests/Auth/MyPermissionsTest.php` (owner có đủ catalog ở TENANT và `is_owner`; admin so với member; quyền công bố khớp quyết định thật của `GET /roles` và `POST /roles` cho admin, member và không vai trò; `{}` thay vì `[]`; cộng quyền nhiều vai trò; đổi vai trò thấy ngay ở lần gọi sau; chỉ đọc theo workspace của header; người ngoài 403; thiếu workspace 400; chưa đăng nhập 401; token tích hợp 403; phiên cookie; `no-store`) và 1 ca CORS ở `SecurityBaselineTest`. `composer lint` (Pint, PHPStan, Deptrac) và nhóm `contract` xanh.
+
+### Frontend
+
+- **`services/http` (`createHttpClient`, mặc định `http`):** `fetch` cùng origin tới `/api/v1`, cookie phiên (không giữ token trong JS). Ghi: lấy CSRF cookie nếu chưa có (song song dùng chung một lượt), gắn `X-XSRF-TOKEN` đã giải mã; **419 thì lấy cookie mới và gửi lại đúng một lần**. Gắn `X-Tenant-ID` (trừ yêu cầu `tenantless`: đăng nhập, `/me`, `/workspaces`), `X-Request-ID`, `Accept`. Lỗi thành `ApiError { status, code, message, fields, retryAfter, requestId }` (lỗi mạng là status 0, `network_error`; 204 trả `undefined`; AbortError đi qua nguyên vẹn). Móc theo loại lỗi: 401, 403 `not_a_member`, 403 `forbidden`, 400 `tenant_not_identified`, 429, 5xx và mạng; 422 và 409 để màn hình tự xử lý; `silent` tắt móc. Vite proxy thêm `/sanctum`.
+- **`services/api/auth.ts`:** `me`, `login`, `logout`, `workspaces`, `myPermissions`; kiểu ở `types/auth.ts`.
+- **`useAuth`** (Pinia): `unknown`, `guest`, `authed`; `bootstrap()` hỏi `/me` đúng một lần (401 là "chưa ai đăng nhập", lỗi khác cũng về `guest`, lỗi lập trình thì ném ra), `login`, `logout` (đăng xuất cục bộ kể cả khi gọi máy chủ lỗi; quên workspace đã nhớ), `clear` (401 ở bất cứ đâu; giữ workspace đã nhớ cho cùng người quay lại).
+- **`useTenant`:** danh sách workspace, chỉ cho chọn workspace `ACTIVE` mà tư cách thành viên cũng `ACTIVE`; nhớ lựa chọn ở `localStorage` (`nexus.tenant`, không phải bí mật); chỉ có một workspace thì tự chọn; lựa chọn đã nhớ mà không còn hợp lệ thì bỏ; `select`, `forget`, `reset`.
+- **`usePermission`:** `can`, `scopeOf`, `covers` (DEPARTMENT phủ TEAM), `canAny`, `canAll`, `load({ force })`, `reset`. **Mặc định từ chối** (bản đồ rỗng đến khi có câu trả lời), không nhận tên có sẵn trên mọi đối tượng (`constructor`, `__proto__`); đổi workspace thì **xoá ngay (đồng bộ)** rồi đọc quyền mới, bỏ câu trả lời của workspace cũ; làm mới sau 403 giữ quyền cũ đến khi có quyền mới.
+- **Router:** `meta.access` (`public`, `guest`, `user`, `tenant` là mặc định) và `meta.permission` (một mã hoặc nhiều mã, đủ một trong số đó); guard (`app/router/guards.ts`) chờ biết ai đăng nhập, workspace và quyền **trước khi** hiện trang; chuyển về `/login`, `/workspaces` hoặc `/403` kèm `redirect`; `safeRedirect` chỉ nhận đường dẫn nội bộ. Các trang khung `PlaceholderPage` cho `/login`, `/forgot-password`, `/reset-password`, `/workspaces`, `/403`, 404 (giao diện thật ở P1-14).
+- **`app/setupHttp.ts`:** nối móc với phần còn lại: 401 thì xoá người dùng và về đăng nhập (bỏ qua 401 của `/me` đầu tiên và trang công khai), `not_a_member` hoặc `tenant_not_identified` thì quên workspace và về chọn, 403 thì thông báo và đọc lại quyền, 429 thì cảnh báo kèm số giây, 5xx và mạng thì báo lỗi; đổi workspace thì huỷ và xoá cache vue-query; đăng xuất thì xoá cache. `main.ts` dựng `QueryClient` chỉ thử lại lỗi 5xx.
+- Không thêm gói mới. `vi.json` thêm khoá `errors.*`, `shell.*`.
+
+### Test mới (173; tổng 616)
+
+`http.test.ts` 51 (cơ bản, tiêu đề workspace, CSRF kể cả 419 và dùng chung, lỗi, móc, Retry-After), `useAuth.test.ts` 12, `useTenant.test.ts` 18, `usePermission.test.ts` 25 (mặc định từ chối, tên có sẵn trên đối tượng, phủ scope, đổi workspace, câu trả lời cũ), `guards.test.ts` 27, `setupHttp.test.ts` 21 (móc với mạng giả), `redirect.test.ts` 19.
+
+### Kiểm tra (cục bộ)
+
+- Frontend: `npm run lint`, `type-check`, `build` sạch; `test:unit` **616 đạt** (trước đó 443; ước lượng 80 đến 100, vượt vì các ca `it.each`); `test:e2e` 15 đạt; `npm audit --omit=dev` 0 lỗ hổng.
+- Backend: `pest` **903 đạt**; `composer lint` và nhóm `contract` xanh.
+
+### Làm hỏng có chủ đích (64 phép trên mã frontend)
+
+- Bị bắt ngay (60), gồm: không lấy CSRF trước khi ghi; không gửi lại sau 419; token không giải mã; so tên cookie theo đuôi; CSRF không dùng chung; `not_a_member` đi nhầm sang `forbidden`; mọi 400 coi là workspace sai; lỗi mạng không móc; `silent` bị bỏ qua; AbortError thành lỗi mạng; `Retry-After` không kiểm; chọn workspace cũ đã đóng; tự chọn khi có nhiều; thành viên chỉ được mời vẫn "đủ điều kiện"; `select` nhận bất kỳ; tải workspace không dùng chung; tải lỗi mà trông như xong; tên có sẵn trên đối tượng được nhận; dùng câu trả lời cũ của workspace khác; làm mới khoá hết quyền; đổi workspace giữ quyền cũ; xoá không đồng bộ; scope không phủ chính nó; luôn đọc lại; tải không dùng chung; tải khi không có workspace; nuốt lỗi lập trình; không quên workspace khi đăng xuất; `bootstrap` hỏi lại; trang công khai cũng hỏi ai đăng nhập; trang đăng nhập mở cho người đã đăng nhập; khách vào được trang cần người dùng; trang `user` đi tải workspace; không tải workspace hoặc quyền; "một trong" thành "tất cả"; nhớ cả đích là trang chủ; không nhận ra phiên hết hạn hoặc workspace bị từ chối; 401 đầu tiên xoá phiên; chuyển trang công khai; `not_a_member` giữ workspace; 403 không đọc lại quyền hoặc không báo; sai chữ 429 hoặc 5xx; cache giữ khi đổi workspace; truy vấn không bị huỷ; cache xoá cả khi đăng nhập; tiêu đề workspace không bao giờ gửi; `redirect` nhận `//` hoặc dấu `\` hoặc đường dẫn tương đối hoặc mảng.
+- **Bị bỏ lọt ban đầu, đã bổ sung test rồi bắt (2):** gửi token CSRF cả khi đọc (thêm ca "đọc không gửi token dù có cookie"), guard không nhận ra workspace bị từ chối giữa chừng (câu trả lời từ chối đến sau khi guard đã thấy workspace; nâng test cho đúng thứ tự).
+- **Tương đương, đã gỡ điều kiện thừa (2):** `status === 'ready'` trong `can()` (bản đồ rỗng đến khi có câu trả lời nên không đổi kết quả) và lời gọi `usePermission().reset()` trong `useAuth.clear()` (đặt lại workspace đã làm kho quyền tự xoá qua theo dõi đồng bộ).
+- Một phép (`user page loads workspaces`) làm vòng chuyển hướng vô hạn nên vitest treo; đã tính là bị bắt (treo là thất bại) và chương trình chạy thử được sửa để tự dừng sau 90 giây.
+
+### Chưa kiểm chứng
+
+- CI (job Frontend, số test phải là 616; Backend 903).
+- Chưa chạy với backend thật: cookie, CSRF, 419 và 429 mới thử trên mạng giả và trên test Pest từng đầu. Cần thử tay đăng nhập thật khi P1-14 có màn hình, hoặc chạy `npm run dev` cùng backend và gọi `http` từ console.
+- Cookie `XSRF-TOKEN` phụ thuộc cấu hình `SESSION_DOMAIN` và `SANCTUM_STATEFUL_DOMAINS` ở môi trường triển khai: chưa kiểm.
+- Chưa có màn hình thật cho `/login`, `/workspaces`, `/403` (P1-14).

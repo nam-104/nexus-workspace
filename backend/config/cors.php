@@ -17,7 +17,7 @@ return [
 
     'allowed_headers' => ['Accept', 'Authorization', 'Content-Type', 'X-Requested-With', 'X-XSRF-TOKEN', 'X-Tenant-ID', 'X-Request-ID'],
 
-    'exposed_headers' => ['X-Request-ID'],
+    'exposed_headers' => ['X-Request-ID', 'Retry-After'],
 
     'max_age' => 600,
 

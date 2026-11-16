@@ -63,6 +63,12 @@ it('lets the browser read the request id of a cross-origin answer', function () 
     expect((string) $response->headers->get('Access-Control-Expose-Headers'))->toContain('X-Request-ID');
 })->group('sec');
 
+it('lets the browser read how long to wait after a rate-limited cross-origin answer', function () {
+    $response = Http::send('GET', '/api/v1/ping-tenant', ['Origin' => SPA_ORIGIN]);
+
+    expect((string) $response->headers->get('Access-Control-Expose-Headers'))->toContain('Retry-After');
+})->group('sec');
+
 it('hashes passwords with Argon2id by default, and only that', function () {
     $hash = Hash::make('correct horse battery staple');
 

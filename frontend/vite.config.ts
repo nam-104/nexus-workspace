@@ -17,6 +17,8 @@ export default defineConfig(({ command }) => ({
     // Same origin as the SPA, so the session cookie and CSRF work without CORS in development.
     proxy: {
       '/api': { target: process.env.VITE_BACKEND_URL ?? 'http://localhost:8000', changeOrigin: false },
+      // The CSRF cookie of the cookie session is issued outside /api/v1.
+      '/sanctum': { target: process.env.VITE_BACKEND_URL ?? 'http://localhost:8000', changeOrigin: false },
     },
   },
   test: {

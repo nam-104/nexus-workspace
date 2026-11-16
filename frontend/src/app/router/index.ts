@@ -1,13 +1,25 @@
 import { createRouter, createWebHistory, type RouteRecordRaw } from 'vue-router'
 import { cancelPendingConfirm } from '@/composables/useConfirm'
 
-const routes: RouteRecordRaw[] = [{ path: '/', name: 'home', component: () => import('@/app/pages/HomePage.vue') }]
+const placeholder = () => import('@/app/pages/PlaceholderPage.vue')
+
+// Every route declares who may open it in meta.access (see types/router.d.ts); the guard in guards.ts enforces it.
+const routes: RouteRecordRaw[] = [
+  { path: '/', name: 'home', component: () => import('@/app/pages/HomePage.vue') },
+  { path: '/login', name: 'login', component: placeholder, meta: { access: 'guest', titleKey: 'shell.login' } },
+  { path: '/forgot-password', name: 'forgot-password', component: placeholder, meta: { access: 'public', titleKey: 'shell.forgotPassword' } },
+  { path: '/reset-password', name: 'reset-password', component: placeholder, meta: { access: 'public', titleKey: 'shell.resetPassword' } },
+  { path: '/workspaces', name: 'workspaces', component: placeholder, meta: { access: 'user', titleKey: 'shell.workspaces' } },
+  { path: '/403', name: 'forbidden', component: placeholder, meta: { access: 'user', titleKey: 'shell.forbidden' } },
+]
 
 // Developer preview of the shared components. The condition is a build-time constant, so the page and its chunk are
 // left out of a production build.
 if (import.meta.env.VITE_PLAYGROUND === 'true') {
-  routes.push({ path: '/playground', name: 'playground', component: () => import('@/app/pages/PlaygroundPage.vue') })
+  routes.push({ path: '/playground', name: 'playground', component: () => import('@/app/pages/PlaygroundPage.vue'), meta: { access: 'public' } })
 }
+
+routes.push({ path: '/:pathMatch(.*)*', name: 'not-found', component: placeholder, meta: { access: 'public', titleKey: 'shell.notFound' } })
 
 export const router = createRouter({ history: createWebHistory(), routes })
 

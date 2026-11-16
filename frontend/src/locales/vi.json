@@ -6,6 +6,22 @@
     "dismiss": "Đóng thông báo",
     "notifications": "Thông báo"
   },
+  "errors": {
+    "forbidden": "Bạn không có quyền thực hiện thao tác này.",
+    "rateLimited": "Bạn thao tác quá nhanh. Thử lại sau {seconds} giây.",
+    "rateLimitedNoWait": "Bạn thao tác quá nhanh. Vui lòng thử lại sau ít phút.",
+    "server": "Máy chủ gặp sự cố. Vui lòng thử lại.",
+    "network": "Không kết nối được tới máy chủ. Kiểm tra mạng rồi thử lại."
+  },
+  "shell": {
+    "login": "Đăng nhập",
+    "forgotPassword": "Quên mật khẩu",
+    "resetPassword": "Đặt lại mật khẩu",
+    "workspaces": "Chọn không gian làm việc",
+    "forbidden": "Bạn không có quyền xem trang này",
+    "notFound": "Không tìm thấy trang",
+    "comingSoon": "Màn hình này sẽ có ở bước sau."
+  },
   "pagination": {
     "label": "Phân trang",
     "previous": "Trang trước",
