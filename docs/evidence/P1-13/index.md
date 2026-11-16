@@ -1,6 +1,6 @@
 # Bằng chứng P1-13 · Nền tảng giao diện
 
-Trạng thái: **đang làm**. Bước 13.1 xong: CI xanh ở 316b4ca và 3acd5b2 (32 test, đúng bằng máy local). Bước 13.2 xong: CI xanh ở 6189f48 (150 test frontend, 887 backend, đúng bằng máy local). Bước 13.3 xong cục bộ (chờ commit và CI). Kế hoạch và quyết định: [p1-13-frontend-foundation-ke-hoach.md](../../plan/p1-13-frontend-foundation-ke-hoach.md).
+Trạng thái: **đang làm**. Bước 13.1 xong: CI xanh ở 316b4ca và 3acd5b2 (32 test, đúng bằng máy local). Bước 13.2 xong: CI xanh ở 6189f48 (150 test frontend, 887 backend, đúng bằng máy local). Bước 13.3 xong: CI xanh ở 6ed08be (247 test frontend, 887 backend, đúng bằng máy local); user đã xem tay giao diện. Bước 13.4 xong cục bộ (chờ commit và CI). Kế hoạch và quyết định: [p1-13-frontend-foundation-ke-hoach.md](../../plan/p1-13-frontend-foundation-ke-hoach.md).
 
 ## Bước 13.1 - Khởi tạo `frontend/` và công cụ chặn
 
@@ -127,5 +127,48 @@ BaseButton 16, BaseIconButton 7, BaseInput 11, BaseSelect 11, BaseTooltip 5, Bas
 
 ### Chưa kiểm chứng
 
-- CI (job Frontend, số test phải là 247).
+- ~~CI (job Frontend, số test phải là 247)~~: đã xanh ở 6ed08be (Frontend 247, Backend 887).
+- **Xem tay (14/11, do user thực hiện, ảnh do user chụp để review, chưa nằm trong repo):** user xem `/playground` ở chế độ sáng và tối, báo giao diện đạt (khoảng cách, chữ, viền, focus, lỗi); phát hiện hai mũi tên cuộn dọc cạnh hàng tab (`BaseTabs`: `overflow-x-auto` làm `overflow-y` thành `auto`), sẽ sửa bằng `overflow-y-hidden` ở đầu bước 13.4. Phần dưới là ghi chú ban đầu của phiên làm việc (không mở được trình duyệt):
 - **Chưa xem tay giao diện trên trình duyệt** và chưa có ảnh: môi trường này không mở được trình duyệt, Playwright thuộc bước 13.8. Cần xem `/playground` bằng `npm run dev` ở sáng/tối, 375px và 1280px; cụ thể kiểm bóng đổ ở chế độ tối (góp ý của user), khoảng cách và focus.
+
+
+## Bước 13.4 - Hộp thoại, ngăn kéo, menu, xác nhận, thông báo, vùng tải, trạng thái trống
+
+### Thay đổi
+
+- **Sửa lỗi 13.3:** `BaseTabs` thêm `overflow-y-hidden` (thanh cuộn dọc nhỏ cạnh hàng tab do `overflow-x-auto` kéo theo `overflow-y: auto` và gạch chân `-mb-px` cao hơn khung nửa pixel); có test.
+- **Component mới:**
+  - `ui/BaseDialog`, `ui/BaseDrawer` (`side` trái hoặc phải; trái cho menu điện thoại ở 13.7, phải cho chi tiết, sửa nhanh, bộ lọc), `ui/BaseDropdown` (`reka-ui`): tiêu đề là `DialogTitle` (đặt `aria-labelledby`), mô tả tuỳ chọn, nút đóng có tên truy cập truyền qua prop `closeLabel` (không chữ cứng), slot `footer`; Dialog có `closeOnOverlay` và ba cỡ.
+  - `feedback/ConfirmDialog` (`alertdialog`: focus vào nút Huỷ, Escape huỷ, bấm nền **không** đóng, nút xác nhận đỏ khi `danger`, trạng thái `loading`), `feedback/ConfirmHost` (gắn một lần ở `App.vue`), `feedback/ToastContainer` + `feedback/ToastItem`, `feedback/LoadingOverlay` (bọc một vùng; nội dung bên dưới `inert`, `aria-busy`, nhãn đọc được, `rounded-[inherit]`), `data-display/EmptyState` (icon, tiêu đề, mô tả, slot hành động).
+- **Composable:** `useConfirm()` (`confirm()` trả `Promise<boolean>`, thay hẳn `window.confirm()`) và `useToast()` + store (kéo từ 13.6 sang 13.4 theo quyết định của user). Câu hỏi bị trả lời "không" khi có câu hỏi mới, khi `ConfirmHost` bị gỡ và khi đổi trang (`router.afterEach(cancelPendingConfirm)` đặt ngay trong `app/router/index.ts`), nên Promise không treo (góp ý của user).
+- **Thông báo:** bốn loại, thành công và thông tin là `status`, cảnh báo và lỗi là `alert`, mỗi loại có icon riêng; tự đóng sau 4 giây (cảnh báo 6, lỗi 8), `duration: 0` thì giữ đến khi đóng tay; tạm dừng khi trỏ chuột hoặc focus bàn phím vào rồi chạy tiếp với thời gian còn lại; tối đa 5 (bỏ cái cũ nhất). `ToastContainer` ở `z-60` trên hộp thoại `z-50` (góp ý của user). Dòng lint `no-static-element-interactions` được tắt có chủ đích đúng một dòng ở `ToastItem` (tay nghe chỉ để tạm dừng bộ đếm, không phải điều khiển).
+- Mọi lớp nổi có `border border-line` kèm bóng đổ (góp ý của user về chế độ tối). `design-system.md` thêm mục 9 (thứ tự lớp, viền, hành vi chung, xác nhận, thông báo).
+- `/playground` thêm phần hộp thoại, hai ngăn kéo, menu, hộp xác nhận (hiện kết quả), bốn loại thông báo, vùng tải bật tắt và trạng thái trống; `vi.json` thêm khoá `common.*` và `playground.*`.
+- Không thêm gói mới (`reka-ui` đã cài ở 13.3).
+
+### Test mới (86; tổng 333)
+
+`overlays.test.ts` 37 (Dialog và Drawer dùng chung 9 ca: đóng khi chưa mở, tên theo tiêu đề, mô tả, nội dung và footer, nút đóng có tên, Escape đóng và trả focus, focus vào trong, nền, `z-50`, viền; Dialog: bấm nền, `closeOnOverlay`, ba cỡ, khoá cuộn nền; Drawer: hai hướng và mặc định; Dropdown: 8 ca), `feedback.test.ts` 48 (ConfirmDialog 10, `useConfirm` + host 11 gồm câu hỏi mới thay câu cũ, đổi trang, host bị gỡ; `useToast` 6; `ToastContainer` 15 gồm tạm dừng bằng chuột và bàn phím với đồng hồ giả; LoadingOverlay 5; EmptyState 4), 1 ca `BaseTabs`, playground cập nhật 13 tiêu đề.
+
+### Kiểm tra (cục bộ)
+
+`npm run lint`, `npm run type-check`, `npm run build` sạch; `npm run test:unit` **333 test đạt** (trước đó 247; ước lượng trước 330 đến 370). `npm audit --omit=dev`: 0 lỗ hổng.
+
+### Làm hỏng có chủ đích (41 phép, 40 bị bắt)
+
+Tabs có lại thanh cuộn dọc; Dialog bỏ qua `closeOnOverlay`, tiêu đề không phải tiêu đề, nút đóng không tên, `z-index` sai, mất viền, cỡ md sai; Drawer trái nằm bên phải, hướng mặc định sai, nút đóng không tên; Dropdown cho chọn mục khoá, phát tên thay vì giá trị, mục nguy hiểm không tô màu, mất viền; ConfirmDialog không bao giờ đỏ, Escape không huỷ, nút Huỷ dùng được khi đang tải; `useConfirm` để câu cũ treo, không xoá câu hỏi sau khi trả lời; `ConfirmHost` bị gỡ vẫn để Promise treo, nhãn Huỷ mặc định sai; toast không giới hạn, lỗi chỉ 3 giây, id trùng, chuột hoặc focus không tạm dừng, tiếp tục từ đầu thay vì thời gian còn lại, toast giữ lâu vẫn tự đóng, lỗi không đọc là `alert`, nút đóng không hoạt động, vùng nằm dưới hộp thoại, vùng không tên; LoadingOverlay không `inert`, góc lồi, không `aria-busy`, không đọc nhãn; EmptyState tiêu đề không phải heading, bỏ qua icon riêng; đổi trang không huỷ câu hỏi.
+
+- **Bị bắt ban đầu nhưng yếu, đã bổ sung test rồi bắt:** toast dưới hộp thoại (phép đầu tiên sửa nhầm dòng chú thích; chạy lại đúng lớp), icon riêng của EmptyState (so với icon mặc định cùng họ `lucide`, đổi sang so tên `lucide-inbox` và `lucide-users`), đổi trang huỷ câu hỏi (dây nối ở `main.ts` không có test; chuyển vào `app/router/index.ts` và thêm test điều hướng thật).
+- **Không bị bắt (1):** bỏ `@open-auto-focus` của ConfirmDialog (focus vào Huỷ). `reka-ui` mặc định đưa focus vào phần tử có thể focus đầu tiên, và Huỷ đang đứng trước; giữ đoạn mã tường minh để vẫn đúng khi đổi thứ tự nút.
+
+### Quyết định nhỏ khi làm
+
+- Trong jsdom `reka-ui` chỉ phản ứng với Escape sau lần bấm chuột đầu tiên bên trong lớp (người dùng thật luôn đã bấm hoặc gõ phím để mở); test dùng hàm hỗ trợ bấm trước rồi gửi Escape ở `window`. Playwright kiểm Escape thật ở 13.8.
+- `useToast().toasts` và `useConfirm().pending` là ref chỉ đọc (trong template tự bỏ `.value`).
+- `ConfirmDialog` dùng `AlertDialog` của `reka-ui`: bấm nền không đóng là hành vi của loại hộp này, chọn có chủ đích cho thao tác nguy hiểm.
+- `LoadingOverlay` bọc nội dung bằng slot (không phủ lên phần tử cha tuỳ ý) để tự đặt `inert` và `aria-busy` được.
+
+### Chưa kiểm chứng
+
+- CI (job Frontend, số test phải là 333).
+- Chưa xem tay ở trình duyệt: cần xem `/playground` (hộp thoại, hai ngăn kéo, menu, xác nhận, bốn thông báo, vùng tải, trạng thái trống) ở sáng/tối và 375px; đặc biệt viền lớp nổi ở chế độ tối, toast trên hộp thoại, bố cục ngăn kéo trên màn hẹp, và tooltip trên nút khoá.

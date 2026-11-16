@@ -113,3 +113,13 @@ Ngưỡng: chữ thường 4,5:1; biểu tượng, viền điều khiển, vòng
 1. Thêm vào **cả hai** khối của `tokens.css`; thêm ánh xạ ở `theme.css` nếu cần class Tailwind.
 2. Nếu token mang chữ hoặc ranh giới điều khiển, thêm cặp tương phản vào `tests/tokens/contrast.test.ts`.
 3. Cập nhật bảng ở tài liệu này (sinh lại từ `tokens.css`).
+
+
+## 9. Lớp nổi (overlay)
+
+- **Thứ tự lớp (`z-index`):** trang < vùng phủ cục bộ (`LoadingOverlay`, `z-10`) < hộp thoại, ngăn kéo, menu, popover, tooltip (`z-50`) < thông báo nổi (`ToastContainer`, `z-60`). Thông báo luôn nằm trên hộp thoại để lỗi phát sinh trong hộp thoại không bị che.
+- **Viền cho mọi lớp nổi:** `border border-line` cùng `shadow-md` hoặc `shadow-lg`. Ở chế độ tối bóng đổ gần như không thấy trên nền navy, viền mới là thứ tách lớp nổi khỏi nền.
+- **Lớp phủ sau hộp thoại:** `bg-overlay`. Vùng phủ cục bộ dùng `bg-surface/70` và `rounded-[inherit]` để bám bo góc của khung chứa.
+- **Hành vi chung (do `reka-ui` đảm nhận):** giữ focus trong hộp, Escape đóng, trả focus về phần tử đã mở, khoá cuộn nền, `aria-labelledby` trỏ tới tiêu đề.
+- **Hộp xác nhận** (`ConfirmDialog`, `useConfirm()`): thay hoàn toàn `window.confirm()`. Là `alertdialog`, focus rơi vào nút Huỷ, Escape huỷ, bấm nền **không** đóng. Câu hỏi bị trả lời "không" khi có câu hỏi mới, khi đổi trang hoặc khi `ConfirmHost` bị gỡ, nên Promise không bao giờ treo.
+- **Thông báo nổi** (`useToast()`): thành công và thông tin đọc lịch sự (`status`), cảnh báo và lỗi đọc ngay (`alert`); tự đóng sau 4 giây (cảnh báo 6, lỗi 8), `duration: 0` thì giữ đến khi đóng tay; tạm dừng khi trỏ chuột hoặc focus bàn phím vào; tối đa 5 thông báo.

@@ -61,6 +61,12 @@ describe('BaseTabs', () => {
     expect(wrapper.emitted('update:modelValue')).toBeUndefined()
   })
 
+  it('scrolls sideways only, with no vertical scrollbar from the overlapping underline', () => {
+    const classes = tabs().get('[role="tablist"]').classes()
+    expect(classes).toContain('overflow-x-auto')
+    expect(classes).toContain('overflow-y-hidden')
+  })
+
   it('marks the active tab with the primary colour', () => {
     expect(tabs().get('[role="tab"][aria-selected="true"]').classes()).toContain('data-[state=active]:border-primary')
   })

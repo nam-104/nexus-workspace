@@ -1,17 +1,24 @@
 <script setup lang="ts">
 import { ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { Monitor, Moon, Pencil, Plus, Sun, Trash2 } from 'lucide-vue-next'
+import { Eye, Lock, MoreHorizontal, Monitor, Moon, Pencil, Plus, Sun, Trash2, UserRound } from 'lucide-vue-next'
 import BaseAvatar from '@/components/data-display/BaseAvatar.vue'
+import EmptyState from '@/components/data-display/EmptyState.vue'
 import BaseStatus from '@/components/data-display/BaseStatus.vue'
+import LoadingOverlay from '@/components/feedback/LoadingOverlay.vue'
 import BaseBadge from '@/components/ui/BaseBadge.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
+import BaseDialog from '@/components/ui/BaseDialog.vue'
+import BaseDrawer from '@/components/ui/BaseDrawer.vue'
+import BaseDropdown from '@/components/ui/BaseDropdown.vue'
 import BaseIconButton from '@/components/ui/BaseIconButton.vue'
 import BaseInput from '@/components/ui/BaseInput.vue'
 import BaseSelect from '@/components/ui/BaseSelect.vue'
 import BaseSkeleton from '@/components/ui/BaseSkeleton.vue'
 import BaseTabs from '@/components/ui/BaseTabs.vue'
+import { useConfirm } from '@/composables/useConfirm'
 import { useTheme } from '@/composables/useTheme'
+import { useToast } from '@/composables/useToast'
 import { STATUS_VARIANT, statusVariant } from '@/types/status'
 
 // Developer-only preview of the shared components (route registered only when VITE_PLAYGROUND=true).
@@ -22,6 +29,29 @@ const name = ref('')
 const email = ref('an@')
 const department = ref<string | undefined>(undefined)
 const tab = ref('profile')
+const dialogOpen = ref(false)
+const drawerSide = ref<'left' | 'right' | null>(null)
+const loading = ref(true)
+const answer = ref('')
+
+const toast = useToast()
+const { confirm } = useConfirm()
+
+async function askDelete(): Promise<void> {
+  const confirmed = await confirm({ title: t('playground.askDeleteTitle'), message: t('playground.askDeleteMessage'), danger: true, confirmLabel: t('playground.menuDelete') })
+  answer.value = confirmed ? t('playground.answerYes') : t('playground.answerNo')
+}
+
+function onMenu(value: string): void {
+  if (value === 'delete') void askDelete()
+}
+
+const menuItems = [
+  { value: 'view', label: t('playground.menuView'), icon: Eye },
+  { value: 'edit', label: t('playground.menuEdit'), icon: Pencil },
+  { value: 'lock', label: t('playground.menuLocked'), icon: Lock, disabled: true },
+  { value: 'delete', label: t('playground.menuDelete'), icon: Trash2, danger: true },
+]
 
 const themes = [
   { mode: 'light', icon: Sun },
@@ -140,6 +170,74 @@ const tabs = [
         <template #contract>{{ t('playground.tabContractBody') }}</template>
         <template #history>{{ t('playground.tabHistoryBody') }}</template>
       </BaseTabs>
+    </section>
+
+    <section class="flex flex-col gap-3">
+      <h2 class="text-xl font-semibold">{{ t('playground.overlays') }}</h2>
+      <div class="flex flex-wrap items-center gap-2">
+        <BaseButton variant="secondary" @click="dialogOpen = true">{{ t('playground.openDialog') }}</BaseButton>
+        <BaseButton variant="secondary" @click="drawerSide = 'right'">{{ t('playground.openRight') }}</BaseButton>
+        <BaseButton variant="secondary" @click="drawerSide = 'left'">{{ t('playground.openLeft') }}</BaseButton>
+        <BaseDropdown :items="menuItems" @select="onMenu">
+          <BaseIconButton :icon="MoreHorizontal" :aria-label="t('playground.menuLabel')" variant="secondary" />
+        </BaseDropdown>
+      </div>
+      <BaseDialog v-model:open="dialogOpen" :title="t('playground.dialogTitle')" :description="t('playground.dialogDescription')" :close-label="t('common.close')">
+        <p>{{ t('playground.dialogBody') }}</p>
+        <BaseInput class="mt-4" :label="t('playground.name')" />
+        <template #footer>
+          <BaseButton variant="secondary" @click="dialogOpen = false">{{ t('common.cancel') }}</BaseButton>
+          <BaseButton @click="dialogOpen = false">{{ t('playground.save') }}</BaseButton>
+        </template>
+      </BaseDialog>
+      <BaseDrawer
+        :open="drawerSide !== null"
+        :side="drawerSide ?? 'right'"
+        :title="t('playground.drawerTitle')"
+        :close-label="t('common.close')"
+        @update:open="drawerSide = null"
+      >
+        <p>{{ t('playground.drawerBody') }}</p>
+      </BaseDrawer>
+    </section>
+
+    <section class="flex flex-col gap-3">
+      <h2 class="text-xl font-semibold">{{ t('playground.confirmation') }}</h2>
+      <div class="flex flex-wrap items-center gap-3">
+        <BaseButton variant="danger" @click="askDelete">{{ t('playground.askDelete') }}</BaseButton>
+        <p v-if="answer" role="status">{{ answer }}</p>
+      </div>
+    </section>
+
+    <section class="flex flex-col gap-3">
+      <h2 class="text-xl font-semibold">{{ t('playground.toasts') }}</h2>
+      <div class="flex flex-wrap items-center gap-2">
+        <BaseButton variant="secondary" @click="toast.success(t('playground.toastSuccess'))">{{ t('playground.toastShowSuccess') }}</BaseButton>
+        <BaseButton variant="secondary" @click="toast.error(t('playground.toastError'))">{{ t('playground.toastShowError') }}</BaseButton>
+        <BaseButton variant="secondary" @click="toast.warning(t('playground.toastWarning'))">{{ t('playground.toastShowWarning') }}</BaseButton>
+        <BaseButton variant="secondary" @click="toast.info(t('playground.toastInfo'))">{{ t('playground.toastShowInfo') }}</BaseButton>
+      </div>
+    </section>
+
+    <section class="flex flex-col gap-3">
+      <h2 class="text-xl font-semibold">{{ t('playground.loadingSection') }}</h2>
+      <BaseButton variant="secondary" class="self-start" @click="loading = !loading">{{ t('playground.toggleLoading') }}</BaseButton>
+      <LoadingOverlay :active="loading" :label="t('playground.loadingLabel')" class="rounded-lg border border-line bg-surface-raised">
+        <div class="flex items-center gap-3 p-4">
+          <BaseAvatar name="Trần Thị Bích" />
+          <span>{{ t('playground.loadingBody') }}</span>
+          <BaseButton size="sm" variant="secondary">{{ t('playground.edit') }}</BaseButton>
+        </div>
+      </LoadingOverlay>
+    </section>
+
+    <section class="flex flex-col gap-3">
+      <h2 class="text-xl font-semibold">{{ t('playground.empty') }}</h2>
+      <div class="rounded-lg border border-line bg-surface-raised">
+        <EmptyState :title="t('playground.emptyTitle')" :description="t('playground.emptyDescription')" :icon="UserRound">
+          <template #action><BaseButton :icon-only="false">{{ t('playground.emptyAction') }}</BaseButton></template>
+        </EmptyState>
+      </div>
     </section>
   </main>
 </template>

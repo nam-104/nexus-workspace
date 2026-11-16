@@ -23,7 +23,7 @@ function onUpdate(value: unknown): void {
 
 <template>
   <TabsRoot :model-value="modelValue" @update:model-value="onUpdate">
-    <TabsList :aria-label="label" class="flex gap-1 overflow-x-auto border-b border-line">
+    <TabsList :aria-label="label" class="flex gap-1 overflow-x-auto overflow-y-hidden border-b border-line">
       <TabsTrigger
         v-for="item in items"
         :key="item.value"

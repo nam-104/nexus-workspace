@@ -7,9 +7,9 @@ import { STATUS_VARIANT } from '@/types/status'
 describe('playground page', () => {
   const wrapper = mount(PlaygroundPage, { global: { plugins: [i18n] }, attachTo: document.body })
 
-  it('shows every shared component of this step', () => {
+  it('shows every shared component of the steps so far', () => {
     const headings = wrapper.findAll('h2').map((heading) => heading.text())
-    expect(headings).toEqual(['Nút', 'Nút biểu tượng', 'Ô nhập', 'Lựa chọn', 'Huy hiệu và trạng thái', 'Ảnh đại diện', 'Khung chờ tải', 'Thẻ'])
+    expect(headings).toEqual(['Nút', 'Nút biểu tượng', 'Ô nhập', 'Lựa chọn', 'Huy hiệu và trạng thái', 'Ảnh đại diện', 'Khung chờ tải', 'Thẻ', 'Hộp thoại, ngăn kéo, menu', 'Hộp xác nhận', 'Thông báo nổi', 'Đang tải vùng nội dung', 'Trạng thái trống'])
   })
 
   it('shows no untranslated key', () => {

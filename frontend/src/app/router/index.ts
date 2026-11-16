@@ -1,4 +1,5 @@
 import { createRouter, createWebHistory, type RouteRecordRaw } from 'vue-router'
+import { cancelPendingConfirm } from '@/composables/useConfirm'
 
 const routes: RouteRecordRaw[] = [{ path: '/', name: 'home', component: () => import('@/app/pages/HomePage.vue') }]
 
@@ -9,3 +10,6 @@ if (import.meta.env.VITE_PLAYGROUND === 'true') {
 }
 
 export const router = createRouter({ history: createWebHistory(), routes })
+
+// A question left open when the user navigates away is answered "no", so its caller's promise settles.
+router.afterEach(cancelPendingConfirm)
