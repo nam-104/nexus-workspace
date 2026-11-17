@@ -61,4 +61,12 @@ describe('BaseIconButton', () => {
     expect(document.body.textContent).toContain('Edit')
     expect(document.body.querySelector('[role="tooltip"]')?.textContent).toContain('Edit')
   })
+
+  it('shows no tooltip when it is told not to, and is still named by its aria-label', async () => {
+    const wrapper = iconButton({ tooltip: false })
+    await wrapper.get('button').trigger('focus')
+    await new Promise((resolve) => setTimeout(resolve, 400))
+    expect(document.body.querySelector('[role="tooltip"]')).toBeNull()
+    expect(wrapper.get('button').attributes('aria-label')).toBe('Edit')
+  })
 })

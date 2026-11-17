@@ -6,6 +6,12 @@
     "dismiss": "Đóng thông báo",
     "notifications": "Thông báo"
   },
+  "app": {
+    "name": "Nexus Workspace"
+  },
+  "menu": {
+    "dashboard": "Tổng quan"
+  },
   "errors": {
     "forbidden": "Bạn không có quyền thực hiện thao tác này.",
     "rateLimited": "Bạn thao tác quá nhanh. Thử lại sau {seconds} giây.",
@@ -20,7 +26,16 @@
     "workspaces": "Chọn không gian làm việc",
     "forbidden": "Bạn không có quyền xem trang này",
     "notFound": "Không tìm thấy trang",
-    "comingSoon": "Màn hình này sẽ có ở bước sau."
+    "comingSoon": "Màn hình này sẽ có ở bước sau.",
+    "menu": "Menu chính",
+    "skipToContent": "Chuyển đến nội dung chính",
+    "openMenu": "Mở menu",
+    "collapseSidebar": "Thu gọn thanh bên",
+    "expandSidebar": "Mở rộng thanh bên",
+    "workspace": "Không gian làm việc",
+    "logout": "Đăng xuất",
+    "platformBadge": "Quản trị hệ thống",
+    "breadcrumb": "Đường dẫn trang"
   },
   "pagination": {
     "label": "Phân trang",
@@ -53,7 +68,8 @@
   "theme": {
     "light": "Giao diện sáng",
     "dark": "Giao diện tối",
-    "system": "Theo hệ thống"
+    "system": "Theo hệ thống",
+    "label": "Giao diện: {mode}"
   },
   "playground": {
     "title": "Trang xem trước component",
@@ -154,5 +170,24 @@
     "tableSelected": "Đã chọn {count} dòng",
     "tableReset": "Về mặc định",
     "tableUrlHint": "Trang, sắp xếp và bộ lọc nằm trên địa chỉ trang: tải lại hoặc gửi đường dẫn vẫn giữ nguyên."
+  },
+  "layoutPreview": {
+    "title": "Xem trước khung giao diện",
+    "description": "Dữ liệu mẫu, không gọi máy chủ.",
+    "parent": "Nhân sự",
+    "current": "Danh sách nhân viên",
+    "add": "Thêm nhân viên",
+    "cardOne": "Nhân viên đang làm việc",
+    "cardTwo": "Đơn nghỉ phép chờ duyệt",
+    "cardThree": "Hợp đồng sắp hết hạn",
+    "menuPeople": "Nhân sự",
+    "menuEmployees": "Nhân viên",
+    "menuDepartments": "Phòng ban",
+    "menuPayroll": "Tiền lương",
+    "menuSettings": "Cài đặt",
+    "menuReports": "Báo cáo",
+    "userName": "Nguyễn Văn An",
+    "workspaceOne": "Công ty Alpha",
+    "workspaceTwo": "Công ty Beta"
   }
 }

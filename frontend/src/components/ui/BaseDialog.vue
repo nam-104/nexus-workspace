@@ -40,7 +40,7 @@ const sizes: Record<DialogSize, string> = { sm: 'max-w-sm', md: 'max-w-lg', lg: 
             <DialogDescription v-if="description" class="text-sm text-content-muted">{{ description }}</DialogDescription>
           </div>
           <DialogClose as-child>
-            <BaseIconButton :icon="X" :aria-label="closeLabel" size="sm" />
+            <BaseIconButton :icon="X" :aria-label="closeLabel" size="sm" :tooltip="false" />
           </DialogClose>
         </header>
         <div class="overflow-y-auto px-5 py-4">

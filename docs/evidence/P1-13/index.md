@@ -1,6 +1,6 @@
 # Bằng chứng P1-13 · Nền tảng giao diện
 
-Trạng thái: **đang làm**. Bước 13.1 xong: CI xanh ở 316b4ca và 3acd5b2 (32 test, đúng bằng máy local). Bước 13.2 xong: CI xanh ở 6189f48 (150 test frontend, 887 backend, đúng bằng máy local). Bước 13.3 xong: CI xanh ở 6ed08be (247 test frontend, 887 backend, đúng bằng máy local); user đã xem tay giao diện. Bước 13.4 xong: CI xanh ở 0a3e065 (333 test frontend, 887 backend, đúng bằng máy local); user đã xem tay giao diện. Bước 13.5 xong: CI xanh ở 6393872 (443 test frontend, 887 backend, đúng bằng máy local); user đã xem tay bảng và phân trang. Bước 13.5b (Playwright, ảnh tự sinh, axe) xong: CI xanh ở e1036f0 (443 test frontend, 887 backend). Bước 13.6 (client API, đăng nhập, workspace, quyền, `GET /me/permissions`) xong cục bộ (chờ commit). Kế hoạch và quyết định: [p1-13-frontend-foundation-ke-hoach.md](../../plan/p1-13-frontend-foundation-ke-hoach.md).
+Trạng thái: **đang làm**. Bước 13.1 xong: CI xanh ở 316b4ca và 3acd5b2 (32 test, đúng bằng máy local). Bước 13.2 xong: CI xanh ở 6189f48 (150 test frontend, 887 backend, đúng bằng máy local). Bước 13.3 xong: CI xanh ở 6ed08be (247 test frontend, 887 backend, đúng bằng máy local); user đã xem tay giao diện. Bước 13.4 xong: CI xanh ở 0a3e065 (333 test frontend, 887 backend, đúng bằng máy local); user đã xem tay giao diện. Bước 13.5 xong: CI xanh ở 6393872 (443 test frontend, 887 backend, đúng bằng máy local); user đã xem tay bảng và phân trang. Bước 13.5b (Playwright, ảnh tự sinh, axe) xong: CI xanh ở e1036f0 (443 test frontend, 887 backend). Bước 13.6 (client API, đăng nhập, workspace, quyền, `GET /me/permissions`) xong: CI xanh ở 03ed929 (616 test frontend, 903 backend, Docker Compose config). Bước 13.7 (khung giao diện: layout, thanh trên, thanh bên, menu theo quyền) xong cục bộ (chờ commit). Kế hoạch và quyết định: [p1-13-frontend-foundation-ke-hoach.md](../../plan/p1-13-frontend-foundation-ke-hoach.md).
 
 ## Bước 13.1 - Khởi tạo `frontend/` và công cụ chặn
 
@@ -280,7 +280,48 @@ Mới xem hai phần (điện thoại tối, phần cuối bảng và phân tran
 
 ### Chưa kiểm chứng
 
-- CI (job Frontend, số test phải là 616; Backend 903).
+- CI: **đã xanh ở 03ed929** (Frontend 616 test, 28 file; Backend 903 test, 4343 assertion; Docker Compose config), đúng bằng máy local.
 - Chưa chạy với backend thật: cookie, CSRF, 419 và 429 mới thử trên mạng giả và trên test Pest từng đầu. Cần thử tay đăng nhập thật khi P1-14 có màn hình, hoặc chạy `npm run dev` cùng backend và gọi `http` từ console.
 - Cookie `XSRF-TOKEN` phụ thuộc cấu hình `SESSION_DOMAIN` và `SANCTUM_STATEFUL_DOMAINS` ở môi trường triển khai: chưa kiểm.
 - Chưa có màn hình thật cho `/login`, `/workspaces`, `/403` (P1-14).
+
+## Bước 13.7 - Khung giao diện: layout, thanh trên, thanh bên, menu theo quyền
+
+### Thay đổi
+
+- **Chọn khung theo route:** `meta.layout` (`app`, `platform`, `auth`; không có thì trang để trần như các trang xem trước) và `App.vue` đặt trang vào khung đó; khung giữ nguyên khi chuyển giữa hai trang cùng khung nên thanh bên không bị dựng lại. Route nhóm: `/` ở `app`; `/login`, `/forgot-password`, `/reset-password`, `/workspaces`, `/403`, 404 ở `auth`. (Cách dùng route cha có đường dẫn rỗng đã bị bỏ: test route phát hiện `/` khớp luôn khung `auth`.)
+- **`AppShell`** (thuần hiển thị, không biết kho): liên kết "Chuyển đến nội dung chính" ở đầu trang (chuyển focus vào `<main id="main-content" tabindex="-1">`, không để trình duyệt nhảy hash), topbar 64px (`--topbar-height`), thanh bên 256px mở và 72px thu gọn (`--sidebar-width`, `--sidebar-width-collapsed`) từ 1024px, Drawer trái dưới 1024px (đóng khi chuyển trang, Escape đóng và trả focus về nút).
+- **`AppLayout`** nối `AppShell` với `useAuth`, `useTenant`, `usePermission`: menu lọc bằng `canAny`, danh sách workspace chỉ gồm workspace đủ điều kiện, đổi workspace thì chọn rồi về trang chủ (cache và quyền đã tự đổi theo `setupHttp`/`usePermission`), đăng xuất xong về `/login` kể cả khi máy chủ lỗi. **`PlatformLayout`** cùng khung, có huy hiệu "Quản trị hệ thống" và viền cảnh báo, không chọn workspace, menu riêng (`PLATFORM_MENU`, hiện rỗng); chưa gắn route. **`AuthLayout`**: thẻ giữa màn hình, công tắc giao diện, không thanh bên.
+- **Menu** (`app/navigation/menu.ts`, `visibleMenu.ts`): kiểu `MenuItem { key, labelKey, icon, to?, permission?, plan?, children? }`; mục có `permission` ẩn khi chưa có quyền (kể cả lúc quyền chưa tải), nhóm ẩn khi không còn mục con nào hiện; `plan` chỉ khai báo, chưa có gì đọc (có test khoá điều đó). `isActivePath`: trang chủ chỉ khớp chính nó, mục khớp cả trang con (`/roles` khớp `/roles/12`, không khớp `/roles-archive`).
+- **`AppSidebar`:** mở thì có nhãn, nhóm xổ ra (nhóm chứa trang hiện tại tự mở nhưng đóng tay được, chuyển trang thì về quy tắc đó); thu gọn thì chỉ icon, tên là `aria-label` kèm tooltip, nhóm mở menu thả. `aria-current="page"` cho trang đang xem.
+- **`useSidebar`** (Pinia): `nexus.sidebar` (`open` hoặc `collapsed`); chưa có lựa chọn thì thu gọn ở 1024 đến 1279px, mở từ 1280px; nút trên topbar thu gọn thanh bên trên desktop, mở Drawer trên điện thoại; Drawer tự đóng khi cửa sổ phóng lên desktop; không có `matchMedia` thì coi như desktop.
+- **Topbar:** nút thanh bên (`aria-expanded`, `aria-controls` chỉ trên desktop), tên sản phẩm, chọn workspace (một workspace thì chỉ hiện tên; workspace hiện tại bị khoá trong menu), công tắc giao diện (sáng, tối, theo hệ thống), menu người dùng (tên, email ở `title`, Đăng xuất). Chưa có chuông và tìm kiếm.
+- **`PageHeader`** + **`AppBreadcrumb`:** tiêu đề và đường dẫn lấy từ `meta.titleKey` và `meta.breadcrumb` (cha có liên kết, trang hiện tại là `aria-current="page"` và không phải liên kết), trang truyền `title` hoặc `breadcrumb` để ghi đè; có chỗ cắm `actions`; trang không có cha thì không có đường dẫn.
+- **Sửa lỗi ở 13.4 do e2e phát hiện:** nút "Đóng" của `BaseDialog` và `BaseDrawer` nhận focus ngay khi lớp phủ mở, tooltip của nó mở theo focus và **nuốt phím Escape đầu tiên** (phải ấn hai lần mới đóng). `BaseIconButton` và `BaseTooltip` thêm `tooltip`/`disabled`; hai nút Đóng đặt `:tooltip="false"` (vẫn có `aria-label`).
+- **Trang xem trước `/playground/layout/:section?`** (sau cờ `VITE_PLAYGROUND`, `?variant=platform` cho khung nền tảng): người dùng, workspace và menu giả; ảnh bằng chứng chụp ở đây. Không gói mới; `vi.json` thêm `app`, `menu`, `layoutPreview`, `shell.*`, `theme.label`.
+
+### Test mới (158; tổng 774)
+
+`visibleMenu.test.ts` 21 (lọc quyền, danh sách "một trong", nhóm, `plan`, `isActivePath`), `useSidebar.test.ts` 20 (ngưỡng 1024 và 1280, lựa chọn đã nhớ, bộ nhớ bị chặn, Drawer, không có `matchMedia`), `layouts.test.ts` 76 (thanh bên mở và thu gọn, nhóm, `AppShell` desktop và điện thoại, landmark và skip link, topbar, `WorkspaceSwitcher`, `UserMenu`, `ThemeToggle`, `AppBreadcrumb`, `PageHeader`, `AuthLayout`), `appLayout.test.ts` 19 (kho thật, menu giả có quyền: lọc, theo dõi khi quyền đổi, đổi workspace, đăng xuất kể cả khi lỗi, `PlatformLayout`), `App.test.ts` 6 (khung theo `meta.layout`), `routes.test.ts` 12, cùng 4 ca ở `BaseIconButton`, `BaseTooltip`, `overlays` (nút Đóng không có tooltip). E2E: `tests/e2e/layout.spec.ts` (43 đạt, 61 bỏ qua có chủ đích theo khung nhìn): kích thước 64, 256 và 72px đo trong trình duyệt thật, lựa chọn thanh bên còn sau khi tải lại, tooltip khi rê chuột, nhóm thu gọn mở menu, Tab đầu tiên tới skip link, nhóm mở bằng bàn phím, Drawer (mở, bấm liên kết, Escape trả focus), không cuộn ngang ở cả bốn khung, axe (sáng và tối; thu gọn; Drawer mở; khung nền tảng).
+
+### Kiểm tra (cục bộ)
+
+- Frontend: `npm run lint`, `type-check`, `build` sạch; `test:unit` **774 đạt** (trước đó 616); `test:e2e` **58 đạt** (15 của playground và 43 của khung), 82 bỏ qua có chủ đích; `npm audit --omit=dev` 0 lỗ hổng. Chỉ chạm mã frontend; backend giữ nguyên (903).
+
+### Làm hỏng có chủ đích (67 phép)
+
+- Bị bắt ngay (63): bỏ lọc quyền; hiện nhóm rỗng; danh sách quyền bị cắt còn một; nhóm rỗng coi như lá; trang chủ luôn "đang xem"; so khớp tiền tố không có `/`; ngưỡng thu gọn đảo; thu gọn cả trên điện thoại; ngưỡng 1025 và 1281; không lưu lựa chọn; nút thu gọn một chiều; Drawer không đóng khi phóng to; đọc `localStorage` không kiểm giá trị; không có `matchMedia` coi như điện thoại; `closeDrawer` mở ra; nút điện thoại không đóng được; nhóm chứa trang hiện tại đóng; lựa chọn nhóm còn sau khi chuyển trang; `aria-expanded` luôn sai; nút nhóm chỉ mở; không có tooltip khi thu gọn; không mục nào "đang xem"; menu nhóm thu gọn không dẫn đi đâu; thiếu `aria-label` khi thu gọn; thiếu `aria-current`; nhãn luôn hiện; Drawer không đóng khi chuyển trang; thanh bên hiện trên điện thoại; skip link không chuyển focus; `<main>` không nhận focus; chiều rộng 256 và 72 đảo; Drawer ra bên phải; viền topbar đảo; mất huy hiệu nền tảng; `aria-expanded` của Drawer luôn sai; `aria-controls` trên điện thoại; nhãn nút sai; workspace hiện tại chọn lại được; workspace đơn vẫn có menu; nút chọn workspace thiếu chữ đọc trước; `title` không phải email; tên người dùng bị ẩn khỏi trình đọc màn hình; đăng xuất mất; tiêu đề route thắng prop; đường dẫn truyền vào bị bỏ qua; trang không cha vẫn có đường dẫn; đường dẫn thiếu trang hiện tại; mục cuối là liên kết; thiếu `aria-current` ở đường dẫn; menu `AppLayout` không lọc; đổi workspace không về trang chủ; liệt kê cả workspace bị khoá; không chuyển về đăng nhập; lỗi đăng xuất thoát ra ngoài; menu nền tảng không lọc; khung nền tảng không đánh dấu; mất công tắc giao diện ở `AuthLayout`; nút Đóng của Drawer và Dialog có tooltip; cờ `tooltip` bị bỏ qua; `disabled` của tooltip bị bỏ qua; `App.vue` không chọn khung; trang chủ sai khung.
+- **Bị bỏ lọt ban đầu, đã bổ sung test rồi bắt (2):** skip link để trình duyệt tự nhảy (thêm ca kiểm tra `defaultPrevented`); `App.vue` không chọn khung (thêm `App.test.ts`).
+- **Tương đương (2):** điều kiện `v-if="!isDesktop"` của Drawer thừa (Drawer không bao giờ mở trên desktop vì `useSidebar` đóng nó khi cửa sổ phóng to): đã gỡ; `aria-hidden="true"` của dấu phân cách breadcrumb thừa vì `lucide-vue-next` tự thêm (giữ lại theo quy ước chung của các icon trong mã).
+
+### Ảnh bằng chứng
+
+`screenshots/layout/` (15 ảnh, dựng từ `/playground/layout`): khung ở 375, 768, 1280, 1920 sáng và 375, 1280 tối; thanh bên thu gọn ở 1280 sáng, 1280 tối, 1920; Drawer mở ở 375 sáng, 375 tối, 768; khung nền tảng ở 1280 và 375; menu chọn workspace ở 1280. **Tôi đã xem:** khung 1280 sáng, Drawer 375 sáng, thanh bên thu gọn 1280 tối, khung 375 sáng, menu workspace 1280, khung nền tảng 375, Drawer 768 sáng. Ba ảnh đầu của danh sách này (khung 1280 sáng, Drawer 375 sáng, thu gọn 1280 tối) tôi xem trước khi đổi đường dẫn menu mẫu để mục "Tổng quan" không sáng nhầm ở trang con; ảnh đã sinh lại sau đó. Chưa xem: các ảnh còn lại (768 sáng, 1920, 375 tối, 1280 tối, khung nền tảng 1280, thu gọn 1280 và 1920 sáng, Drawer 375 tối).
+
+### Chưa kiểm chứng
+
+- CI của 13.7 (job Frontend phải là 774 test, Backend 903).
+- Chưa dùng với dữ liệu thật: `AppLayout` chưa được hiển thị trong ứng dụng vì `/login` và `/workspaces` còn là trang khung (P1-14); menu thật chỉ có "Tổng quan" (mục có quyền nằm trong test bằng menu giả).
+- Chưa thử tay trên điện thoại thật (vùng an toàn, bàn phím ảo, cuộn Drawer khi menu dài).
+- `PlatformLayout` chưa có route; quyền truy cập khu `/admin/*` sẽ do `meta.permission` của route quyết định khi có.
+- Chưa có tiêu đề tài liệu (`document.title`) theo trang và chưa đưa focus về nội dung sau khi chuyển trang: để P1-14 hoặc 13.8 nếu cần.

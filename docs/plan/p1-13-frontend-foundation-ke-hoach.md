@@ -1,6 +1,6 @@
 # Kế hoạch P1-13 · Nền tảng giao diện
 
-Trạng thái: **đang làm** (13.1 đến 13.4 xong, CI xanh; 13.4 xong, CI xanh; 13.5 và 13.5b xong, CI xanh; 13.6 xong cục bộ, chờ commit). Nằm trong [phase-1-core.md](phase-1-core.md); phụ thuộc P1-01 (xong). Quy chuẩn: [ui-guidelines.md](../ui-ux/ui-guidelines.md), [AGENTS.md](../../AGENTS.md).
+Trạng thái: **đang làm** (13.1 đến 13.4 xong, CI xanh; 13.4 xong, CI xanh; 13.5 và 13.5b xong, CI xanh; 13.6 xong, CI xanh 03ed929; 13.7 xong cục bộ, chờ commit). Nằm trong [phase-1-core.md](phase-1-core.md); phụ thuộc P1-01 (xong). Quy chuẩn: [ui-guidelines.md](../ui-ux/ui-guidelines.md), [AGENTS.md](../../AGENTS.md).
 
 ## 1. Đã chốt với user (14/11/2026)
 
@@ -24,6 +24,8 @@ Chốt thêm cho 13.5 (16/11): không dùng `@tanstack/vue-table`; `BaseTable` c
 
 Chốt thêm 13.5b (16/11, theo yêu cầu của user): kích hoạt sớm Playwright và axe từ 13.8 để ảnh bằng chứng tự sinh vào `docs/evidence/P1-13/screenshots/playground/` (cả trang và `parts/`; quy ước: `docs/evidence/<task>/screenshots/<trang hoặc tính năng>/`, không để ảnh phẳng ở gốc `screenshots/`); gói ghim phiên bản; Chromium tải được nên không dùng `msedge`; `npm run test:e2e`. 13.8 còn lại: thêm e2e vào CI, quét axe cho các trang module, `component-catalog.md`, xem hết ảnh theo checklist.
 
+Chốt thêm cho 13.7 (16/11): `PlatformLayout` làm đủ khung (huy hiệu "Quản trị hệ thống", viền cảnh báo, không chọn workspace) nhưng chưa gắn route nào; menu là tệp tĩnh `app/navigation/menu.ts` (`{ key, labelKey, icon, to, permission?, plan?, children? }`, kiểu `plan` khai báo chưa dùng), lọc bằng `canAny`, nhóm không còn mục con nào thì ẩn, quyền chưa tải thì mục có `permission` ẩn; **bỏ bottom nav**, mobile chỉ dùng Drawer trái qua nút menu ở topbar (ui-guidelines mục 10); thanh bên lưu `localStorage` `nexus.sidebar`, tự thu gọn 1024 đến 1279px, mở từ 1280px; topbar có nút thanh bên, tên sản phẩm, chọn workspace, giao diện, menu người dùng (chưa có chuông và tìm kiếm vì chưa có API); breadcrumb và tiêu đề lấy từ `route.meta` (`titleKey`, `breadcrumb`), trang truyền prop để ghi đè tên động; skip link, `<header>`, `<nav aria-label>`, `<main id="main-content">`, `aria-expanded` trên nút thanh bên. Khung của trang chọn bằng `meta.layout` ở `App.vue` (không dùng route cha: route cha có đường dẫn rỗng khớp luôn `/`).
+
 Chốt thêm cho 13.6 (16/11): `GET /me/permissions` trả `{ permissions, is_owner }`, không có `permission:` middleware; `Retry-After` được lộ qua CORS; cookie phiên, không giữ token trong JS; CSRF tự lấy và thử lại đúng một lần sau 419; `bootstrap()` hỏi `/me` một lần, 401 đầu tiên không chuyển trang và không báo; quyền mặc định từ chối, xoá đồng bộ khi đổi workspace; không đưa cờ platform admin vào `/me` (giữ ranh giới module, layout nền tảng ở 13.7 dựa vào quyền truy cập `/admin/*`); màn hình đăng nhập và chọn workspace để P1-14 (13.6 chỉ có route khung và guard); test đối chiếu mã quyền với catalog để dành đến khi module nghiệp vụ dùng `usePermission`.
 
 Quyết định kèm theo: P1-12 đánh dấu "Xong" được gộp vào commit đầu của P1-13.
@@ -38,7 +40,7 @@ Quyết định kèm theo: P1-12 đánh dấu "Xong" được gộp vào commit 
 | 13.4 | Overlay/phản hồi: Dialog, Drawer, Dropdown, ConfirmDialog, Toast, LoadingOverlay, EmptyState | focus trap, ESC, trả focus; `ConfirmDialog` thay hẳn `confirm()` |
 | 13.5 | Table và Pagination (lọc, sắp xếp, trang lưu trên URL) | trạng thái trên URL khôi phục khi tải lại; hiển thị ổn trên 375px |
 | 13.6 | `GET /me/permissions` (backend); client API (401/403/429, `X-Tenant-ID`, CSRF, định dạng lỗi và phân trang của P1-01); `useAuth/useTenant/usePermission/useToast`; i18n vi | test backend cho endpoint mới; test client với từng mã lỗi |
-| 13.7 | `AppLayout`, `AuthLayout`, `PlatformLayout`: topbar 64px, sidebar 256/72px, breadcrumb, page header, drawer/bottom nav mobile; menu lọc theo permission | sidebar mở/thu gọn/drawer; menu ẩn đúng theo quyền |
+| 13.7 | `AppLayout`, `AuthLayout`, `PlatformLayout`: topbar 64px, sidebar 256/72px, breadcrumb, page header, drawer mobile (không có bottom nav, xem chốt 13.7); menu lọc theo permission | sidebar mở/thu gọn/drawer; menu ẩn đúng theo quyền |
 | 13.8 | Playground, Playwright 4 khung sáng/tối, axe, `component-catalog.md`, bằng chứng | ảnh theo mục 1.6, xem từng ảnh; axe không lỗi nghiêm trọng |
 
 Mỗi bước: lint, test, kiểm tra vi phạm có chủ đích, bằng chứng ở `docs/evidence/P1-13/`, hỏi user trước khi commit, so kết quả CI với local. Bước 13.6 có phần backend: thêm `composer lint` và Pest hai cấu hình.

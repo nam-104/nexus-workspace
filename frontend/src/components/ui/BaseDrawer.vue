@@ -41,7 +41,7 @@ const sides: Record<DrawerSide, string> = {
             <DialogDescription v-if="description" class="text-sm text-content-muted">{{ description }}</DialogDescription>
           </div>
           <DialogClose as-child>
-            <BaseIconButton :icon="X" :aria-label="closeLabel" size="sm" />
+            <BaseIconButton :icon="X" :aria-label="closeLabel" size="sm" :tooltip="false" />
           </DialogClose>
         </header>
         <div class="flex-1 overflow-y-auto px-5 py-4">

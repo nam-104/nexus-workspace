@@ -9,8 +9,8 @@ const route = useRoute()
 </script>
 
 <template>
-  <main class="mx-auto flex min-h-screen max-w-md flex-col items-center justify-center gap-2 bg-surface p-6 text-center text-content">
+  <div class="flex flex-col items-center gap-2 text-center text-content">
     <h1 v-if="route.meta.titleKey" class="text-title font-semibold">{{ t(route.meta.titleKey) }}</h1>
     <p class="text-base text-content-muted">{{ t('shell.comingSoon') }}</p>
-  </main>
+  </div>
 </template>

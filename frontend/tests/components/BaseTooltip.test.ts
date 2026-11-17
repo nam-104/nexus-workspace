@@ -30,6 +30,13 @@ describe('BaseTooltip', () => {
     expect(document.body.querySelector('[role="tooltip"]')?.textContent).toContain('Hướng dẫn')
   })
 
+  it('shows nothing when it is disabled', async () => {
+    const wrapper = tooltip({ disabled: true })
+    await wrapper.get('button').trigger('focus')
+    await wait()
+    expect(document.body.querySelector('[role="tooltip"]')).toBeNull()
+  })
+
   it('describes the trigger with the tooltip while it is open', async () => {
     const wrapper = tooltip()
     await wrapper.get('button').trigger('focus')

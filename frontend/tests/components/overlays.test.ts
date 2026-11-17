@@ -88,6 +88,15 @@ describe.each([
     expect(dialog()).toBeNull()
   })
 
+  it('shows no tooltip on the close button, or its focus would take the first Escape', async () => {
+    const wrapper = host(overlay)
+    await openIt(wrapper)
+    const close = body().querySelector<HTMLButtonElement>('button[aria-label="Đóng"]')
+    close?.dispatchEvent(new FocusEvent('focus'))
+    await new Promise((resolve) => setTimeout(resolve, 400))
+    expect(body().querySelector('[role="tooltip"]')).toBeNull()
+  })
+
   it('closes on Escape and hands the focus back to what opened it', async () => {
     const wrapper = host(overlay)
     opener().focus()

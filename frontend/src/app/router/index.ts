@@ -3,23 +3,27 @@ import { cancelPendingConfirm } from '@/composables/useConfirm'
 
 const placeholder = () => import('@/app/pages/PlaceholderPage.vue')
 
-// Every route declares who may open it in meta.access (see types/router.d.ts); the guard in guards.ts enforces it.
+// Every route declares who may open it in meta.access and which frame it sits in in meta.layout (see types/router.d.ts):
+// the guard in guards.ts enforces the first, App.vue applies the second.
 const routes: RouteRecordRaw[] = [
-  { path: '/', name: 'home', component: () => import('@/app/pages/HomePage.vue') },
-  { path: '/login', name: 'login', component: placeholder, meta: { access: 'guest', titleKey: 'shell.login' } },
-  { path: '/forgot-password', name: 'forgot-password', component: placeholder, meta: { access: 'public', titleKey: 'shell.forgotPassword' } },
-  { path: '/reset-password', name: 'reset-password', component: placeholder, meta: { access: 'public', titleKey: 'shell.resetPassword' } },
-  { path: '/workspaces', name: 'workspaces', component: placeholder, meta: { access: 'user', titleKey: 'shell.workspaces' } },
-  { path: '/403', name: 'forbidden', component: placeholder, meta: { access: 'user', titleKey: 'shell.forbidden' } },
+  { path: '/', name: 'home', component: () => import('@/app/pages/HomePage.vue'), meta: { layout: 'app', titleKey: 'menu.dashboard' } },
+  { path: '/login', name: 'login', component: placeholder, meta: { layout: 'auth', access: 'guest', titleKey: 'shell.login' } },
+  { path: '/forgot-password', name: 'forgot-password', component: placeholder, meta: { layout: 'auth', access: 'public', titleKey: 'shell.forgotPassword' } },
+  { path: '/reset-password', name: 'reset-password', component: placeholder, meta: { layout: 'auth', access: 'public', titleKey: 'shell.resetPassword' } },
+  { path: '/workspaces', name: 'workspaces', component: placeholder, meta: { layout: 'auth', access: 'user', titleKey: 'shell.workspaces' } },
+  { path: '/403', name: 'forbidden', component: placeholder, meta: { layout: 'auth', access: 'user', titleKey: 'shell.forbidden' } },
 ]
 
-// Developer preview of the shared components. The condition is a build-time constant, so the page and its chunk are
-// left out of a production build.
+// Developer preview of the shared components and of the layout. The condition is a build-time constant, so the pages
+// and their chunks are left out of a production build.
 if (import.meta.env.VITE_PLAYGROUND === 'true') {
-  routes.push({ path: '/playground', name: 'playground', component: () => import('@/app/pages/PlaygroundPage.vue'), meta: { access: 'public' } })
+  routes.push(
+    { path: '/playground', name: 'playground', component: () => import('@/app/pages/PlaygroundPage.vue'), meta: { access: 'public' } },
+    { path: '/playground/layout/:section?', name: 'playground-layout', component: () => import('@/app/pages/PlaygroundLayoutPage.vue'), meta: { access: 'public' } },
+  )
 }
 
-routes.push({ path: '/:pathMatch(.*)*', name: 'not-found', component: placeholder, meta: { access: 'public', titleKey: 'shell.notFound' } })
+routes.push({ path: '/:pathMatch(.*)*', name: 'not-found', component: placeholder, meta: { layout: 'auth', access: 'public', titleKey: 'shell.notFound' } })
 
 export const router = createRouter({ history: createWebHistory(), routes })
 
