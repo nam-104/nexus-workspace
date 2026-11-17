@@ -358,3 +358,21 @@ Ghi chú về cách làm: lần chạy đầu của script phá "bỏ aria-label
 
 **Còn tồn (chuyển sang P1-14 trở đi):** chưa chạy với backend thật (cookie, CSRF, 419, 429); `/login` và `/workspaces` còn giữ chỗ; `PlatformLayout` chưa có route; chưa có `document.title` theo trang và chưa chuyển tiêu điểm sau điều hướng; không thử trên điện thoại thật (vùng an toàn, bàn phím ảo); trang vượt quá trang cuối chưa bị ép về cuối; job `frontend-e2e` chưa được thấy chạy trên GitHub; 12 cảnh báo `npm audit` mức vừa chỉ ở công cụ dev; chế độ giảm chuyển động chưa xử lý riêng cho khung chờ tải.
 
+**CI của 13.8 (`c491d85`, run 44004443869, 17/11):** cả 4 job xanh. Backend 903 test (4343 assertion; Smoke 10, Architecture 53); Frontend 774 test (34 tệp); Frontend e2e 70 đạt, 94 bỏ qua, 1,4 phút trên runner (lần chạy đầu của job mới); Docker Compose config OK. Khớp số cục bộ.
+
+## Tổng kết P1-13 - Nền tảng giao diện: hoàn thành (17/11)
+
+| Bước | Commit (CI xanh) | Kiểm thử |
+| --- | --- | --- |
+| 13.1 khung `frontend/` | 316b4ca, 3acd5b2 | 32 |
+| 13.2 token sáng/tối, `useTheme` | 6189f48 | 150 |
+| 13.3 10 component nền, Playground | 6ed08be | 247 |
+| 13.4 lớp phủ, xác nhận, toast, vùng tải | 0a3e065 | 333 |
+| 13.5 bảng, phân trang, `useTableQuery` | 6393872 | 443 |
+| 13.5b Playwright, axe, ảnh tự sinh | e1036f0 | e2e 15 |
+| 13.6 client API, auth, workspace, quyền | 03ed929 | 616 FE, 903 BE |
+| 13.7 khung giao diện, menu theo quyền | aba71e7 | 774 FE |
+| 13.8 e2e trong CI, axe trang giữa, catalog | c491d85 | 774 FE, e2e 70, 903 BE |
+
+Mục tiêu so với kết quả: design system và token (`design-system.md`), component dùng chung có catalog (`component-catalog.md`), khung giao diện và menu theo quyền, e2e 4 khung sáng/tối kèm axe không lỗi `serious`/`critical`, chạy trong CI. Còn tồn chuyển sang P1-14 trở đi: chạy với backend thật, màn hình đăng nhập và chọn workspace, route cho `PlatformLayout`, `document.title` theo trang, thử trên điện thoại thật, axe cho từng màn hình module.
+

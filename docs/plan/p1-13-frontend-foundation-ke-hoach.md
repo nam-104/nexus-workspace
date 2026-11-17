@@ -1,6 +1,6 @@
 # Kế hoạch P1-13 · Nền tảng giao diện
 
-Trạng thái: **đang làm** (13.1 đến 13.4 xong, CI xanh; 13.4 xong, CI xanh; 13.5 và 13.5b xong, CI xanh; 13.6 xong, CI xanh 03ed929; 13.7 xong, CI xanh aba71e7; 13.8 xong cục bộ, chờ commit). Nằm trong [phase-1-core.md](phase-1-core.md); phụ thuộc P1-01 (xong). Quy chuẩn: [ui-guidelines.md](../ui-ux/ui-guidelines.md), [AGENTS.md](../../AGENTS.md).
+Trạng thái: **hoàn thành 17/11** (13.1 đến 13.4 xong, CI xanh; 13.4 xong, CI xanh; 13.5 và 13.5b xong, CI xanh; 13.6 xong, CI xanh 03ed929; 13.7 xong, CI xanh aba71e7; 13.8 xong, CI xanh c491d85). Nằm trong [phase-1-core.md](phase-1-core.md); phụ thuộc P1-01 (xong). Quy chuẩn: [ui-guidelines.md](../ui-ux/ui-guidelines.md), [AGENTS.md](../../AGENTS.md).
 
 ## 1. Đã chốt với user (14/11/2026)
 
