@@ -325,3 +325,36 @@ Mới xem hai phần (điện thoại tối, phần cuối bảng và phân tran
 - Chưa thử tay trên điện thoại thật (vùng an toàn, bàn phím ảo, cuộn Drawer khi menu dài).
 - `PlatformLayout` chưa có route; quyền truy cập khu `/admin/*` sẽ do `meta.permission` của route quyết định khi có.
 - Chưa có tiêu đề tài liệu (`document.title`) theo trang và chưa đưa focus về nội dung sau khi chuyển trang: để P1-14 hoặc 13.8 nếu cần.
+
+## Bước 13.8 - E2E trong CI, axe cho các trang hiện có, danh mục component (17/11)
+
+**Đóng 13.7:** CI xanh ở `aba71e7` (run 43990375576): Frontend 774 test (34 tệp), Backend 903 (4343 assertion; Smoke 10, Architecture 53), Docker Compose config OK, khớp số cục bộ.
+
+**Làm ở 13.8 (cục bộ, chưa commit):**
+
+| Việc | Kết quả |
+| --- | --- |
+| `frontend/.gitignore` thêm `.vitest` | Hết tệp lạ ở `git status` |
+| Job `frontend-e2e` trong `.github/workflows/ci.yml` | Chạy song song với job `frontend`; cache trình duyệt theo phiên bản `@playwright/test`; `npm run test:e2e` (4 khung); khi lỗi tải lên `frontend/test-results` và ảnh làm artifact 7 ngày; ảnh sinh ra không được commit. **Chưa chạy trên GitHub** |
+| `tests/e2e/pages.spec.ts` | Axe (WCAG 2.0/2.1 A, AA; chặn `serious` và `critical`) cho `/forgot-password`, `/reset-password`, trang 404; sáng và tối; khung `desktop` và `mobile`: 12 ca |
+| `docs/ui-ux/component-catalog.md` | 11 component nền, 2 lớp phủ, 5 hiển thị dữ liệu, toast, xác nhận, vùng tải, khung giao diện, quy tắc cho màn hình mới; đối chiếu props với mã nguồn |
+
+**Phạm vi axe:** Playground (cả trang), các khung layout (mở, thu gọn, drawer, quản trị hệ thống, sáng/tối) và 3 trang khung giữa. `/403`, `/login`, `/workspaces` chưa quét: hiện là trang giữ chỗ (P1-14), và `/403` cần đăng nhập. Trang module để P1-14 trở đi; quy tắc "mỗi màn hình mới có một ca axe" nằm trong catalog.
+
+**Chạy cục bộ:** e2e đầy đủ 70 passed, 94 skipped theo thiết kế, hai lần liên tiếp (11,7s và 11,1s), không ca nào chập chờn. Ảnh playground bị sinh lại với byte khác mỗi lần chạy, đã khôi phục bằng `git checkout`.
+
+**Ảnh đã xem (toàn bộ ảnh layout đã xem và ghi nhận):** 768 sáng (hamburger, không sidebar, lưới 2 cột), 1920 sáng (sidebar 256px, "Tổng quan" đang chọn), 375 tối (nút thêm nằm dưới tiêu đề, thẻ xếp dọc), 1280 tối, quản trị hệ thống 1280 (viền dưới màu hổ phách, đo điểm ảnh (180,83,9), huy hiệu "Quản trị hệ thống"), thu gọn 1280 và 1920 (nhóm "Nhân sự" sáng khi đang ở `/employees`), menu workspace (mục hiện tại mờ, không chọn được). Playground 1280 tối, 375 tối, 768 sáng, 1920 sáng: đủ các nhóm component, không tràn ngang, bảng cuộn ngang ở 375. Ghi chú nhỏ: ở lớp phủ tải (375 tối) biểu tượng quay đè lên chữ phía dưới vì nền phủ trong suốt 70% (theo thiết kế).
+
+**Thử phá có chủ đích (e2e):**
+
+| Cách phá | Kết quả |
+| --- | --- |
+| Bỏ `aria-label` của nút đổi giao diện | Đỏ (`button-name`, critical) khi chạy riêng ca axe "light" |
+| Bỏ `:tooltip="false"` ở `BaseDrawer` | Đỏ: "Escape closes the drawer" ở khung mobile |
+| Hạ độ tương phản chữ của trang giữ chỗ | Đỏ: ca axe của `/reset-password` và 404 |
+| Bỏ `:tooltip="false"` ở `BaseDialog` | Không ca e2e nào mở hộp thoại; được test đơn vị `overlays.test.ts` giữ |
+
+Ghi chú về cách làm: lần chạy đầu của script phá "bỏ aria-label" báo xanh sai (không rõ nguyên nhân, script hay không phải mã); chạy lại trực tiếp từng ca thì đỏ như mong đợi, nên kết quả trong bảng là của lần chạy trực tiếp.
+
+**Còn tồn (chuyển sang P1-14 trở đi):** chưa chạy với backend thật (cookie, CSRF, 419, 429); `/login` và `/workspaces` còn giữ chỗ; `PlatformLayout` chưa có route; chưa có `document.title` theo trang và chưa chuyển tiêu điểm sau điều hướng; không thử trên điện thoại thật (vùng an toàn, bàn phím ảo); trang vượt quá trang cuối chưa bị ép về cuối; job `frontend-e2e` chưa được thấy chạy trên GitHub; 12 cảnh báo `npm audit` mức vừa chỉ ở công cụ dev; chế độ giảm chuyển động chưa xử lý riêng cho khung chờ tải.
+

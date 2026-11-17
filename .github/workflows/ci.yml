@@ -164,6 +164,59 @@ jobs:
         if: steps.detect.outputs.present != 'true'
         run: echo "frontend/ is added in task P1-13; this job becomes real then."
 
+  frontend-e2e:
+    name: Frontend e2e
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install dependencies
+        working-directory: frontend
+        run: npm ci
+
+      # The browser build is pinned by the locked @playwright/test version, so that version is the cache key.
+      - name: Resolve Playwright version
+        id: playwright
+        working-directory: frontend
+        run: echo "version=$(node -p "require('@playwright/test/package.json').version")" >> "$GITHUB_OUTPUT"
+
+      - name: Cache Playwright browsers
+        id: browsers
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}
+
+      - name: Install Chromium
+        working-directory: frontend
+        run: |
+          if [ "${{ steps.browsers.outputs.cache-hit }}" = "true" ]; then
+            npx playwright install-deps chromium
+          else
+            npx playwright install --with-deps chromium
+          fi
+
+      - name: Browser tests (4 viewports, light and dark, axe)
+        working-directory: frontend
+        run: npm run test:e2e
+
+      # Screenshots written by the run are not committed; they are kept only when something fails.
+      - name: Keep report and screenshots of a failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-failure
+          path: |
+            frontend/test-results
+            docs/evidence/P1-13/screenshots
+          retention-days: 7
+
   compose:
     name: Docker Compose config
     runs-on: ubuntu-latest
