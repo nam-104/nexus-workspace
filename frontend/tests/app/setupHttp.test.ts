@@ -178,6 +178,12 @@ describe('429, 5xx and no network', () => {
     expect(messages()).toEqual(['warning:Bạn thao tác quá nhanh. Vui lòng thử lại sau ít phút.'])
   })
 
+  it('leaves the sign-in page to show its own countdown', async () => {
+    const { client } = await setup('/login', apiError(429, 'too_many_requests', 'm', undefined, { 'Retry-After': '30' }))
+    await attempt(client.get('/x'))
+    expect(messages()).toEqual([])
+  })
+
   it('apologises for a server error', async () => {
     const { client } = await setup('/roles', apiError(500, 'server_error'))
     await attempt(client.get('/x'))

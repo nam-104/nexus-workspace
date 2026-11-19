@@ -54,7 +54,9 @@ export function setupHttp(deps: { router: Router; pinia: Pinia; queryClient: Que
       if (tenant.currentId !== null) permission.load({ force: true }).catch(() => {})
     },
 
+    // The sign-in form shows its own countdown, so a second message on top of it would only repeat it.
     onRateLimited: (error) => {
+      if (router.currentRoute.value.name === 'login') return
       toast.warning(error.retryAfter === null ? t('errors.rateLimitedNoWait') : t('errors.rateLimited', { seconds: error.retryAfter }))
     },
 

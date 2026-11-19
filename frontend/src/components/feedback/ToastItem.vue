@@ -41,7 +41,6 @@ onBeforeUnmount(() => clearTimeout(timer))
   <!-- The handlers only pause the auto-close timer (pointer and keyboard focus alike); the toast itself is not a control. -->
   <!-- eslint-disable-next-line vuejs-accessibility/no-static-element-interactions -->
   <li
-    :role="styles[toast.variant].role"
     class="pointer-events-auto flex items-start gap-3 rounded-lg border p-3 text-base shadow-lg"
     :class="styles[toast.variant].classes"
     :data-variant="toast.variant"
@@ -51,7 +50,8 @@ onBeforeUnmount(() => clearTimeout(timer))
     @focusout="start"
   >
     <component :is="styles[toast.variant].icon" class="mt-0.5 size-5 shrink-0" aria-hidden="true" />
-    <div class="flex min-w-0 flex-1 flex-col gap-0.5">
+    <!-- The announcement sits on the text, not on the <li>: a role on the <li> would stop it being a list item of the <ol>. -->
+    <div :role="styles[toast.variant].role" class="flex min-w-0 flex-1 flex-col gap-0.5">
       <p v-if="toast.title" class="font-semibold">{{ toast.title }}</p>
       <p class="break-words">{{ toast.message }}</p>
     </div>

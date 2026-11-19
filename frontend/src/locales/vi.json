@@ -19,6 +19,21 @@
     "server": "Máy chủ gặp sự cố. Vui lòng thử lại.",
     "network": "Không kết nối được tới máy chủ. Kiểm tra mạng rồi thử lại."
   },
+  "login": {
+    "title": "Đăng nhập",
+    "subtitle": "Dùng email và mật khẩu của bạn để vào Nexus Workspace.",
+    "email": "Email",
+    "password": "Mật khẩu",
+    "emailRequired": "Vui lòng nhập email",
+    "passwordRequired": "Vui lòng nhập mật khẩu",
+    "showPassword": "Hiện mật khẩu",
+    "hidePassword": "Ẩn mật khẩu",
+    "forgot": "Quên mật khẩu?",
+    "submit": "Đăng nhập",
+    "invalidCredentials": "Email hoặc mật khẩu không chính xác.",
+    "accountDisabled": "Tài khoản của bạn đang bị khoá. Vui lòng liên hệ quản trị viên.",
+    "rateLimited": "Bạn đã thử quá nhiều lần. Thử lại sau {seconds} giây."
+  },
   "shell": {
     "login": "Đăng nhập",
     "forgotPassword": "Quên mật khẩu",

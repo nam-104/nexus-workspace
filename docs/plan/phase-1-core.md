@@ -195,7 +195,7 @@ P1-00 ─┬─ P1-01 ─┬─ P1-03 ── P1-04 ── P1-05 ─┬─ P1-06
 - **Kiểm tra chéo:** `rbac` (role mặc định đủ quyền), `rls` (bảng audit log), `tenant` (kết nối admin không bị dùng nhầm trong request tenant), `auth` (owner đăng nhập được ngay sau khi tạo tenant).
 - **Xong khi:** tạo tenant mới end-to-end bằng API và đăng nhập được bằng owner vừa tạo.
 
-### P1-13 · Nền tảng giao diện — `Đang làm` (kế hoạch chi tiết: [p1-13-frontend-foundation-ke-hoach.md](p1-13-frontend-foundation-ke-hoach.md))
+### P1-13 · Nền tảng giao diện — `Xong` (kế hoạch chi tiết: [p1-13-frontend-foundation-ke-hoach.md](p1-13-frontend-foundation-ke-hoach.md))
 - **Phụ thuộc:** P1-01 (song song được với P1-02 đến P1-12).
 - **Việc làm:**
   1. Khởi tạo `frontend/` (Vue 3, TypeScript strict, Vite, Tailwind, Pinia, Vue Router, Vue Query, `lucide-vue-next`) theo cấu trúc thư mục ở mục 8 của [ui-guidelines.md](../ui-ux/ui-guidelines.md).
@@ -209,7 +209,7 @@ P1-00 ─┬─ P1-01 ─┬─ P1-03 ── P1-04 ── P1-05 ─┬─ P1-06
 - **Kiểm tra chéo:** CI frontend xanh (P1-01); client API khớp định dạng lỗi và phân trang đã chốt ở P1-01; `AGENTS.md` và `ui-guidelines.md` khớp với những gì thực sự được cưỡng chế (rule nào chưa cưỡng chế được thì ghi rõ).
 - **Xong khi:** `docs/evidence/P1-13/` có đủ ảnh và báo cáo; khung ứng dụng đạt checklist; `design-system.md` và `component-catalog.md` đã có.
 
-### P1-14 · Màn hình đăng nhập và workspace — `Chưa làm`
+### P1-14 · Màn hình đăng nhập và workspace — `Đang làm` (kế hoạch chi tiết: [p1-14-auth-workspace-ke-hoach.md](p1-14-auth-workspace-ke-hoach.md))
 - **Phụ thuộc:** P1-07, P1-08, P1-13.
 - **Việc làm:** màn Đăng nhập (hiện/ẩn mật khẩu, quên mật khẩu), Chọn workspace (một tenant tự vào, nhiều tenant chọn, rỗng, tenant bị khoá), đổi workspace ngay trên header không cần đăng nhập lại, đăng xuất, trang tổng quan trống có hướng dẫn.
 - **Kiểm tra task:**

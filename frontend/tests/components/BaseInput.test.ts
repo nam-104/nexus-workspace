@@ -86,3 +86,17 @@ describe('BaseInput', () => {
     expect(wrapper.attributes('autocomplete')).toBeUndefined()
   })
 })
+
+describe('BaseInput suffix slot', () => {
+  it('puts the slot inside the field and leaves room for it', () => {
+    const wrapper = mount(BaseInput, { props: { label: 'Name' }, slots: { suffix: '<button type="button">x</button>' } })
+    expect(wrapper.find('button').exists()).toBe(true)
+    expect(wrapper.get('input').classes()).toContain('pr-11')
+  })
+
+  it('adds nothing without the slot', () => {
+    const wrapper = mount(BaseInput, { props: { label: 'Name' } })
+    expect(wrapper.find('button').exists()).toBe(false)
+    expect(wrapper.get('input').classes()).not.toContain('pr-11')
+  })
+})

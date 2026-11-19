@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, useId } from 'vue'
+import { computed, useId, useSlots } from 'vue'
 import { CircleAlert } from 'lucide-vue-next'
 
 defineOptions({ inheritAttrs: false })
@@ -21,6 +21,7 @@ const props = withDefaults(
 
 const emit = defineEmits<{ 'update:modelValue': [value: string] }>()
 
+const slots = useSlots()
 const id = useId()
 const hintId = `${id}-hint`
 const errorId = `${id}-error`
@@ -37,21 +38,26 @@ function onInput(event: Event): void {
       {{ label }}
       <span v-if="required" class="text-danger-ink" aria-hidden="true">*</span>
     </label>
-    <input
-      v-bind="$attrs"
-      :id="id"
-      :type="type"
-      :value="modelValue"
-      :placeholder="placeholder"
-      :required="required"
-      :disabled="disabled"
-      :readonly="readonly"
-      :aria-invalid="error ? 'true' : undefined"
-      :aria-describedby="describedBy"
-      class="focus-ring h-9 w-full rounded-md border bg-surface-raised px-3 text-base text-content placeholder:text-content-muted read-only:bg-surface-muted disabled:cursor-not-allowed disabled:bg-surface-muted disabled:text-content-muted"
-      :class="error ? 'border-danger' : 'border-line-strong'"
-      @input="onInput"
-    >
+    <div class="relative">
+      <input
+        v-bind="$attrs"
+        :id="id"
+        :type="type"
+        :value="modelValue"
+        :placeholder="placeholder"
+        :required="required"
+        :disabled="disabled"
+        :readonly="readonly"
+        :aria-invalid="error ? 'true' : undefined"
+        :aria-describedby="describedBy"
+        class="focus-ring h-9 w-full rounded-md border bg-surface-raised px-3 text-base text-content placeholder:text-content-muted read-only:bg-surface-muted disabled:cursor-not-allowed disabled:bg-surface-muted disabled:text-content-muted"
+        :class="[error ? 'border-danger' : 'border-line-strong', slots.suffix ? 'pr-11' : '']"
+        @input="onInput"
+      >
+      <div v-if="$slots.suffix" class="absolute inset-y-0 right-1 flex items-center">
+        <slot name="suffix" />
+      </div>
+    </div>
     <p v-if="error" :id="errorId" class="flex items-start gap-1.5 text-sm text-danger-ink" role="alert">
       <CircleAlert class="mt-0.5 size-4 shrink-0" aria-hidden="true" />
       <span>{{ error }}</span>

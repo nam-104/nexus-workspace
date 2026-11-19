@@ -295,7 +295,8 @@ describe('ToastContainer', () => {
     const wrapper = container()
     useToast()[variant]('x')
     await nextTick()
-    expect(items(wrapper)[0]?.attributes('role')).toBe(role)
+    expect(items(wrapper)[0]?.attributes('role')).toBeUndefined()
+    expect(items(wrapper)[0]?.get('[role]').attributes('role')).toBe(role)
     expect(items(wrapper)[0]?.classes()).toContain(expected)
   })
 

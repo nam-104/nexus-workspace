@@ -1,9 +1,10 @@
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test } from '@playwright/test'
 
-// Pages outside the app frame that exist before P1-14 (the centered frame). Every screen that arrives later adds its
+// Pages outside the app frame that exist before P1-14 (the centered frame; the sign-in screen from 14.1). Every screen that arrives later adds its
 // own axe case here or beside its spec (docs/ui-ux/component-catalog.md, "Quy tắc cho màn hình mới").
 const PAGES = [
+  { path: '/login', heading: 'Đăng nhập' },
   { path: '/forgot-password', heading: 'Quên mật khẩu' },
   { path: '/reset-password', heading: 'Đặt lại mật khẩu' },
   { path: '/khong-co-trang-nay', heading: 'Không tìm thấy trang' },
