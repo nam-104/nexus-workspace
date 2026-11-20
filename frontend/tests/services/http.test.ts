@@ -204,6 +204,27 @@ describe('errors', () => {
     expect(hooks.onServerError).not.toHaveBeenCalled()
   })
 
+  it('keeps the rest of the error details, for the screens that explain more (the permissions a change was missing)', async () => {
+    const response = new Response(JSON.stringify({ error: { code: 'role_exceeds_your_permissions', message: 'm', details: { permissions: ['role.view'] } } }), { status: 403, headers: { 'Content-Type': 'application/json' } })
+    const error = await caught(client(fakeFetch(response).fetch).http.put('/roles/1/permissions', {}))
+    expect(error.details).toEqual({ permissions: ['role.view'] })
+    expect(error.fields).toEqual({})
+  })
+
+  it('leaves a 403 that names a business reason to the screen: no "not allowed" message on top of the explanation', async () => {
+    const { fetch } = fakeFetch(apiError(403, 'role_exceeds_your_permissions'), apiError(403, 'role_held_by_you'))
+    const { http, hooks } = client(fetch)
+    expect((await caught(http.put('/roles/1/permissions', {}))).code).toBe('role_exceeds_your_permissions')
+    expect((await caught(http.put('/roles/1/permissions', {}))).code).toBe('role_held_by_you')
+    expect(hooks.onForbidden).not.toHaveBeenCalled()
+    expect(hooks.onNotMember).not.toHaveBeenCalled()
+  })
+
+  it('has no details when the error brings none', async () => {
+    const { fetch } = fakeFetch(apiError(404, 'not_found'))
+    expect((await caught(client(fetch).http.get('/x'))).details).toEqual({})
+  })
+
   it('has empty fields when the error brings none', async () => {
     const { fetch } = fakeFetch(apiError(404, 'not_found'))
     expect((await caught(client(fetch).http.get('/x'))).fields).toEqual({})

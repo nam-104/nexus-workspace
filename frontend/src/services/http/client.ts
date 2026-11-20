@@ -104,11 +104,13 @@ export function createHttpClient(options: HttpClientOptions = {}) {
     let code = response.status >= 500 ? 'server_error' : 'request_failed'
     let message = response.statusText
     let fields: Record<string, string[]> = {}
+    let details: Record<string, unknown> = {}
     try {
-      const body = (await response.json()) as { error?: { code?: string; message?: string; details?: { fields?: Record<string, string[]> } } }
+      const body = (await response.json()) as { error?: { code?: string; message?: string; details?: { fields?: Record<string, string[]> } & Record<string, unknown> } }
       code = body.error?.code ?? code
       message = body.error?.message ?? message
       fields = body.error?.details?.fields ?? {}
+      details = body.error?.details ?? {}
     } catch {
       // Not JSON (the error page of a proxy, for example): the status alone decides.
     }
@@ -118,6 +120,7 @@ export function createHttpClient(options: HttpClientOptions = {}) {
       code,
       message,
       fields,
+      details,
       retryAfter: Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter : null,
       requestId: response.headers.get('X-Request-ID'),
     })
@@ -126,7 +129,9 @@ export function createHttpClient(options: HttpClientOptions = {}) {
   function runHooks(error: ApiError): void {
     if (error.status === 401) hooks.onUnauthenticated(error)
     else if (error.status === 403 && error.code === 'not_a_member') hooks.onNotMember(error)
-    else if (error.status === 403) hooks.onForbidden(error)
+    // Only the plain "you may not" (the permission middleware's `forbidden`) is the hook's; a 403 that names a business reason
+    // (role_exceeds_your_permissions, role_held_by_you...) is explained by the screen that asked.
+    else if (error.status === 403 && error.code === 'forbidden') hooks.onForbidden(error)
     else if (error.status === 400 && error.code === 'tenant_not_identified') hooks.onTenantInvalid(error)
     else if (error.status === 429) hooks.onRateLimited(error)
     else if (error.status === 0 || error.status >= 500) hooks.onServerError(error)

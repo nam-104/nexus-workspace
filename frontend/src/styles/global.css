@@ -22,15 +22,18 @@ body {
   }
 }
 
-/* A person who asked their system for less motion gets none: colour changes and spinners finish at once. (Found by the
-   browser tests, which ask for reduced motion: a button caught mid-fade read as low contrast.) */
+/* A person who asked their system for less motion gets none: a change of colour or size is instant, and a spinner or a
+   fade finishes at once. A transition is switched off with 0s, not shortened: a 0.01ms transition still starts, and a
+   measurement taken right after a change (a test, a script) would see the old size. Animations keep a tiny duration so
+   that code waiting for their end still hears it. */
 @media (prefers-reduced-motion: reduce) {
   *,
   ::before,
   ::after {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
+    transition-duration: 0s !important;
+    transition-delay: 0s !important;
     scroll-behavior: auto !important;
   }
 }
