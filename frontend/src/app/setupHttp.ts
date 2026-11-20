@@ -9,6 +9,8 @@ import { useTenant } from '@/composables/useTenant'
 import { useToast } from '@/composables/useToast'
 import { http } from '@/services/http'
 
+const OWN_COUNTDOWN = new Set(['login', 'forgot-password', 'reset-password'])
+
 type Translate = (key: string, params?: Record<string, unknown>) => string
 
 // Connects the HTTP client to the rest of the application: which workspace it names, and what every screen does the
@@ -54,9 +56,9 @@ export function setupHttp(deps: { router: Router; pinia: Pinia; queryClient: Que
       if (tenant.currentId !== null) permission.load({ force: true }).catch(() => {})
     },
 
-    // The sign-in form shows its own countdown, so a second message on top of it would only repeat it.
+    // These forms show their own countdown, so a second message on top of it would only repeat it.
     onRateLimited: (error) => {
-      if (router.currentRoute.value.name === 'login') return
+      if (OWN_COUNTDOWN.has(String(router.currentRoute.value.name))) return
       toast.warning(error.retryAfter === null ? t('errors.rateLimitedNoWait') : t('errors.rateLimited', { seconds: error.retryAfter }))
     },
 

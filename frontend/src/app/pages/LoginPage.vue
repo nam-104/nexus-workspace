@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, reactive, ref } from 'vue'
+import { computed, reactive, ref } from 'vue'
 import { Eye, EyeOff } from 'lucide-vue-next'
 import { useI18n } from 'vue-i18n'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
@@ -8,6 +8,7 @@ import BaseIconButton from '@/components/ui/BaseIconButton.vue'
 import BaseInput from '@/components/ui/BaseInput.vue'
 import { safeRedirect } from '@/app/router/redirect'
 import { useAuth } from '@/composables/useAuth'
+import { useCountdown } from '@/composables/useCountdown'
 import { isApiError } from '@/services/http'
 
 const { t } = useI18n()
@@ -22,27 +23,7 @@ const submitting = ref(false)
 const showPassword = ref(false)
 
 // 429: the form stays shut until the time the server named has passed.
-const waitSeconds = ref(0)
-let timer: ReturnType<typeof setInterval> | null = null
-
-function stopTimer(): void {
-  if (timer !== null) clearInterval(timer)
-  timer = null
-}
-
-function startWait(seconds: number): void {
-  stopTimer()
-  waitSeconds.value = seconds
-  timer = setInterval(() => {
-    waitSeconds.value -= 1
-    if (waitSeconds.value <= 0) {
-      waitSeconds.value = 0
-      stopTimer()
-    }
-  }, 1000)
-}
-
-onBeforeUnmount(stopTimer)
+const { seconds: waitSeconds, start: startWait } = useCountdown()
 
 const locked = computed(() => submitting.value || waitSeconds.value > 0)
 

@@ -24,7 +24,8 @@ const routes: RouteRecordRaw[] = [
   { path: '/', name: 'home', component: page },
   { path: '/roles', name: 'roles', component: page },
   { path: '/login', name: 'login', component: page, meta: { access: 'guest' } },
-  { path: '/forgot-password', name: 'forgot', component: page, meta: { access: 'public' } },
+  { path: '/forgot-password', name: 'forgot-password', component: page, meta: { access: 'public' } },
+  { path: '/reset-password', name: 'reset-password', component: page, meta: { access: 'public' } },
   { path: '/workspaces', name: 'workspaces', component: page, meta: { access: 'user' } },
 ]
 
@@ -90,7 +91,7 @@ describe('401: the session ended', () => {
     await attempt(client.get('/roles'))
     await flush()
     expect(auth.status).toBe('guest')
-    expect(router.currentRoute.value.name).toBe('forgot')
+    expect(router.currentRoute.value.name).toBe('forgot-password')
   })
 
   it('drops the workspaces and permissions of the person who was signed out', async () => {
@@ -178,8 +179,8 @@ describe('429, 5xx and no network', () => {
     expect(messages()).toEqual(['warning:Bạn thao tác quá nhanh. Vui lòng thử lại sau ít phút.'])
   })
 
-  it('leaves the sign-in page to show its own countdown', async () => {
-    const { client } = await setup('/login', apiError(429, 'too_many_requests', 'm', undefined, { 'Retry-After': '30' }))
+  it.each(['/login', '/forgot-password', '/reset-password'])('leaves %s to show its own countdown', async (path) => {
+    const { client } = await setup(path, apiError(429, 'too_many_requests', 'm', undefined, { 'Retry-After': '30' }))
     await attempt(client.get('/x'))
     expect(messages()).toEqual([])
   })

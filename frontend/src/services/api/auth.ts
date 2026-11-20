@@ -12,6 +12,19 @@ export const authApi = {
     return (await http.post<{ data: User }>('/auth/login', { email, password }, { tenantless: true })).data
   },
 
+  // Always answers 202, whether or not the address has an account.
+  async forgotPassword(email: string): Promise<void> {
+    await http.post<void>('/auth/forgot-password', { email }, { tenantless: true })
+  },
+
+  async resetPassword(input: { email: string; token: string; password: string; passwordConfirmation: string }): Promise<void> {
+    await http.post<void>(
+      '/auth/reset-password',
+      { email: input.email, token: input.token, password: input.password, password_confirmation: input.passwordConfirmation },
+      { tenantless: true },
+    )
+  },
+
   async logout(): Promise<void> {
     await http.post<void>('/auth/logout', undefined, { tenantless: true, silent: true })
   },

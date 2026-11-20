@@ -6,7 +6,8 @@ import { expect, test } from '@playwright/test'
 const PAGES = [
   { path: '/login', heading: 'Đăng nhập' },
   { path: '/forgot-password', heading: 'Quên mật khẩu' },
-  { path: '/reset-password', heading: 'Đặt lại mật khẩu' },
+  { path: '/reset-password', heading: 'Liên kết không dùng được' },
+  { path: '/reset-password?token=abc&email=an%40example.com', heading: 'Đặt lại mật khẩu' },
   { path: '/khong-co-trang-nay', heading: 'Không tìm thấy trang' },
 ] as const
 

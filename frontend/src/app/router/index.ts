@@ -8,8 +8,8 @@ const placeholder = () => import('@/app/pages/PlaceholderPage.vue')
 const routes: RouteRecordRaw[] = [
   { path: '/', name: 'home', component: () => import('@/app/pages/HomePage.vue'), meta: { layout: 'app', titleKey: 'menu.dashboard' } },
   { path: '/login', name: 'login', component: () => import('@/app/pages/LoginPage.vue'), meta: { layout: 'auth', access: 'guest', titleKey: 'shell.login' } },
-  { path: '/forgot-password', name: 'forgot-password', component: placeholder, meta: { layout: 'auth', access: 'public', titleKey: 'shell.forgotPassword' } },
-  { path: '/reset-password', name: 'reset-password', component: placeholder, meta: { layout: 'auth', access: 'public', titleKey: 'shell.resetPassword' } },
+  { path: '/forgot-password', name: 'forgot-password', component: () => import('@/app/pages/ForgotPasswordPage.vue'), meta: { layout: 'auth', access: 'public', titleKey: 'shell.forgotPassword' } },
+  { path: '/reset-password', name: 'reset-password', component: () => import('@/app/pages/ResetPasswordPage.vue'), meta: { layout: 'auth', access: 'public', titleKey: 'shell.resetPassword' } },
   { path: '/workspaces', name: 'workspaces', component: placeholder, meta: { layout: 'auth', access: 'user', titleKey: 'shell.workspaces' } },
   { path: '/403', name: 'forbidden', component: placeholder, meta: { layout: 'auth', access: 'user', titleKey: 'shell.forbidden' } },
 ]
