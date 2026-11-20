@@ -7,6 +7,18 @@ const placeholder = () => import('@/app/pages/PlaceholderPage.vue')
 // the guard in guards.ts enforces the first, App.vue applies the second.
 const routes: RouteRecordRaw[] = [
   { path: '/', name: 'home', component: () => import('@/app/pages/HomePage.vue'), meta: { layout: 'app', titleKey: 'menu.dashboard' } },
+  {
+    path: '/roles',
+    name: 'roles',
+    component: () => import('@/modules/authorization/pages/RolesPage.vue'),
+    meta: { layout: 'app', permission: 'role.view', titleKey: 'roles.title' },
+  },
+  {
+    path: '/roles/:id',
+    name: 'role',
+    component: () => import('@/modules/authorization/pages/RoleDetailPage.vue'),
+    meta: { layout: 'app', permission: 'role.view', titleKey: 'roles.title' },
+  },
   { path: '/login', name: 'login', component: () => import('@/app/pages/LoginPage.vue'), meta: { layout: 'auth', access: 'guest', titleKey: 'shell.login' } },
   { path: '/forgot-password', name: 'forgot-password', component: () => import('@/app/pages/ForgotPasswordPage.vue'), meta: { layout: 'auth', access: 'public', titleKey: 'shell.forgotPassword' } },
   { path: '/reset-password', name: 'reset-password', component: () => import('@/app/pages/ResetPasswordPage.vue'), meta: { layout: 'auth', access: 'public', titleKey: 'shell.resetPassword' } },

@@ -79,8 +79,25 @@ Sự kiện: `update:modelValue`. Nhãn luôn hiện (không dùng placeholder t
 | `modelValue` | string | |
 | `placeholder`, `hint`, `error` | string | |
 | `required`, `disabled` | boolean | `false` |
+| `hideLabel` | boolean | `false` |
+
+`hideLabel` đưa nhãn ra khỏi màn hình nhưng vẫn giữ cho trình đọc màn hình (`sr-only`): dùng cho hàng mà chữ bên cạnh đã gọi tên trường (ma trận quyền).
 
 Sự kiện: `update:modelValue` (chỉ phát khi giá trị là chuỗi). Điều hướng bằng bàn phím theo `reka-ui` Select. Quy ước `aria-describedby` giống BaseInput.
+
+### BaseSwitch
+
+Công tắc bật/tắt: thực chất là `<input type="checkbox" role="switch">` nên Space bật/tắt và trình đọc màn hình đọc "bật" hoặc "tắt".
+
+| Prop | Kiểu | Mặc định |
+| --- | --- | --- |
+| `label` | string (bắt buộc) | |
+| `modelValue` | boolean | `false` |
+| `hint` | string | |
+| `hideLabel` | boolean | `false` |
+| `disabled` | boolean | `false` |
+
+`hideLabel` như ở BaseSelect (nhãn vẫn có cho trình đọc màn hình). Sự kiện: `update:modelValue` (boolean). Tiêu điểm hiện bằng viền quanh rãnh công tắc.
 
 ### BaseTabs
 

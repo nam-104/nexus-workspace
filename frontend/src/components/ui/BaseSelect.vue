@@ -20,8 +20,10 @@ const props = withDefaults(
     error?: string
     required?: boolean
     disabled?: boolean
+    // Takes the label off the screen but keeps it for assistive technology: for a row whose own text already names the field.
+    hideLabel?: boolean
   }>(),
-  { required: false, disabled: false },
+  { required: false, disabled: false, hideLabel: false },
 )
 
 const emit = defineEmits<{ 'update:modelValue': [value: string] }>()
@@ -38,7 +40,7 @@ function onUpdate(value: unknown): void {
 
 <template>
   <div class="flex flex-col gap-1.5">
-    <label :for="id" class="text-sm font-medium text-content">
+    <label :for="id" :class="hideLabel ? 'sr-only' : 'text-sm font-medium text-content'">
       {{ label }}
       <span v-if="required" class="text-danger-ink" aria-hidden="true">*</span>
     </label>

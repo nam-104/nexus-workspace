@@ -1,6 +1,6 @@
 # Kế hoạch P1-15 · Màn hình vai trò, thành viên, cài đặt, token, trang lỗi
 
-Trạng thái: **đang làm** (15.1 xong local, chưa commit). Nằm trong [phase-1-core.md](phase-1-core.md); phụ thuộc P1-09, P1-10, P1-12, P1-14 (xong). Quy chuẩn: [ui-guidelines.md](../ui-ux/ui-guidelines.md), [AGENTS.md](../../AGENTS.md).
+Trạng thái: **đang làm** (15.1 xong, push 3d68252; 15.2 xong local, chưa commit). Nằm trong [phase-1-core.md](phase-1-core.md); phụ thuộc P1-09, P1-10, P1-12, P1-14 (xong). Quy chuẩn: [ui-guidelines.md](../ui-ux/ui-guidelines.md), [AGENTS.md](../../AGENTS.md).
 
 ## 1. Đã chốt với user (20/11/2026)
 
@@ -26,3 +26,11 @@ Chốt kỹ thuật khi làm 15.1:
 | 15.6 | `interaction-patterns.md`, `responsive-guidelines.md`, `accessibility.md` viết từ các mẫu đã dùng thật; e2e thật cho từng thao tác chính; đóng task | ảnh được xem, CI xanh, số test khớp |
 
 Mỗi bước: lint, test, kiểm tra vi phạm có chủ đích, bằng chứng ở `docs/evidence/P1-15/`, hỏi user trước khi commit, so kết quả CI với local.
+
+## 3. Chốt thêm cho 15.2 (20/11/2026)
+
+- **Sửa đồng thời:** "người lưu sau thắng"; khoá lạc quan để backlog (cần backend hỗ trợ, FE tự tải lại rồi lưu vẫn có khoảng hở).
+- **Ma trận quyền:** quyền bật/tắt là công tắc (`BaseSwitch`), quyền theo dữ liệu là ô chọn phạm vi (có "Không có"); điện thoại xếp từng quyền thành khối, không cuộn ngang; nhãn tiếng Việt theo mã quyền trong `vi.json` kèm test đối chiếu với `PermissionCatalog.php`.
+- **Chỉ xem trước, sửa khi bấm "Chỉnh sửa quyền"; bản nháp cục bộ;** rời trang, huỷ hoặc đóng tab với thay đổi chưa lưu thì hỏi hoặc cảnh báo.
+- **Nút theo quyền:** `role.create`, `role.update` (sửa quyền và đổi tên), `role.delete`; vai trò Chủ sở hữu chỉ xem; vai trò hệ thống không xoá được.
+- **Lỗi nghiệp vụ 403 và 409 do màn hình giải thích:** hook dùng chung chỉ xử lý mã `forbidden` thuần.
