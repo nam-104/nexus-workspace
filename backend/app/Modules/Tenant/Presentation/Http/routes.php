@@ -2,6 +2,7 @@
 
 use App\Modules\Tenant\Presentation\Http\Controllers\AdminTenantController;
 use App\Modules\Tenant\Presentation\Http\Controllers\IntegrationTokenController;
+use App\Modules\Tenant\Presentation\Http\Controllers\MemberController;
 use App\Modules\Tenant\Presentation\Http\Controllers\WorkspaceController;
 use Illuminate\Support\Facades\Route;
 
@@ -11,6 +12,9 @@ use Illuminate\Support\Facades\Route;
 Route::middleware(['auth:sanctum', 'human'])->get('workspaces', [WorkspaceController::class, 'index']);
 
 // Integration tokens of the workspace named by X-Tenant-ID; only a person (not a token) who may manage them.
+// The people of the workspace named by X-Tenant-ID (profile and roles come from the other modules through contracts).
+Route::middleware(['auth:sanctum', 'human', 'tenant'])->get('members', [MemberController::class, 'index'])->middleware('permission:member.view');
+
 Route::middleware(['auth:sanctum', 'human', 'tenant'])->prefix('integration-tokens')->group(function () {
     Route::post('/', [IntegrationTokenController::class, 'store']);
     Route::get('/', [IntegrationTokenController::class, 'index']);

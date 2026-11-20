@@ -1,0 +1,28 @@
+# Kế hoạch P1-15 · Màn hình vai trò, thành viên, cài đặt, token, trang lỗi
+
+Trạng thái: **đang làm** (15.1 xong local, chưa commit). Nằm trong [phase-1-core.md](phase-1-core.md); phụ thuộc P1-09, P1-10, P1-12, P1-14 (xong). Quy chuẩn: [ui-guidelines.md](../ui-ux/ui-guidelines.md), [AGENTS.md](../../AGENTS.md).
+
+## 1. Đã chốt với user (20/11/2026)
+
+1. **Backend thiếu hai API cho các màn của plan**, nên thêm ở bước 15.1: `GET /members` (danh sách thành viên) và `GET /permissions` (danh mục quyền để vẽ ma trận). Plan gốc ghi P1-15 là việc frontend; đây là điểm lệch đã báo.
+2. **Cài đặt workspace chỉ đọc** ở P1-15 (tên, slug, trạng thái, gói, ngày tạo, chủ sở hữu; quyền `workspace.view`). Sửa hồ sơ workspace vào backlog vì plan không nêu cài đặt nào và backend không có API sửa.
+3. **`GET /members`:** quyền `member.view`; chỉ trả `id`, `full_name`, `email`, `membership_status`, `is_owner`, `roles` (id, name, code), `joined_at`; lọc `filter[membership_status]`, `filter[role_id]`; tìm kiếm `search` (một phần tên hoặc email, tối đa 100 ký tự); sắp xếp `created_at` (mặc định mới nhất); phân trang 20 mặc định, tối đa 100. Không trả điện thoại, số giấy tờ hay mã nhân viên (thuộc hồ sơ nhân sự, Phase 2).
+4. **`GET /permissions`:** quyền `role.view`; đọc bảng `permissions` (bản sao của `PermissionCatalog`, bỏ mã đã `deprecated`), phân trang như mọi danh sách (frontend xin `per_page=100` để lấy cả danh mục); mỗi mục có `code`, `module`, `description`, `scoped`, `allowed_scopes`.
+
+Chốt kỹ thuật khi làm 15.1:
+- **Ranh giới module:** Tenant sở hữu tư cách thành viên nhưng không được đọc bảng `users` (Identity) hay `user_roles` (Authorization). Hai contract mới ở `Shared\Contracts`: `MemberProfiles` (Identity: hồ sơ theo id, lọc id theo tên/email) và `MemberRoles` (Authorization: vai trò của từng người, người giữ một vai trò). Tìm kiếm và lọc vai trò thu hẹp danh sách id thành viên trước, rồi mới đọc trang; hợp lý khi một workspace có hàng trăm đến vài nghìn người, nếu lớn hơn thì xem lại `MemberQuery`.
+- **Tìm kiếm là `search`, không phải `filter[...]`:** `ListQuery` chỉ lọc bằng đẳng thức, nên tìm theo một phần chữ là tham số riêng, ghi ở [api-conventions.md](../architecture/api-conventions.md) mục 4. `%` và `_` trong chữ tìm là chữ thường, không phải ký tự đại diện.
+- **Chủ sở hữu không có dòng vai trò:** `is_owner` là cờ của tư cách thành viên, `roles` của chủ sở hữu rỗng.
+
+## 2. Các bước
+
+| Bước | Nội dung | Kiểm tra |
+| :-- | :-- | :-- |
+| 15.1 | Backend: `GET /members`, `GET /permissions`, hai contract, resource, OpenAPI, test Pest | Pest (nhóm `auth`, `tenant`, `rbac`, `sec`, `contract`), làm hỏng có chủ đích, Pint, PHPStan, Deptrac |
+| 15.2 | Vai trò và quyền: danh sách role, ma trận permission x data scope, tạo/sửa/xoá role, gán role; ẩn nút theo `usePermission` | Vitest, e2e giả lập, e2e thật, axe, ảnh 4 khung |
+| 15.3 | Danh sách thành viên: bảng, tìm kiếm, lọc, phân trang trên URL, gán role nhanh | như trên |
+| 15.4 | Token tích hợp: danh sách, tạo hiện một lần kèm nút sao chép, thu hồi qua `ConfirmDialog` | như trên |
+| 15.5 | Cài đặt workspace (chỉ đọc) và trang lỗi 500 và mất mạng | như trên |
+| 15.6 | `interaction-patterns.md`, `responsive-guidelines.md`, `accessibility.md` viết từ các mẫu đã dùng thật; e2e thật cho từng thao tác chính; đóng task | ảnh được xem, CI xanh, số test khớp |
+
+Mỗi bước: lint, test, kiểm tra vi phạm có chủ đích, bằng chứng ở `docs/evidence/P1-15/`, hỏi user trước khi commit, so kết quả CI với local.

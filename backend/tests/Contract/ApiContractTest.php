@@ -459,3 +459,33 @@ it('documents and sends exactly the fields the front end reads for the person, t
             ->and(OpenApiSpec::dataFields($method, $path, 200))->toBe($sent, "{$interface}: the OpenAPI document and the response differ");
     }
 })->group('contract', 'auth');
+
+it('answers the member list and the permission catalog as documented', function () {
+    $tenant = Fx::tenant();
+    TenantRun::as($tenant, fn () => app(ProvisionSystemRoles::class)());
+    $person = function (string $roleCode) use ($tenant): array {
+        $user = activeUser();
+        Fx::membership($tenant, $user->id);
+        Fx::db()->table('user_roles')->insert([
+            'tenant_id' => $tenant, 'user_id' => $user->id,
+            'role_id' => Fx::db()->table('roles')->where('tenant_id', $tenant)->where('code', $roleCode)->value('id'),
+        ]);
+        $device = Http::send('POST', '/api/v1/auth/tokens', [], ['email' => $user->email, 'password' => 'password', 'device_name' => 'phone']);
+
+        return ['Authorization' => 'Bearer '.$device->json('data.token'), 'X-Tenant-ID' => $tenant];
+    };
+    $admin = $person('admin');
+    $member = $person('member');
+    $anonymous = ['X-Tenant-ID' => $tenant];
+
+    expectDocumented('GET', '/api/v1/members', Http::send('GET', '/api/v1/members', $member));
+    expectDocumented('GET', '/api/v1/members', Http::send('GET', '/api/v1/members?search=a&filter[membership_status]=ACTIVE', $member));
+    expectDocumented('GET', '/api/v1/members', Http::send('GET', '/api/v1/members?filter[role_id]=admin', $member));
+    expectDocumented('GET', '/api/v1/members', Http::send('GET', '/api/v1/members', ['X-Tenant-ID' => $tenant] + $admin));
+    expectDocumented('GET', '/api/v1/members', Http::send('GET', '/api/v1/members', $anonymous));
+
+    expectDocumented('GET', '/api/v1/permissions', Http::send('GET', '/api/v1/permissions?per_page=100', $admin));
+    expectDocumented('GET', '/api/v1/permissions', Http::send('GET', '/api/v1/permissions?sort=description', $admin));
+    expectDocumented('GET', '/api/v1/permissions', Http::send('GET', '/api/v1/permissions', $member));
+    expectDocumented('GET', '/api/v1/permissions', Http::send('GET', '/api/v1/permissions', $anonymous));
+})->group('contract', 'auth');

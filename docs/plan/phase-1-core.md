@@ -219,7 +219,7 @@ P1-00 ─┬─ P1-01 ─┬─ P1-03 ── P1-04 ── P1-05 ─┬─ P1-06
 - **Kiểm tra chéo:** E2E chạy trên backend thật (không mock) nên đồng thời kiểm lại `auth` và `tenant`; hợp đồng OpenAPI khớp với dữ liệu FE dùng.
 - **Xong khi:** mình đã xem toàn bộ ảnh và đối chiếu checklist; `docs/evidence/P1-14/` đầy đủ.
 
-### P1-15 · Màn hình vai trò, thành viên, cài đặt, token, trang lỗi — `Chưa làm`
+### P1-15 · Màn hình vai trò, thành viên, cài đặt, token, trang lỗi — `Đang làm` (kế hoạch chi tiết: [p1-15-roles-members-settings-ke-hoach.md](p1-15-roles-members-settings-ke-hoach.md))
 - **Phụ thuộc:** P1-09, P1-10, P1-12, P1-14.
 - **Việc làm:** màn Vai trò và quyền (danh sách role, ma trận permission x data scope, gán role), Thành viên (danh sách, phân trang, tìm kiếm), Cài đặt workspace, Token tích hợp (tạo, hiện một lần, thu hồi), trang lỗi 403/404/500/mất mạng.
 - **Kiểm tra task:** ảnh đủ trạng thái (nhiều dữ liệu, rỗng, 403, lỗi lưu, validation, tạo token hiển thị một lần) ở 4 khung; E2E cho từng thao tác chính; không hiện nút khi thiếu permission; Vitest cho logic ẩn/hiện theo quyền.
