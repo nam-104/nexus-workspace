@@ -148,7 +148,7 @@ describe('routes that need a workspace', () => {
   })
 
   it('open with the remembered workspace, reading its permissions before the page shows', async () => {
-    localStorage.setItem('nexus.tenant', 'b')
+    sessionStorage.setItem('nexus.tenant', 'b')
     signedIn()
     api.workspaces.mockResolvedValue([workspace('a'), workspace('b')])
     api.myPermissions.mockResolvedValue(permissions())
@@ -170,7 +170,7 @@ describe('routes that need a workspace', () => {
   })
 
   it('send a person whose remembered workspace was closed to choose again', async () => {
-    localStorage.setItem('nexus.tenant', 'gone')
+    sessionStorage.setItem('nexus.tenant', 'gone')
     signedIn()
     api.workspaces.mockResolvedValue([workspace('a'), workspace('b')])
     const { router } = setup()

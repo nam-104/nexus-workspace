@@ -43,11 +43,11 @@ export function setupHttp(deps: { router: Router; pinia: Pinia; queryClient: Que
     // The workspace was refused (membership ended, workspace closed): forget it and ask again.
     onNotMember: () => {
       tenant.forget()
-      if (needs('tenant')) void router.push(workspacesRoute(router.currentRoute.value))
+      if (needs('tenant')) void router.push(workspacesRoute(router.currentRoute.value, 'removed'))
     },
     onTenantInvalid: () => {
       tenant.forget()
-      if (needs('tenant')) void router.push(workspacesRoute(router.currentRoute.value))
+      if (needs('tenant')) void router.push(workspacesRoute(router.currentRoute.value, 'unavailable'))
     },
 
     // The roles may just have changed: say so, and read the permissions again so the buttons follow.

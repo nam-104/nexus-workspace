@@ -10,8 +10,8 @@ const routes: RouteRecordRaw[] = [
   { path: '/login', name: 'login', component: () => import('@/app/pages/LoginPage.vue'), meta: { layout: 'auth', access: 'guest', titleKey: 'shell.login' } },
   { path: '/forgot-password', name: 'forgot-password', component: () => import('@/app/pages/ForgotPasswordPage.vue'), meta: { layout: 'auth', access: 'public', titleKey: 'shell.forgotPassword' } },
   { path: '/reset-password', name: 'reset-password', component: () => import('@/app/pages/ResetPasswordPage.vue'), meta: { layout: 'auth', access: 'public', titleKey: 'shell.resetPassword' } },
-  { path: '/workspaces', name: 'workspaces', component: placeholder, meta: { layout: 'auth', access: 'user', titleKey: 'shell.workspaces' } },
-  { path: '/403', name: 'forbidden', component: placeholder, meta: { layout: 'auth', access: 'user', titleKey: 'shell.forbidden' } },
+  { path: '/workspaces', name: 'workspaces', component: () => import('@/app/pages/WorkspacesPage.vue'), meta: { layout: 'auth', access: 'user', titleKey: 'shell.workspaces' } },
+  { path: '/403', name: 'forbidden', component: () => import('@/app/pages/ForbiddenPage.vue'), meta: { layout: 'auth', access: 'user', titleKey: 'shell.forbidden' } },
 ]
 
 // Developer preview of the shared components and of the layout. The condition is a build-time constant, so the pages

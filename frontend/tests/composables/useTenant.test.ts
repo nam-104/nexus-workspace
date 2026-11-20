@@ -26,7 +26,7 @@ describe('isEligible', () => {
 
 describe('useTenant', () => {
   it('starts with nothing loaded, remembering the stored choice', () => {
-    localStorage.setItem('nexus.tenant', 'a')
+    sessionStorage.setItem('nexus.tenant', 'a')
     const tenant = useTenant()
     expect(tenant.workspaces).toEqual([])
     expect(tenant.status).toBe('idle')
@@ -49,7 +49,7 @@ describe('useTenant', () => {
     await tenant.load()
     expect(tenant.currentId).toBe('a')
     expect(tenant.current?.id).toBe('a')
-    expect(localStorage.getItem('nexus.tenant')).toBe('a')
+    expect(sessionStorage.getItem('nexus.tenant')).toBe('a')
   })
 
   it('does not choose for a person with several', async () => {
@@ -75,7 +75,7 @@ describe('useTenant', () => {
   })
 
   it('keeps a remembered choice that is still allowed', async () => {
-    localStorage.setItem('nexus.tenant', 'b')
+    sessionStorage.setItem('nexus.tenant', 'b')
     workspaces.mockResolvedValue([workspace('a'), workspace('b')])
     const tenant = useTenant()
     await tenant.load()
@@ -84,16 +84,16 @@ describe('useTenant', () => {
   })
 
   it('forgets a remembered choice that is no longer allowed', async () => {
-    localStorage.setItem('nexus.tenant', 'gone')
+    sessionStorage.setItem('nexus.tenant', 'gone')
     workspaces.mockResolvedValue([workspace('a'), workspace('b')])
     const tenant = useTenant()
     await tenant.load()
     expect(tenant.currentId).toBeNull()
-    expect(localStorage.getItem('nexus.tenant')).toBeNull()
+    expect(sessionStorage.getItem('nexus.tenant')).toBeNull()
   })
 
   it('forgets a remembered workspace the person can no longer enter', async () => {
-    localStorage.setItem('nexus.tenant', 'a')
+    sessionStorage.setItem('nexus.tenant', 'a')
     workspaces.mockResolvedValue([workspace('a', { status: 'SUSPENDED' }), workspace('b')])
     const tenant = useTenant()
     await tenant.load()
@@ -106,7 +106,7 @@ describe('useTenant', () => {
     await tenant.load()
     expect(tenant.select('b')).toBe(true)
     expect(tenant.currentId).toBe('b')
-    expect(localStorage.getItem('nexus.tenant')).toBe('b')
+    expect(sessionStorage.getItem('nexus.tenant')).toBe('b')
   })
 
   it('refuses a workspace that is unknown or cannot be entered', async () => {
@@ -125,7 +125,7 @@ describe('useTenant', () => {
     await tenant.load()
     tenant.forget()
     expect(tenant.currentId).toBeNull()
-    expect(localStorage.getItem('nexus.tenant')).toBeNull()
+    expect(sessionStorage.getItem('nexus.tenant')).toBeNull()
   })
 
   it('drops everything from memory on reset but keeps the remembered choice, which load reads back', async () => {
@@ -137,7 +137,7 @@ describe('useTenant', () => {
     expect(tenant.workspaces).toEqual([])
     expect(tenant.status).toBe('idle')
     expect(tenant.currentId).toBeNull()
-    expect(localStorage.getItem('nexus.tenant')).toBe('b')
+    expect(sessionStorage.getItem('nexus.tenant')).toBe('b')
     await tenant.load()
     expect(tenant.currentId).toBe('b')
   })
@@ -164,11 +164,11 @@ describe('useTenant', () => {
   })
 
   it('keeps a remembered choice when the list could not be read', async () => {
-    localStorage.setItem('nexus.tenant', 'a')
+    sessionStorage.setItem('nexus.tenant', 'a')
     workspaces.mockRejectedValue(new Error('offline'))
     const tenant = useTenant()
     await expect(tenant.load()).rejects.toThrow()
-    expect(localStorage.getItem('nexus.tenant')).toBe('a')
+    expect(sessionStorage.getItem('nexus.tenant')).toBe('a')
   })
 
   it('works when storage is blocked', async () => {
@@ -183,5 +183,42 @@ describe('useTenant', () => {
     await tenant.load()
     expect(tenant.currentId).toBe('a')
     vi.restoreAllMocks()
+  })
+})
+
+describe('where the choice is remembered', () => {
+  it('keeps it in this tab only (sessionStorage), never in localStorage that every tab shares', async () => {
+    workspaces.mockResolvedValue([workspace('a'), workspace('b')])
+    const tenant = useTenant()
+    await tenant.load()
+    tenant.select('b')
+    expect(sessionStorage.getItem('nexus.tenant')).toBe('b')
+    expect(localStorage.getItem('nexus.tenant')).toBeNull()
+  })
+
+  it('does not let another tab (another sessionStorage) change this one', async () => {
+    workspaces.mockResolvedValue([workspace('a'), workspace('b')])
+    const tabOne = useTenant()
+    await tabOne.load()
+    tabOne.select('a')
+    // A second tab starts with its own, empty sessionStorage and chooses another workspace.
+    const mine = sessionStorage.getItem('nexus.tenant')
+    sessionStorage.clear()
+    setActivePinia(createPinia())
+    const tabTwo = useTenant()
+    await tabTwo.load()
+    expect(tabTwo.currentId).toBeNull()
+    tabTwo.select('b')
+    expect(mine).toBe('a')
+    expect(tabOne.currentId).toBe('a')
+  })
+
+  it('drops the copy an earlier version left in localStorage and does not read it', async () => {
+    localStorage.setItem('nexus.tenant', 'old')
+    vi.resetModules()
+    const { useTenant: fresh } = await import('@/composables/useTenant')
+    setActivePinia(createPinia())
+    expect(localStorage.getItem('nexus.tenant')).toBeNull()
+    expect(fresh().currentId).toBeNull()
   })
 })

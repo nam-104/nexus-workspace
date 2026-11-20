@@ -117,9 +117,9 @@ describe('useAuth: signing in and out', () => {
     api.logout.mockResolvedValue()
     const tenant = useTenant()
     await tenant.load()
-    expect(localStorage.getItem('nexus.tenant')).toBe('a')
+    expect(sessionStorage.getItem('nexus.tenant')).toBe('a')
     await useAuth().logout()
-    expect(localStorage.getItem('nexus.tenant')).toBeNull()
+    expect(sessionStorage.getItem('nexus.tenant')).toBeNull()
   })
 
   it('is signed out here even when the server could not be reached, and says it failed', async () => {
@@ -145,6 +145,6 @@ describe('useAuth: signing in and out', () => {
 
     expect(auth.status).toBe('guest')
     expect(tenant.currentId).toBeNull()
-    expect(localStorage.getItem('nexus.tenant')).toBe('b')
+    expect(sessionStorage.getItem('nexus.tenant')).toBe('b')
   })
 })

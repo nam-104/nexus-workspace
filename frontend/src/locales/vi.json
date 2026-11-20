@@ -67,6 +67,32 @@
     "requestNew": "Yêu cầu liên kết mới",
     "rateLimited": "Bạn đã thử quá nhiều lần. Thử lại sau {seconds} giây."
   },
+  "workspaces": {
+    "subtitle": "Chọn nơi bạn muốn làm việc. Bạn có thể đổi bất cứ lúc nào ở thanh trên cùng.",
+    "list": "Danh sách không gian làm việc",
+    "current": "Đang dùng",
+    "owner": "Chủ sở hữu",
+    "workspaceStatus": "Không gian: {status}",
+    "membershipStatus": "Thành viên: {status}",
+    "removed": "Bạn không còn là thành viên của không gian làm việc này. Hãy chọn không gian khác để tiếp tục.",
+    "unavailable": "Không gian làm việc này không còn dùng được. Hãy chọn không gian khác để tiếp tục.",
+    "allBlocked": "Hiện chưa có không gian nào bạn vào được. Liên hệ quản trị viên để được mở khoá hoặc chấp nhận lời mời.",
+    "emptyTitle": "Bạn chưa thuộc không gian làm việc nào",
+    "emptyDescription": "Hãy nhờ quản trị viên mời bạn tham gia, hoặc đăng nhập bằng tài khoản khác.",
+    "errorTitle": "Không tải được danh sách",
+    "retry": "Thử lại",
+    "loading": "Đang tải danh sách"
+  },
+  "forbiddenPage": {
+    "title": "Bạn không có quyền xem trang này",
+    "description": "Tài khoản của bạn chưa được cấp quyền cho trang này trong không gian làm việc hiện tại. Hãy liên hệ quản trị viên nếu bạn cần quyền này.",
+    "home": "Về trang chủ",
+    "switch": "Đổi không gian làm việc"
+  },
+  "home": {
+    "welcomeTitle": "Chào mừng đến {workspace}",
+    "welcomeDescription": "Không gian làm việc đã sẵn sàng. Các chức năng sẽ xuất hiện ở menu bên trái khi được bật cho bạn."
+  },
   "shell": {
     "login": "Đăng nhập",
     "forgotPassword": "Quên mật khẩu",

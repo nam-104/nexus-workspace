@@ -8,8 +8,15 @@ export function loginRoute(to: RouteLocationNormalized): RouteLocationRaw {
   return { name: 'login', query: to.fullPath === '/' ? {} : { redirect: to.fullPath } }
 }
 
-export function workspacesRoute(to: RouteLocationNormalized): RouteLocationRaw {
-  return { name: 'workspaces', query: to.fullPath === '/' ? {} : { redirect: to.fullPath } }
+// Why the person is asked to choose again, when it is not simply the first time: the membership ended, or the workspace
+// is closed or unknown. The workspaces page explains it above the list.
+export type WorkspaceReason = 'removed' | 'unavailable'
+
+export function workspacesRoute(to: RouteLocationNormalized, reason?: WorkspaceReason): RouteLocationRaw {
+  const query: Record<string, string> = {}
+  if (to.fullPath !== '/') query.redirect = to.fullPath
+  if (reason !== undefined) query.reason = reason
+  return { name: 'workspaces', query }
 }
 
 // Decides every navigation by what the route declares in meta.access (default: tenant), waiting for who is signed in,

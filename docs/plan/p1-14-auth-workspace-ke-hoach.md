@@ -1,6 +1,6 @@
 # Kế hoạch P1-14 · Màn hình đăng nhập và workspace
 
-Trạng thái: **đang làm** (14.1 xong, CI xanh 8cdcd2b; 14.2 xong local, chưa commit). Nằm trong [phase-1-core.md](phase-1-core.md); phụ thuộc P1-07, P1-08, P1-13 (xong). Quy chuẩn: [ui-guidelines.md](../ui-ux/ui-guidelines.md), [AGENTS.md](../../AGENTS.md).
+Trạng thái: **đang làm** (14.1 xong, CI xanh 8cdcd2b; 14.2 xong, push 7d31017; 14.3 xong local, chưa commit). Nằm trong [phase-1-core.md](phase-1-core.md); phụ thuộc P1-07, P1-08, P1-13 (xong). Quy chuẩn: [ui-guidelines.md](../ui-ux/ui-guidelines.md), [AGENTS.md](../../AGENTS.md).
 
 ## 1. Đã chốt với user (19/11/2026)
 

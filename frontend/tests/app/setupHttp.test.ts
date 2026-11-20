@@ -118,17 +118,18 @@ describe('401: the session ended', () => {
 
 describe('the workspace was refused', () => {
   it.each([
-    ['403 not_a_member', apiError(403, 'not_a_member')],
-    ['400 tenant_not_identified', apiError(400, 'tenant_not_identified')],
-  ])('%s: forgets it and sends the person to choose again', async (_name, answer) => {
+    ['403 not_a_member', apiError(403, 'not_a_member'), 'removed'],
+    ['400 tenant_not_identified', apiError(400, 'tenant_not_identified'), 'unavailable'],
+  ])('%s: forgets it and sends the person to choose again, saying why', async (_name, answer, reason) => {
     const { client, tenant, router } = await setup('/roles', answer)
     tenant.currentId = 'closed'
     await attempt(client.get('/roles'))
     await flush()
     expect(tenant.currentId).toBeNull()
-    expect(localStorage.getItem('nexus.tenant')).toBeNull()
+    expect(sessionStorage.getItem('nexus.tenant')).toBeNull()
     expect(router.currentRoute.value.name).toBe('workspaces')
     expect(router.currentRoute.value.query.redirect).toBe('/roles')
+    expect(router.currentRoute.value.query.reason).toBe(reason)
   })
 
   it('does not move a person who is already choosing a workspace', async () => {

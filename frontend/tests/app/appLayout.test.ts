@@ -189,7 +189,7 @@ describe('AppLayout sign-out', () => {
     const { wrapper, tenant } = await setup(AppLayout)
     await signOut(wrapper)
     expect(tenant.currentId).toBeNull()
-    expect(localStorage.getItem('nexus.tenant')).toBeNull()
+    expect(sessionStorage.getItem('nexus.tenant')).toBeNull()
   })
 
   it('goes to the sign-in page even when the server could not be told', async () => {

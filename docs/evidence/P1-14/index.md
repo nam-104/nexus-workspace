@@ -18,3 +18,16 @@
 - **Làm hỏng có chủ đích:** 6/7 bị bắt (lộ địa chỉ email, bỏ khoảng nghỉ gửi lại, hạ ngưỡng 12 ký tự, bỏ xử lý `invalid_reset_token`, bỏ kiểm tra link, bỏ chặn gửi hai lần). Mutant thứ 7 (gửi `form.password` thay `form.confirmation`) là mutant tương đương: form chỉ gửi khi hai giá trị bằng nhau.
 - **Ảnh:** `screenshots/forgot-password/{default,validation,sent,locked}` và `screenshots/reset-password/{default,validation,password-shown,sending,link-missing,token-refused,done}`, sáng ở 375/768/1280/1920, tối ở 375/1280. Đã xem: sent-dark-375, validation-light-1280, link-missing-light-768, done-dark-1280.
 - **Còn lại:** khi có lỗi độ dài thì dòng gợi ý "Tối thiểu 12 ký tự" vẫn hiện bên dưới lỗi (hành vi chung của `BaseInput`); chưa thử link thư thật (14.4 với Mailpit).
+
+## 14.3 Chọn workspace, đổi workspace, đăng xuất, 403, trang chủ trống (20/11/2026, chưa commit)
+
+- **Làm gì:**
+  - `useTenant` nhớ workspace bằng `sessionStorage` (mỗi tab một workspace, F5 giữ); khoá `nexus.tenant` cũ trong `localStorage` bị xoá một lần khi nạp module và không bao giờ được đọc.
+  - `WorkspacesPage`: khung chờ, danh sách (thẻ bấm được cho workspace và thành viên `ACTIVE`; thẻ mờ kèm huy hiệu lý do cho `SUSPENDED`/`INVITED`), rỗng, tất cả đều bị khoá, lỗi kèm Thử lại, đánh dấu "Đang dùng", chỉ một workspace vào được thì tự đi tiếp, `?redirect=` qua `safeRedirect`, nút Đăng xuất, khung giải thích theo `?reason=removed|unavailable` (giá trị lạ bị bỏ qua).
+  - `setupHttp`: 403 `not_a_member` đưa về `/workspaces?reason=removed`, `tenant_not_identified` về `?reason=unavailable` (thay cho trang 403 cụt, lệch nhẹ so với plan, user đã duyệt).
+  - `ForbiddenPage` (`/403`, khi vẫn ở trong workspace nhưng thiếu quyền): nút Về trang chủ và Đổi không gian làm việc. `HomePage`: `EmptyState` chào theo tên workspace.
+  - Đổi workspace ở topbar và đăng xuất ở `UserMenu` đã có từ 13.7, 14.3 bổ sung test và e2e.
+- **Test:** 833 Vitest (21 ca `useTenant` gồm 3 ca nơi lưu, 15 ca `WorkspacesPage`/`ForbiddenPage`/`HomePage`, setupHttp kiểm `reason`); lint, type-check sạch; e2e 72 đạt/48 bỏ qua trong file mới: luồng chọn rồi đổi ở topbar, F5, hai tab hai workspace không lẫn, đăng xuất, axe sáng/tối cho 5 màn (desktop và mobile).
+- **Làm hỏng có chủ đích (8/8 bị bắt):** `localStorage` thay `sessionStorage` (12 ca đỏ), thẻ khoá bấm được, bỏ `safeRedirect`, bỏ khung lý do, không kiểm giá trị `reason`, bỏ tự đi tiếp khi chỉ có một workspace, giữ khoá `localStorage` cũ, bỏ `reason=removed`.
+- **Ảnh:** `screenshots/{workspaces,forbidden,home}/`: workspaces có several, loading, none, all-closed, removed, error; forbidden/default; home/empty. Sáng ở 375/768/1280/1920, tối ở 375/1280. Đã xem: several-light-375, removed-dark-1280, all-closed-light-768, home/empty-light-1280.
+- **Còn lại:** mọi thứ vẫn trả lời giả (API do test chặn); chạy backend thật ở 14.4 gồm: phiên hết hạn về đúng trang cũ, bị gỡ khỏi workspace đang dùng, hai tab hai tenant với dữ liệu thật. Chưa xem hết ảnh (còn các khung 1920 và loading/error/none).

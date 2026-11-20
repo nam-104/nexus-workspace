@@ -3,10 +3,18 @@ import { defineStore } from 'pinia'
 import { authApi } from '@/services/api/auth'
 import type { Workspace } from '@/types/auth'
 
-// The workspace the person is working in: the id goes out as X-Tenant-ID. The choice is remembered in localStorage (an id
-// is not a secret, and the server checks membership on every request), and only a workspace that is active, with an
-// active membership, can be chosen.
+// The workspace the person is working in: the id goes out as X-Tenant-ID. The choice is remembered in sessionStorage
+// (an id is not a secret, and the server checks membership on every request): one workspace per browser tab, so two
+// tabs on two workspaces never overwrite each other, and F5 keeps it. Only a workspace that is active, with an active
+// membership, can be chosen.
 const STORAGE_KEY = 'nexus.tenant'
+
+// Before 14.3 the choice lived in localStorage, shared by every tab; that copy is dropped, never read.
+try {
+  localStorage.removeItem(STORAGE_KEY)
+} catch {
+  // Blocked storage: nothing to drop.
+}
 
 export function isEligible(workspace: Workspace): boolean {
   return workspace.status === 'ACTIVE' && workspace.membership_status === 'ACTIVE'
@@ -14,7 +22,7 @@ export function isEligible(workspace: Workspace): boolean {
 
 function readStored(): string | null {
   try {
-    return localStorage.getItem(STORAGE_KEY)
+    return sessionStorage.getItem(STORAGE_KEY)
   } catch {
     return null
   }
@@ -22,8 +30,8 @@ function readStored(): string | null {
 
 function writeStored(id: string | null): void {
   try {
-    if (id === null) localStorage.removeItem(STORAGE_KEY)
-    else localStorage.setItem(STORAGE_KEY, id)
+    if (id === null) sessionStorage.removeItem(STORAGE_KEY)
+    else sessionStorage.setItem(STORAGE_KEY, id)
   } catch {
     // Private mode or blocked storage: the choice is simply not remembered.
   }
