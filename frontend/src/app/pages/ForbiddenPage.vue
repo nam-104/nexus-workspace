@@ -19,7 +19,7 @@ const link =
       <p class="text-base text-content-muted">{{ t('forbiddenPage.description') }}</p>
     </div>
     <div class="flex w-full flex-col gap-2 sm:flex-row sm:justify-center">
-      <RouterLink :to="{ name: 'home' }" :class="[link, 'border-transparent bg-primary text-primary-contrast hover:bg-primary/90']">{{ t('forbiddenPage.home') }}</RouterLink>
+      <RouterLink :to="{ name: 'home' }" :class="[link, 'border-transparent bg-primary text-primary-contrast hover:bg-[color-mix(in_srgb,var(--primary),black_10%)]']">{{ t('forbiddenPage.home') }}</RouterLink>
       <RouterLink :to="{ name: 'workspaces' }" :class="[link, 'border-line-strong bg-surface-raised text-content hover:bg-surface-muted']">{{ t('forbiddenPage.switch') }}</RouterLink>
     </div>
   </div>

@@ -251,6 +251,12 @@ test.describe('roles flow', () => {
     await heading(page, 'Kế toán')
   })
 
+  test('a person without role.view has no menu entry (the 403 page has no menu, so the home page is checked)', async ({ page }) => {
+    await open(page, 'light', '/', { permissions: ['workspace.view'] })
+    await expect(page.getByRole('link', { name: 'Tổng quan' })).toBeVisible()
+    await expect(page.getByRole('link', { name: 'Vai trò và quyền' })).toHaveCount(0)
+  })
+
   test('a person without role.view does not see the menu entry and lands on the 403 page', async ({ page }) => {
     await open(page, 'light', '/roles', { permissions: ['workspace.view'] })
     await heading(page, 'Bạn không có quyền xem trang này')

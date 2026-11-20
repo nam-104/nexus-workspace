@@ -79,7 +79,7 @@ async function submit(): Promise<void> {
     </div>
     <RouterLink
       :to="{ name: 'forgot-password' }"
-      class="focus-ring inline-flex h-11 w-full items-center justify-center rounded-md border border-transparent bg-primary px-5 text-lg font-medium text-primary-contrast hover:bg-primary/90"
+      class="focus-ring inline-flex h-11 w-full items-center justify-center rounded-md border border-transparent bg-primary px-5 text-lg font-medium text-primary-contrast hover:bg-[color-mix(in_srgb,var(--primary),black_10%)]"
     >
       {{ t('reset.requestNew') }}
     </RouterLink>

@@ -21,7 +21,7 @@ const props = withDefaults(
 const inert = computed(() => props.disabled || props.loading)
 
 const variants: Record<ButtonVariant, string> = {
-  primary: 'bg-primary text-primary-contrast border-transparent hover:bg-primary/90',
+  primary: 'bg-primary text-primary-contrast border-transparent hover:bg-[color-mix(in_srgb,var(--primary),black_10%)]',
   secondary: 'bg-surface-raised text-content border-line-strong hover:bg-surface-muted',
   danger: 'bg-danger text-danger-contrast border-transparent hover:bg-danger/90',
   ghost: 'bg-transparent text-content border-transparent hover:bg-surface-muted',
