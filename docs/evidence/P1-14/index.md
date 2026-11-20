@@ -46,3 +46,10 @@
 - **Làm hỏng có chủ đích trên chính e2e thật (4/4 bị bắt):** `/me/permissions` lại `silent`, `localStorage` thay `sessionStorage` (hai tab lẫn), bỏ `safeRedirect`, bỏ xử lý 401 của hook.
 - **Chạy lại ở máy dev:** `scripts\dev-up.ps1`; `php artisan migrate --database=pgsql_migrate` lần đầu cho CSDL `nexus`; chạy backend với giới hạn thư nới (`PASSWORD_RESET_PER_IP=1000 PASSWORD_RESET_PER_ACCOUNT=1000 LOGIN_THROTTLE_PER_IP=1000 php artisan serve --host=127.0.0.1 --port=8000`, riêng `LOGIN_THROTTLE_PER_ACCOUNT` giữ 5 cho ca 429); `E2E_USER_PASSWORD=... npm run test:e2e:real` trong `frontend/`.
 - **Còn lại:** chưa đưa vào CI (chạy ổn cục bộ rồi mới thêm job với Postgres, PgBouncer, Redis, Mailpit); chưa xem hết 60 ảnh (đã xem 4); Firefox, WebKit, điện thoại thật thuộc Gate P1-16.
+
+## Đóng P1-14 (20/11/2026)
+
+- **CI xanh** ở từng bước: 14.1 8cdcd2b, 14.2 7d31017, 14.3 06deb7c, 14.4 909f996 (4 job: Backend, Frontend, Frontend e2e, Docker Compose). Số test CI khớp máy local: backend 910 (4383 assertion), frontend 836 Vitest (39 file), e2e giả lập 252 đạt (184 bỏ qua theo thiết kế), e2e thật 135 đạt (chỉ chạy ở máy local).
+- **Quyết định (user, 20/11):** job CI cho e2e thật (Postgres, PgBouncer, Redis, Mailpit, `php artisan serve`, Vite, Playwright) làm ở Gate P1-16; ở P1-14 e2e thật chạy cục bộ, cách chạy lại ghi ở mục 14.4.
+- **Ảnh đã xem:** mỗi màn và mỗi trạng thái ít nhất một ảnh (khoảng 20 ảnh, cả sáng và tối, đủ các khung 375, 768, 1280, 1920), không phải từng ảnh một trong số khoảng 230 ảnh sinh ra. Ảnh `screenshots-real/` được sinh lại sau khi đổi câu trên trang chủ.
+- **Chuyển sang Gate P1-16:** job CI e2e thật; Firefox và WebKit; thử trên điện thoại thật.
