@@ -1,0 +1,102 @@
+import { execFileSync } from 'node:child_process'
+import { fileURLToPath } from 'node:url'
+import { expect, type Page } from '@playwright/test'
+
+// Helpers of the tests that run against the real backend. Everything the application does not offer a screen for
+// (creating workspaces, ending a membership, reading a mail) goes through the same doors a person or an operator has:
+// the two e2e artisan commands and the Mailpit HTTP API.
+
+const BACKEND_DIR = fileURLToPath(new URL('../../../backend/', import.meta.url))
+const MAILPIT = process.env.MAILPIT_URL ?? 'http://localhost:8025'
+
+export const OWNER_EMAIL = 'owner@e2e.test'
+export const SOLO_EMAIL = 'solo@e2e.test'
+export const OWNER_SLUGS = ['e2e-alpha', 'e2e-beta'] as const
+export const SOLO_SLUG = 'e2e-solo'
+
+// The password of the test accounts comes from the environment, never from the code: the tests choose it through the
+// reset link, like a person would.
+export function basePassword(): string {
+  const value = process.env.E2E_USER_PASSWORD
+  if (value === undefined || value.length < 12) throw new Error('Set E2E_USER_PASSWORD (at least 12 characters) to run the tests against the real backend.')
+  return value
+}
+
+export const nextPassword = (suffix: string): string => `${basePassword()}-${suffix}`
+
+export const unique = (): string => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`
+
+export function artisan(...args: string[]): string {
+  return execFileSync('php', ['artisan', ...args], { cwd: BACKEND_DIR, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] })
+}
+
+export const seed = (email: string, ...slugs: string[]): string => artisan('e2e:seed', email, ...slugs)
+export const revoke = (email: string, slug: string): string => artisan('e2e:revoke-membership', email, slug)
+
+interface MailSummary {
+  ID: string
+  Created: string
+  To: Array<{ Address: string }>
+}
+
+// The link of the newest mail to an address that has one, once it has arrived (mail goes out after the response).
+export async function resetLinkFor(email: string, since: number): Promise<string> {
+  let link: string | null = null
+  await expect
+    .poll(
+      async () => {
+        const found = (await (await fetch(`${MAILPIT}/api/v1/search?query=${encodeURIComponent(`to:${email}`)}`)).json()) as { messages: MailSummary[] }
+        const fresh = found.messages.filter((message) => Date.parse(message.Created) >= since - 2000)
+        for (const message of fresh) {
+          const detail = (await (await fetch(`${MAILPIT}/api/v1/message/${message.ID}`)).json()) as { Text: string }
+          const match = /https?:\/\/\S+\/reset-password\?\S+/.exec(detail.Text)
+          if (match !== null) {
+            link = match[0]
+            return true
+          }
+        }
+        return false
+      },
+      { message: `a reset mail to ${email}`, timeout: 20_000, intervals: [250, 500, 1000] },
+    )
+    .toBe(true)
+  return link as unknown as string
+}
+
+export async function mailCountFor(email: string): Promise<number> {
+  const found = (await (await fetch(`${MAILPIT}/api/v1/search?query=${encodeURIComponent(`to:${email}`)}`)).json()) as { messages_count: number }
+  return found.messages_count
+}
+
+const passwordFields = (page: Page) => page.locator('input[autocomplete="new-password"]')
+
+// Opens the link of a mail and chooses a password on the reset screen.
+export async function choosePassword(page: Page, link: string, password: string): Promise<void> {
+  await page.goto(link)
+  await expect(page.getByRole('heading', { level: 1, name: 'Đặt lại mật khẩu' })).toBeVisible()
+  await passwordFields(page).first().fill(password)
+  await passwordFields(page).last().fill(password)
+  await page.getByRole('button', { name: 'Đặt lại mật khẩu' }).click()
+  await expect(page).toHaveURL(/\/login/)
+}
+
+// Asks for a reset mail on the forgot-password screen and chooses the password from it: how an account that was only
+// invited (or that forgot its password) gets one.
+export async function setPasswordByMail(page: Page, email: string, password: string): Promise<void> {
+  const since = Date.now()
+  await page.goto('/forgot-password')
+  await page.getByLabel('Email').fill(email)
+  await page.getByRole('button', { name: 'Gửi liên kết' }).click()
+  await expect(page.getByRole('heading', { level: 1, name: 'Kiểm tra email của bạn' })).toBeVisible()
+  await choosePassword(page, await resetLinkFor(email, since), password)
+}
+
+export async function signIn(page: Page, email: string, password: string, path = '/login'): Promise<void> {
+  await page.goto(path)
+  await page.getByLabel('Email').fill(email)
+  await page.locator('input[autocomplete="current-password"]').fill(password)
+  await page.getByRole('button', { name: 'Đăng nhập' }).click()
+}
+
+export const workspaceName = (slug: string): string => `E2E ${slug}`
+export const greeting = (slug: string): string => `Chào mừng đến ${workspaceName(slug)}`

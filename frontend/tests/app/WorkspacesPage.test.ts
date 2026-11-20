@@ -182,6 +182,6 @@ describe('HomePage', () => {
     await tenant.load()
     await flushPromises()
     expect(wrapper.text()).toContain('Chào mừng đến Công ty An')
-    expect(wrapper.text()).toContain('menu bên trái')
+    expect(wrapper.text()).toContain('trong menu')
   })
 })

@@ -33,7 +33,9 @@ export const authApi = {
     return (await http.get<{ data: Workspace[] }>('/workspaces', { tenantless: true })).data
   },
 
+  // Not silent: the answer can be "this workspace is not yours" or "you are signed out", which the shared hooks turn into the
+  // choice of another workspace or the sign-in page (found by the browser tests on the real backend, step 14.4).
   async myPermissions(): Promise<MyPermissions> {
-    return (await http.get<{ data: MyPermissions }>('/me/permissions', { silent: true })).data
+    return (await http.get<{ data: MyPermissions }>('/me/permissions')).data
   },
 }

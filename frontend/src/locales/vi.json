@@ -91,7 +91,7 @@
   },
   "home": {
     "welcomeTitle": "Chào mừng đến {workspace}",
-    "welcomeDescription": "Không gian làm việc đã sẵn sàng. Các chức năng sẽ xuất hiện ở menu bên trái khi được bật cho bạn."
+    "welcomeDescription": "Không gian làm việc đã sẵn sàng. Các chức năng sẽ xuất hiện trong menu khi được bật cho bạn."
   },
   "shell": {
     "login": "Đăng nhập",

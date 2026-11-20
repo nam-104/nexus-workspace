@@ -104,6 +104,24 @@ final class OpenApiSpec
     }
 
     /**
+     * The field names of the `data` of a documented answer (of one item when `data` is a list), from the first documented
+     * example of that status.
+     *
+     * @return list<string>
+     */
+    public static function dataFields(string $method, string $path, int $status): array
+    {
+        $schema = self::operation($method, $path)['responses'][$status]['content']['application/json']['schema'] ?? [];
+        $schema = (array) (($schema['oneOf'] ?? [$schema])[0] ?? []);
+        $data = (array) ($schema['properties']['data'] ?? []);
+        $item = ($data['type'] ?? null) === 'array' ? (array) ($data['items'] ?? []) : $data;
+        $fields = array_map('strval', array_keys((array) ($item['properties'] ?? [])));
+        sort($fields);
+
+        return $fields;
+    }
+
+    /**
      * The same notion of shape for a decoded JSON value.
      *
      * @return array<string, mixed>|string

@@ -17,7 +17,7 @@ const HARD_COLOR_VALUE = '/#[0-9a-fA-F]{3,8}\\b|\\b(rgb|rgba|hsl|hsla|oklch)\\(/
 const SHARED_DIRECTORIES = ['src/components/**', 'src/composables/**', 'src/services/**', 'src/types/**', 'src/styles/**']
 
 export default defineConfig([
-  { ignores: ['*.json', 'dist/**', 'coverage/**', 'node_modules/**', 'tests/fixtures/**', 'playwright-report/**', 'test-results/**'] },
+  { ignores: ['*.json', 'dist/**', 'coverage/**', 'node_modules/**', 'tests/fixtures/**', 'playwright-report/**', 'test-results/**', 'test-results-real/**', '.vitest/**'] },
   js.configs.recommended,
   ...tseslint.configs.recommended,
   ...pluginVue.configs['flat/recommended'],

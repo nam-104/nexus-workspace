@@ -420,3 +420,42 @@ it('answers the employee and department lists as documented', function () {
         expectDocumented('GET', $uri, Http::send('GET', $uri, ['X-Tenant-ID' => $world['tenant']]));
     }
 })->group('contract');
+
+/**
+ * The fields a front-end type (frontend/src/types/auth.ts) names, sorted.
+ *
+ * @return list<string>
+ */
+function frontendFields(string $interface): array
+{
+    $source = (string) file_get_contents(base_path('../frontend/src/types/auth.ts'));
+    expect(preg_match('/export interface '.$interface.' \{(.*?)
+\}/s', $source, $block))->toBe(1);
+    preg_match_all('/^\s+(\w+)\??:/m', $block[1], $names);
+    sort($names[1]);
+
+    return $names[1];
+}
+
+it('documents and sends exactly the fields the front end reads for the person, the workspaces and the permissions', function () {
+    $user = activeUser();
+    $tenant = Fx::tenant();
+    Fx::membership($tenant, $user->id);
+    $token = (string) Http::send('POST', '/api/v1/auth/tokens', [], ['email' => $user->email, 'password' => 'password', 'device_name' => 'phone'])->json('data.token');
+    $as = ['Authorization' => 'Bearer '.$token];
+
+    $cases = [
+        ['User', 'GET', '/api/v1/me', Http::send('GET', '/api/v1/me', $as), 'data'],
+        ['Workspace', 'GET', '/api/v1/workspaces', Http::send('GET', '/api/v1/workspaces', $as), 'data.0'],
+        ['MyPermissions', 'GET', '/api/v1/me/permissions', Http::send('GET', '/api/v1/me/permissions', $as + ['X-Tenant-ID' => $tenant]), 'data'],
+    ];
+
+    foreach ($cases as [$interface, $method, $path, $response, $at]) {
+        $response->assertOk();
+        $sent = array_map('strval', array_keys((array) $response->json($at)));
+        sort($sent);
+
+        expect(frontendFields($interface))->toBe($sent, "{$interface}: the front end type and the response differ")
+            ->and(OpenApiSpec::dataFields($method, $path, 200))->toBe($sent, "{$interface}: the OpenAPI document and the response differ");
+    }
+})->group('contract', 'auth');

@@ -21,3 +21,16 @@ body {
     outline-offset: 2px;
   }
 }
+
+/* A person who asked their system for less motion gets none: colour changes and spinners finish at once. (Found by the
+   browser tests, which ask for reduced motion: a button caught mid-fade read as low contrast.) */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
