@@ -130,6 +130,22 @@ describe('useTableQuery: writing the URL', () => {
     expect(router.currentRoute.value.query).toEqual({})
   })
 
+  it('writes the search, trimmed, from page 1, and an empty search leaves the URL', async () => {
+    const { api, router } = await setup({ page: '3', 'filter[status]': 'ACTIVE' })
+    await api.setSearch('  an  ')
+    expect(router.currentRoute.value.query).toEqual({ 'filter[status]': 'ACTIVE', search: 'an' })
+    await api.setSearch('')
+    expect(router.currentRoute.value.query).toEqual({ 'filter[status]': 'ACTIVE' })
+  })
+
+  it('keeps the search while the page, size, sort or a filter changes', async () => {
+    const { api, router } = await setup({ search: 'an' })
+    await api.setPage(2)
+    await api.setSort('name')
+    await api.setFilter('role_id', 'r1')
+    expect(router.currentRoute.value.query).toEqual({ search: 'an', sort: 'name', 'filter[role_id]': 'r1' })
+  })
+
   it('leaves default values out of the URL', async () => {
     const { api, router } = await setup({ per_page: '50' }, { defaultSort: '-created_at' })
     await api.setSort('-created_at')
@@ -143,8 +159,8 @@ describe('useTableQuery: writing the URL', () => {
     expect(router.currentRoute.value.query).toEqual({ tab: 'members', sort: 'name' })
   })
 
-  it('reset clears page, size, sort and filters but not other keys', async () => {
-    const { api, router } = await setup({ tab: 'members', page: '2', per_page: '50', sort: 'name', 'filter[status]': 'ACTIVE' })
+  it('reset clears page, size, sort, search and filters but not other keys', async () => {
+    const { api, router } = await setup({ tab: 'members', page: '2', per_page: '50', sort: 'name', search: 'an', 'filter[status]': 'ACTIVE' })
     await api.reset()
     expect(router.currentRoute.value.query).toEqual({ tab: 'members' })
   })
@@ -180,6 +196,11 @@ describe('useTableQuery: apiParams', () => {
   it('adds sort and filters in the API syntax', async () => {
     const { api } = await setup({ page: '2', per_page: '50', sort: '-name', 'filter[status]': 'ACTIVE' })
     expect(api.apiParams.value).toEqual({ page: 2, per_page: 50, sort: '-name', 'filter[status]': 'ACTIVE' })
+  })
+
+  it('adds the search only when there is one', async () => {
+    expect((await setup({ search: '   ' })).api.apiParams.value).toEqual({ page: 1, per_page: 20 })
+    expect((await setup({ search: 'an' })).api.apiParams.value).toEqual({ page: 1, per_page: 20, search: 'an' })
   })
 
   it('sends the default sort too', async () => {

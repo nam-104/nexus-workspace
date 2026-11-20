@@ -48,6 +48,9 @@ export function useTableQuery(options: TableQueryOptions = {}) {
     return options.sortable === undefined || isValidSort(value, options.sortable) ? value : defaultSort
   })
 
+  // The text a person searched for ("?search=an"); the API matches it itself, so it goes on as typed (trimmed).
+  const search = computed(() => first(route.query, 'search')?.trim() ?? '')
+
   const filters = computed(() => {
     const result: Record<string, string> = {}
     for (const key of Object.keys(route.query)) {
@@ -63,43 +66,47 @@ export function useTableQuery(options: TableQueryOptions = {}) {
   const apiParams = computed(() => {
     const params: Record<string, string | number> = { page: page.value, per_page: perPage.value }
     if (sort.value !== '') params.sort = sort.value
+    if (search.value !== '') params.search = search.value
     for (const [name, value] of Object.entries(filters.value)) params[`filter[${name}]`] = value
     return params
   })
 
   // Writes the next state to the URL. Defaults are left out, to keep links short, and keys the table does not own stay.
-  function write(next: { page: number; perPage: number; sort: string; filters: Record<string, string> }) {
+  function write(next: { page: number; perPage: number; sort: string; search: string; filters: Record<string, string> }) {
     const query: LocationQuery = {}
     for (const [key, value] of Object.entries(route.query)) {
-      if (key !== 'page' && key !== 'per_page' && key !== 'sort' && !FILTER_KEY.test(key)) query[key] = value
+      if (key !== 'page' && key !== 'per_page' && key !== 'sort' && key !== 'search' && !FILTER_KEY.test(key)) query[key] = value
     }
     if (next.page !== 1) query.page = String(next.page)
     if (next.perPage !== defaultPerPage) query.per_page = String(next.perPage)
     if (next.sort !== defaultSort) query.sort = next.sort
+    if (next.search !== '') query.search = next.search
     for (const [name, value] of Object.entries(next.filters)) {
       if (value !== '') query[`filter[${name}]`] = value
     }
     return router.push({ query })
   }
 
-  const current = () => ({ page: page.value, perPage: perPage.value, sort: sort.value, filters: filters.value })
+  const current = () => ({ page: page.value, perPage: perPage.value, sort: sort.value, search: search.value, filters: filters.value })
 
   // Anything that changes which rows are listed starts again from the first page.
   return {
     page,
     perPage,
     sort,
+    search,
     filters,
     apiParams,
     setPage: (value: number) => write({ ...current(), page: Math.max(1, Math.floor(value)) }),
     setPerPage: (value: number) => write({ ...current(), perPage: value, page: 1 }),
     setSort: (value: string) => write({ ...current(), sort: value, page: 1 }),
+    setSearch: (value: string) => write({ ...current(), search: value.trim(), page: 1 }),
     setFilter: (name: string, value: string | null) => {
       const next = { ...filters.value }
       if (value === null || value === '') delete next[name]
       else next[name] = value
       return write({ ...current(), filters: next, page: 1 })
     },
-    reset: () => write({ page: 1, perPage: defaultPerPage, sort: defaultSort, filters: {} }),
+    reset: () => write({ page: 1, perPage: defaultPerPage, sort: defaultSort, search: '', filters: {} }),
   }
 }

@@ -1,0 +1,263 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { useAuth } from '@/composables/useAuth'
+import { usePermission } from '@/composables/usePermission'
+import { rolesApi } from '@/modules/authorization/services/rolesApi'
+import MembersPage from '@/modules/members/pages/MembersPage.vue'
+import { membersApi } from '@/modules/members/services/membersApi'
+import { ApiError } from '@/services/http'
+import { bodyButton, mountPage, settle, unmountAll } from '../../support/mountPage'
+import { member, ME, OWNER_MEMBER, SUSPENDED_MEMBER } from '../../support/members'
+import { ADMIN_ROLE, OWNER_ROLE, page, role } from '../../support/roles'
+
+vi.mock('@/modules/members/services/membersApi', () => ({ membersApi: { list: vi.fn(), replaceRoles: vi.fn() } }))
+vi.mock('@/modules/authorization/services/rolesApi', () => ({
+  rolesApi: { list: vi.fn(), get: vi.fn(), create: vi.fn(), rename: vi.fn(), replacePermissions: vi.fn(), remove: vi.fn(), catalog: vi.fn() },
+}))
+
+const api = vi.mocked(membersApi)
+const roles = vi.mocked(rolesApi)
+const routes = [{ path: '/members', name: 'members', component: MembersPage, meta: { titleKey: 'members.title' } }]
+
+async function open(permissions: string[] = ['member.view'], path = '/members') {
+  const mounted = await mountPage(routes, path, permissions)
+  useAuth().user = { id: 'u-me', email: 'toi@acme.test', full_name: 'Nguyễn Văn Tôi', avatar_url: null, status: 'ACTIVE' }
+  await settle()
+  return mounted
+}
+
+beforeEach(() => {
+  vi.resetAllMocks()
+  api.list.mockResolvedValue(page([OWNER_MEMBER, ME, member(), SUSPENDED_MEMBER]))
+  roles.list.mockResolvedValue(page([OWNER_ROLE, ADMIN_ROLE, role()]))
+})
+
+afterEach(() => {
+  vi.useRealTimers()
+  unmountAll()
+})
+
+describe('MembersPage', () => {
+  it('lists the members with their name, e-mail, roles, status and date', async () => {
+    const { wrapper } = await open()
+    const rows = wrapper.findAll('tbody tr')
+    expect(rows).toHaveLength(4)
+    expect(rows[0]?.text()).toContain('Trần Văn Chủ')
+    expect(rows[0]?.text()).toContain('chu@acme.test')
+    expect(rows[2]?.text()).toContain('Quản lý nhân sự')
+    expect(rows[2]?.text()).toContain('Đang hoạt động')
+    expect(rows[2]?.text()).toMatch(/2026/)
+    expect(rows[3]?.text()).toContain('Tạm khoá')
+    expect(rows[3]?.text()).toContain('Chưa có vai trò')
+  })
+
+  it('shows the owner once, as a badge, and not also as the owner role', async () => {
+    const { wrapper } = await open()
+    expect(wrapper.findAll('tbody tr')[0]!.text().match(/Chủ sở hữu/g)).toHaveLength(1)
+  })
+
+  it('asks the API for the page, sort, size, search and filter of the address, newest first by default', async () => {
+    await open(['member.view'], '/members?page=2&per_page=50&search=hoa&filter[membership_status]=INVITED')
+    expect(api.list).toHaveBeenCalledWith({ page: 2, per_page: 50, sort: '-created_at', search: 'hoa', 'filter[membership_status]': 'INVITED' })
+  })
+
+  it('searches after a pause, once, from page 1, and puts the text into the address', async () => {
+    const { wrapper, router } = await open(['member.view'], '/members?page=3')
+    api.list.mockClear()
+    vi.useFakeTimers()
+    const input = wrapper.get('input[type="search"]')
+    await input.setValue('h')
+    await input.setValue('ho')
+    await input.setValue('hoa')
+    expect(api.list).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(300)
+    vi.useRealTimers()
+    await settle()
+    expect(router.currentRoute.value.query).toEqual({ search: 'hoa' })
+    expect(api.list).toHaveBeenCalledTimes(1)
+    expect(api.list).toHaveBeenCalledWith({ page: 1, per_page: 20, sort: '-created_at', search: 'hoa' })
+  })
+
+  it('fills the box from the address', async () => {
+    const { wrapper } = await open(['member.view'], '/members?search=hoa')
+    expect((wrapper.get('input[type="search"]').element as HTMLInputElement).value).toBe('hoa')
+  })
+
+  it('follows the back button: the box shows the earlier search', async () => {
+    const { wrapper, router } = await open(['member.view'], '/members?search=hoa')
+    await router.push('/members')
+    await settle()
+    expect((wrapper.get('input[type="search"]').element as HTMLInputElement).value).toBe('')
+  })
+
+  it('says nobody matched, and not that the workspace is empty, when a search finds nothing', async () => {
+    api.list.mockResolvedValue(page([]))
+    const { wrapper } = await open(['member.view'], '/members?search=zzz')
+    expect(wrapper.text()).toContain('Không có thành viên phù hợp')
+    expect(wrapper.text()).not.toContain('Chưa có thành viên nào')
+  })
+
+  it('says there are no members when there is nothing and nothing was asked', async () => {
+    api.list.mockResolvedValue(page([]))
+    const { wrapper } = await open()
+    expect(wrapper.text()).toContain('Chưa có thành viên nào')
+  })
+
+  it('says it could not load, and tries again on request', async () => {
+    api.list.mockRejectedValueOnce(new ApiError({ status: 500, code: 'server_error', message: 'x' }))
+    const { wrapper } = await open()
+    expect(wrapper.text()).toContain('Không tải được danh sách thành viên')
+    api.list.mockResolvedValue(page([member()]))
+    await wrapper.findAll('button').find((button) => button.text() === 'Thử lại')!.trigger('click')
+    await settle()
+    expect(wrapper.findAll('tbody tr')).toHaveLength(1)
+  })
+
+  it('pages the list and keeps the page in the address', async () => {
+    api.list.mockResolvedValue(page([member()], { total: 45, per_page: 20 }))
+    const { wrapper, router } = await open()
+    await wrapper.get('button[aria-label="Trang sau"]').trigger('click')
+    await settle()
+    expect(router.currentRoute.value.query.page).toBe('2')
+  })
+
+  it('has no actions column for a person without role.assign', async () => {
+    const { wrapper } = await open(['member.view'])
+    expect(wrapper.find('button[aria-label^="Đổi vai trò"]').exists()).toBe(false)
+  })
+})
+
+describe('changing the roles of a member', () => {
+  const change = async (permissions = ['member.view', 'role.view', 'role.assign']) => {
+    const mounted = await open(permissions)
+    await mounted.wrapper.get('button[aria-label="Đổi vai trò của Lê Thị Hoa"]').trigger('click')
+    await settle()
+    return mounted
+  }
+  const dialog = () => document.body.querySelector('[role="dialog"]') as HTMLElement
+  const switchOf = (name: string) => [...dialog().querySelectorAll('input[role="switch"]')].find((input) => dialog().querySelector(`label[for="${input.id}"]`)?.textContent === name) as HTMLInputElement
+  const flip = async (name: string) => {
+    switchOf(name).click()
+    await settle()
+  }
+  const save = async () => {
+    bodyButton('Lưu vai trò')!.click()
+    await settle()
+  }
+
+  it('locks the row of the person themselves, the owner and a suspended member, and says why', async () => {
+    const { wrapper } = await open(['member.view', 'role.assign'])
+    const button = (label: string) => wrapper.get(`button[aria-label="${label}"]`)
+    expect(button('Bạn không thể tự thay đổi vai trò của chính mình').attributes('disabled')).toBeDefined()
+    expect(button('Chủ sở hữu không đổi vai trò ở đây').attributes('disabled')).toBeDefined()
+    expect(button('Thành viên đang bị tạm khoá, không đổi được vai trò').attributes('disabled')).toBeDefined()
+    expect(button('Đổi vai trò của Lê Thị Hoa').attributes('disabled')).toBeUndefined()
+  })
+
+  it('offers every role but the owner role, with the roles the member holds on', async () => {
+    await change()
+    expect(dialog().textContent).toContain('Vai trò của Lê Thị Hoa')
+    expect(switchOf('Chủ sở hữu')).toBeUndefined()
+    expect(switchOf('Quản lý nhân sự').checked).toBe(true)
+    expect(switchOf('Quản trị').checked).toBe(false)
+  })
+
+  it('keeps "save" off until something is changed', async () => {
+    await change()
+    expect(bodyButton('Lưu vai trò')!.disabled).toBe(true)
+    await flip('Quản lý nhân sự')
+    expect(bodyButton('Lưu vai trò')!.disabled).toBe(false)
+    await flip('Quản lý nhân sự')
+    expect(bodyButton('Lưu vai trò')!.disabled).toBe(true)
+  })
+
+  it('shows the admin role locked to everybody but the owner', async () => {
+    await change()
+    expect(switchOf('Quản trị').disabled).toBe(true)
+    expect(dialog().textContent).toContain('Chỉ chủ sở hữu mới gán hoặc gỡ được vai trò này.')
+  })
+
+  it('lets the owner switch the admin role', async () => {
+    const { wrapper } = await open(['member.view', 'role.view', 'role.assign'])
+    usePermission().isOwner = true
+    await wrapper.get('button[aria-label="Đổi vai trò của Lê Thị Hoa"]').trigger('click')
+    await settle()
+    expect(switchOf('Quản trị').disabled).toBe(false)
+  })
+
+  it('sends every role the member should hold', async () => {
+    api.replaceRoles.mockResolvedValue()
+    const { wrapper } = await open(['member.view', 'role.view', 'role.assign'])
+    usePermission().isOwner = true
+    await wrapper.get('button[aria-label="Đổi vai trò của Lê Thị Hoa"]').trigger('click')
+    await settle()
+    await flip('Quản lý nhân sự')
+    await flip('Quản trị')
+    await save()
+    expect(api.replaceRoles).toHaveBeenCalledWith('u-hr', ['r-admin'])
+  })
+
+  it('keeps the roles the member already holds when one is added', async () => {
+    api.replaceRoles.mockResolvedValue()
+    const { wrapper } = await open(['member.view', 'role.view', 'role.assign'])
+    usePermission().isOwner = true
+    await wrapper.get('button[aria-label="Đổi vai trò của Lê Thị Hoa"]').trigger('click')
+    await settle()
+    await flip('Quản trị')
+    await save()
+    expect(api.replaceRoles).toHaveBeenCalledWith('u-hr', ['r1', 'r-admin'])
+  })
+
+  it('sends an empty list when every role is taken away, then closes and reads the list again', async () => {
+    api.replaceRoles.mockResolvedValue()
+    await change()
+    api.list.mockClear()
+    await flip('Quản lý nhân sự')
+    await save()
+    expect(api.replaceRoles).toHaveBeenCalledWith('u-hr', [])
+    expect(document.body.querySelector('[role="dialog"]')).toBeNull()
+    expect(api.list).toHaveBeenCalled()
+  })
+
+  it('lists what is missing when the roles reach further than the person, and keeps the choice', async () => {
+    api.replaceRoles.mockRejectedValue(new ApiError({ status: 403, code: 'role_exceeds_your_permissions', message: 'm', details: { permissions: ['member.view'] } }))
+    await change()
+    await flip('Quản lý nhân sự')
+    await save()
+    expect(dialog().textContent).toContain('vượt quá quyền của bạn')
+    expect(dialog().textContent).toContain('Xem danh sách thành viên')
+    expect(switchOf('Quản lý nhân sự').checked).toBe(false)
+  })
+
+  it.each([
+    ['own_roles', 403, 'không thể tự thay đổi vai trò'],
+    ['owner_role_not_assignable', 422, 'Vai trò Chủ sở hữu không gán'],
+    ['not_found', 404, 'không còn trong không gian'],
+  ])('puts %s into words in the dialog', async (code, status, text) => {
+    api.replaceRoles.mockRejectedValue(new ApiError({ status, code, message: 'm' }))
+    await change()
+    await flip('Quản lý nhân sự')
+    await save()
+    expect(dialog().textContent).toContain(text)
+  })
+
+  it('says the roles could not be loaded, and tries again', async () => {
+    roles.list.mockRejectedValue(new ApiError({ status: 500, code: 'server_error', message: 'x' }))
+    await change()
+    expect(dialog().textContent).toContain('Không tải được danh sách vai trò')
+    expect(bodyButton('Lưu vai trò')!.disabled).toBe(true)
+    roles.list.mockResolvedValue(page([OWNER_ROLE, ADMIN_ROLE, role()]))
+    bodyButton('Thử lại')!.click()
+    await settle()
+    expect(switchOf('Quản lý nhân sự')).toBeDefined()
+  })
+
+  it('shows what the member holds again each time the dialog opens', async () => {
+    const { wrapper } = await change()
+    await flip('Quản lý nhân sự')
+    bodyButton('Huỷ')!.click()
+    await settle()
+    await wrapper.get('button[aria-label="Đổi vai trò của Lê Thị Hoa"]').trigger('click')
+    await settle()
+    expect(switchOf('Quản lý nhân sự').checked).toBe(true)
+  })
+})

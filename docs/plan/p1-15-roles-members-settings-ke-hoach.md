@@ -34,3 +34,11 @@ Mỗi bước: lint, test, kiểm tra vi phạm có chủ đích, bằng chứng
 - **Chỉ xem trước, sửa khi bấm "Chỉnh sửa quyền"; bản nháp cục bộ;** rời trang, huỷ hoặc đóng tab với thay đổi chưa lưu thì hỏi hoặc cảnh báo.
 - **Nút theo quyền:** `role.create`, `role.update` (sửa quyền và đổi tên), `role.delete`; vai trò Chủ sở hữu chỉ xem; vai trò hệ thống không xoá được.
 - **Lỗi nghiệp vụ 403 và 409 do màn hình giải thích:** hook dùng chung chỉ xử lý mã `forbidden` thuần.
+
+## 4. Chốt cho 15.3 (20/11/2026)
+
+- **Bố cục:** thanh lọc (tìm kiếm, vai trò, trạng thái) trên bảng; điện thoại xếp cột, bảng cuộn ngang trong khung như bảng vai trò.
+- **Nút theo quyền:** `member.view` để vào trang, `role.assign` để đổi vai trò. Khoá ở UI các dòng backend từ chối: chính mình, Chủ sở hữu, thành viên bị tạm khoá; vai trò Quản trị khoá với người không phải chủ sở hữu; không đưa vai trò Chủ sở hữu ra.
+- **Địa chỉ giữ trạng thái:** `search`, `filter[role_id]`, `filter[membership_status]`, `sort=created_at`, `page`, `per_page`; `useTableQuery` nhận thêm `search`; chờ 300 ms sau lần gõ cuối.
+- **Lỗi nghiệp vụ do hộp thoại giải thích** (403 và 422 có mã riêng), như 15.2.
+

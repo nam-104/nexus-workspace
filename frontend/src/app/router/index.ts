@@ -8,6 +8,12 @@ const placeholder = () => import('@/app/pages/PlaceholderPage.vue')
 const routes: RouteRecordRaw[] = [
   { path: '/', name: 'home', component: () => import('@/app/pages/HomePage.vue'), meta: { layout: 'app', titleKey: 'menu.dashboard' } },
   {
+    path: '/members',
+    name: 'members',
+    component: () => import('@/modules/members/pages/MembersPage.vue'),
+    meta: { layout: 'app', permission: 'member.view', titleKey: 'members.title' },
+  },
+  {
     path: '/roles',
     name: 'roles',
     component: () => import('@/modules/authorization/pages/RolesPage.vue'),
