@@ -44,6 +44,9 @@ const showError = computed(() => !props.loading && props.error !== null)
 // No rows while loading is the skeleton, which comes first in the template, so "loading" needs no check here.
 const showEmpty = computed(() => props.error === null && props.rows.length === 0)
 const showRows = computed(() => props.rows.length > 0 && !showError.value)
+// With no row and no retry button there is nothing to focus inside the scrolling area, and on a narrow screen the header
+// alone can be wider than it (axe: scrollable-region-focusable): the area itself then takes the keyboard stop.
+const needsFocusStop = computed(() => showSkeleton.value || showEmpty.value)
 const spanAll = computed(() => props.columns.length + (props.selectable ? 1 : 0))
 const hasSticky = computed(() => props.columns.some((column) => column.sticky))
 
@@ -99,7 +102,7 @@ function pinnedCheckboxClass(header: boolean): string {
   <div class="overflow-hidden rounded-lg border border-line bg-surface-raised text-content">
     <p v-if="showSkeleton" class="sr-only" role="status">{{ t('table.loading') }}</p>
     <LoadingOverlay :active="showOverlay" :label="t('table.loading')">
-      <div class="overflow-x-auto">
+      <div class="overflow-x-auto" v-bind="needsFocusStop ? { tabindex: 0, role: 'region', 'aria-label': label } : {}">
         <table class="w-full border-collapse text-sm" :aria-busy="showSkeleton || undefined">
           <caption class="sr-only">{{ label }}</caption>
           <thead>

@@ -227,6 +227,16 @@ describe('BaseTable states', () => {
     expect(wrapper.get('[role="status"]').text()).toBe('Đang tải dữ liệu')
   })
 
+  it('takes a keyboard stop on its scrolling area when nothing inside can be focused (empty, loading), and not otherwise', () => {
+    const scroller = (wrapper: ReturnType<typeof make>) => wrapper.get('.overflow-x-auto')
+    for (const wrapper of [make({ rows: [] }), make({ rows: [], loading: true })]) {
+      expect(scroller(wrapper).attributes('tabindex')).toBe('0')
+      expect(scroller(wrapper).attributes('role')).toBe('region')
+      expect(scroller(wrapper).attributes('aria-label')).toBe('Danh sách nhân viên')
+    }
+    for (const wrapper of [make(), make({ rows: [], error: 'Lỗi' })]) expect(scroller(wrapper).attributes('tabindex')).toBeUndefined()
+  })
+
   it('counts the checkbox column in the skeleton', () => {
     expect(make({ rows: [], loading: true, selectable: true }).findAll('tr[data-skeleton]')[0]?.findAll('td')).toHaveLength(5)
   })
