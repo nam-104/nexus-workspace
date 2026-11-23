@@ -6,6 +6,8 @@ import AppLayout from '@/app/layouts/AppLayout.vue'
 import AuthLayout from '@/app/layouts/AuthLayout.vue'
 import PlatformLayout from '@/app/layouts/PlatformLayout.vue'
 import ConfirmHost from '@/components/feedback/ConfirmHost.vue'
+import ErrorBoundary from '@/components/feedback/ErrorBoundary.vue'
+import OfflineBanner from '@/components/feedback/OfflineBanner.vue'
 import ToastContainer from '@/components/feedback/ToastContainer.vue'
 
 const { t } = useI18n()
@@ -19,10 +21,13 @@ const layout = computed(() => (route.meta.layout === undefined ? null : layouts[
 </script>
 
 <template>
-  <component :is="layout" v-if="layout !== null">
-    <RouterView />
-  </component>
-  <RouterView v-else />
+  <OfflineBanner />
+  <ErrorBoundary>
+    <component :is="layout" v-if="layout !== null">
+      <RouterView />
+    </component>
+    <RouterView v-else />
+  </ErrorBoundary>
   <ConfirmHost />
   <ToastContainer :label="t('common.notifications')" :dismiss-label="t('common.dismiss')" />
 </template>

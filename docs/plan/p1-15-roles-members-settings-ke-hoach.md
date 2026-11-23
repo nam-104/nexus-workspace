@@ -50,3 +50,10 @@ Mỗi bước: lint, test, kiểm tra vi phạm có chủ đích, bằng chứng
 - **Chọn "Toàn quyền":** tắt và khoá quyền con, chỉ gửi `["*"]`.
 - **Ngày hết hạn:** "Sắp hết hạn" khi còn dưới 30 ngày, "Đã hết hạn" khi quá hạn.
 
+## 6. Chốt cho 15.5 (23/11/2026)
+
+- **Cài đặt workspace (`/settings`, quyền `workspace.view`):** chỉ đọc, hiện những gì danh sách workspace đã có (tên, đường dẫn, trạng thái, tư cách của bạn, mã). Backend chưa có endpoint cho một workspace nên chưa có ngày tạo hay gói; không thêm endpoint ở bước này.
+- **Trang lỗi 500:** route `/500` mở cho mọi người; `ErrorBoundary` thay màn hình hỏng khi vẽ bằng trang này; lỗi trong trình xử lý sự kiện không bị bắt.
+- **Mất mạng:** dải `OfflineBanner` giữ nguyên trang đang làm; có mạng lại thì tự ẩn và báo. Truy vấn dùng `networkMode: 'always'` để lỗi mạng hiện ra thay vì trạng thái rỗng. Không làm trang `/offline` riêng: ứng dụng một trang không có service worker thì không phục vụ được khi tải mới lúc không có mạng.
+- **Không tải được code của trang:** còn mạng thì sang `/500`; mất mạng thì ở lại trang cũ và báo lỗi mạng.
+

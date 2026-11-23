@@ -222,6 +222,14 @@ Sự kiện: `update:page`, `update:perPage`. Hiển thị "từ–đến / tổ
 
 `active` (boolean), `label` (string, đọc cho trình đọc màn hình). Slot mặc định là vùng bị phủ. Khi `active`, vùng bị `inert` (không bấm, không Tab vào được) và có `aria-busy`.
 
+### OfflineBanner
+
+Đặt **một lần** ở `App.vue`, không props. Dải `role="status"` dính đầu trang khi trình duyệt báo ngoại tuyến (`useOnline`, đọc `navigator.onLine` và sự kiện `online`/`offline` của cửa sổ); nội dung trang bên dưới giữ nguyên. Có mạng lại thì dải biến mất và hiện toast "Đã kết nối lại." (không hiện nếu chưa từng ngoại tuyến). Vue Query tự đọc lại dữ liệu lỗi khi có mạng. `createQueryClient` (`app/queryClient.ts`) đặt `networkMode: 'always'` cho truy vấn và mutation: ngoại tuyến vẫn gửi request và báo lỗi mạng, không để danh sách dừng ở trạng thái rỗng.
+
+### ErrorBoundary
+
+Đặt **một lần** ở `App.vue`, bọc khung và trang. Màn hình hỏng khi đang vẽ (setup, render, hook vòng đời) được thay bằng `ServerErrorPage` trong `AuthLayout`; chuyển trang kế tiếp thì ứng dụng trở lại. Lỗi ném trong trình xử lý sự kiện hoặc watcher không bị bắt (màn hình vẫn còn và thường có thông báo riêng). Trang `/500` (`ServerErrorPage`, mở cho mọi người) có nút "Tải lại trang" (reload) và liên kết "Về trang chủ" (tải mới hoàn toàn, vì sau sự cố không tin được state). Trang không tải được code (`router.onError`): còn mạng thì sang `/500`, mất mạng thì ở lại trang cũ và báo lỗi mạng.
+
 ## Khung giao diện (`app/layouts/`)
 
 `App.vue` chọn khung theo `route.meta.layout`: `app`, `platform` hoặc `auth`. Trang không khai báo `layout` hiện không có khung.

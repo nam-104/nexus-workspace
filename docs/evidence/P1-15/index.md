@@ -45,7 +45,7 @@
 - **Còn lại:** e2e thật cho thao tác đổi vai trò ở 15.6; kiểm tra hiệu năng `GET /members` ở Gate P1-16 (đã ghi ở backlog).
 - **CI:** run của 496de17 xanh cả 4 job: backend 929, frontend 967 (48 file), e2e giả lập 454 đạt và 326 bỏ qua, Docker Compose.
 
-## 15.4 Token tích hợp (23/11/2026, xong cục bộ, chưa commit)
+## 15.4 Token tích hợp (23/11/2026, push a90a875 và de6cce9)
 
 - **Làm gì:** module frontend `src/modules/integrations/`: trang `/integration-tokens` (quyền `integration_token.manage`; bảng tên, quyền, lần dùng cuối, hạn dùng với nhãn "Sắp hết hạn" trong 30 ngày và "Đã hết hạn", ngày tạo, người tạo, nút Thu hồi), hộp thoại tạo token, mục menu "Token tích hợp" cùng quyền.
   - **Tạo token:** form tên (tối đa 100 ký tự, không ký tự điều khiển), quyền bằng `BaseSwitch` ("Toàn quyền" tắt và khoá các quyền con, chỉ gửi `["*"]`), số ngày hiệu lực (mặc định 365, tối đa 730). Lỗi 409 `integration_token_limit_reached` thành khung lỗi trên form, lỗi 422 xuống từng ô.
@@ -60,3 +60,19 @@
 - **Làm hỏng có chủ đích:** 25/26 bị bắt (đóng được bằng Escape, bấm ra ngoài hoặc nút đóng; token ở lại trong cache mutation; không `reset` sau khi nhận; token còn sau khi đóng; "Toàn quyền" không xoá hay không khoá quyền con; bỏ kiểm tra số ngày tối đa; tên không cắt khoảng trắng; sao chép nhầm nội dung; bỏ bôi đen khi clipboard từ chối; bỏ thông báo đã chép; mất lời giải thích 409; không nhận ra "Bạn"; gọi thành viên khi không có `member.view`; thu hồi không hỏi; 404 không tải lại danh sách; bỏ nhãn sắp hết hạn; sai ngưỡng 30 ngày; danh sách quyền lệch config; bảng không có điểm dừng bàn phím; menu và route không cần quyền). Ca còn lại (gửi kèm các quyền con khi chọn "Toàn quyền") là mutant tương đương: các quyền con đã bị xoá sẵn.
 - **Ảnh:** `screenshots/integration-tokens/` (danh sách, đang tải, rỗng, lỗi, form tạo, kiểm tra, toàn quyền, vượt giới hạn, token vừa tạo, hỏi thu hồi). Sáng ở 375/768/1280/1920, tối ở 375/1280. Đã xem: issued-light-375, list-light-1280, create-limit-dark-375. Ở 375px nút gửi của form tạo nằm dưới đáy khung nhìn, cuộn trong hộp thoại mới tới.
 - **Còn lại:** e2e thật cho tạo và thu hồi token ở 15.6; danh sách người tạo chỉ tra 100 thành viên đầu (đủ vì mỗi workspace tối đa 50 token, nhưng người tạo ngoài 100 người đầu sẽ hiện "Không rõ").
+- **CI (run 45136742825, xanh cả 4 job):** backend 929, frontend 1002 (50 file), e2e giả lập 547 đạt và 397 bỏ qua; khớp số chạy cục bộ.
+
+## 15.5 Cài đặt workspace chỉ đọc, trang lỗi 500 và mất mạng (23/11/2026, xong cục bộ, chưa commit)
+
+- **Làm gì:**
+  - **Cài đặt (`/settings`, quyền `workspace.view`):** `modules/workspace/pages/WorkspaceSettingsPage.vue`, chỉ đọc: tên, đường dẫn, trạng thái, tư cách của bạn (Chủ sở hữu hoặc Thành viên), mã. Lấy từ `useTenant().current`, vì backend chưa có endpoint cho một workspace nên chưa có ngày tạo hay gói. Mục menu "Cài đặt" cùng quyền.
+  - **Trang lỗi 500:** route `/500` (khung giữa, mở cho mọi người) với "Tải lại trang" (reload) và "Về trang chủ" (liên kết tải mới). `ErrorBoundary` ở `App.vue` thay màn hình hỏng khi vẽ (setup, render, hook) bằng trang này; chuyển trang kế tiếp thì trở lại. Lỗi trong trình xử lý sự kiện hoặc watcher không bị bắt.
+  - **Mất mạng:** `OfflineBanner` ở `App.vue`: dải `role="status"` dính đầu trang khi `navigator.onLine` là false (`useOnline`), trang bên dưới giữ nguyên; có mạng lại thì ẩn và báo "Đã kết nối lại.". `createQueryClient` (`app/queryClient.ts`, tách từ `main.ts`) đặt `networkMode: 'always'` để ngoại tuyến vẫn gửi request và hiện lỗi mạng, thay vì để danh sách dừng ở trạng thái rỗng.
+  - **Không tải được code của trang (`router.onError`):** còn mạng thì sang `/500`; mất mạng thì ở lại trang cũ và báo lỗi mạng.
+- **Phát hiện khi viết e2e:** bản đầu đưa cả trường hợp mất mạng sang `/500` với lời "máy chủ gặp sự cố", sai về nguyên nhân; đã tách nhánh mất mạng.
+- **Quyết định:** không làm trang `/offline` riêng (ứng dụng một trang không có service worker thì không phục vụ được lúc tải mới khi không có mạng); không thêm endpoint cho cài đặt.
+- **Test:** 1025 Vitest (từ 1002: trang cài đặt, `useOnline`, `OfflineBanner`, `ErrorBoundary`, `ServerErrorPage`, `createQueryClient`, route và `router.onError`); e2e giả lập `workspace-settings.spec.ts` (cài đặt không có điều khiển nào; menu theo `workspace.view` và 403 khi thiếu; trang 500; dải offline hiện rồi ẩn kèm thông báo, offline thật bằng `setOffline`; bấm sang trang chưa tải khi mất mạng thì ở lại và báo; axe sáng/tối ở desktop và mobile; không tràn ngang). Toàn bộ e2e giả lập 571 đạt, 409 bỏ qua theo thiết kế; lint, stylelint, type-check sạch.
+- **Làm hỏng có chủ đích:** 17/18 bị bắt (khung bắt cả lỗi trình xử lý; không tự trở lại; không hiện trang lỗi; dải luôn hiện; không nghe sự kiện offline; bỏ `networkMode` cho truy vấn và cho mutation; thử lại cả lỗi 4xx; quyền route và menu của cài đặt sai; `/500` không mở công khai; bỏ nhánh mất mạng và nhánh sang `/500` của `router.onError`; luôn hiện "Chủ sở hữu"; mất nhãn trạng thái; nút tải lại không reload; sai liên kết trang chủ). Ca còn lại (báo "đã kết nối lại" cả khi chưa từng ngoại tuyến) là mutant tương đương: `watch` chỉ chạy khi giá trị đổi.
+- **Ảnh:** `screenshots/settings-errors/` (cài đặt, trang 500, dải offline). Sáng ở 375/768/1280/1920, tối ở 375/1280. Đã xem: offline-light-375, settings-dark-1280.
+- **Còn lại:** lỗi vẽ thật chưa có e2e (chỉ Vitest), vì mock không dựng được màn hình hỏng; thông tin workspace còn thiếu ngày tạo và gói đến khi backend có endpoint; thử trên máy thật khi rớt mạng là việc ở cổng P1-16.
+

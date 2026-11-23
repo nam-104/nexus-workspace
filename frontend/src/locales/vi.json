@@ -13,7 +13,8 @@
     "dashboard": "Tổng quan",
     "members": "Thành viên",
     "integrationTokens": "Token tích hợp",
-    "roles": "Vai trò và quyền"
+    "roles": "Vai trò và quyền",
+    "settings": "Cài đặt"
   },
   "errors": {
     "forbidden": "Bạn không có quyền thực hiện thao tác này.",
@@ -112,7 +113,8 @@
     "workspace": "Không gian làm việc",
     "logout": "Đăng xuất",
     "platformBadge": "Quản trị hệ thống",
-    "breadcrumb": "Đường dẫn trang"
+    "breadcrumb": "Đường dẫn trang",
+    "serverError": "Máy chủ gặp sự cố"
   },
   "pagination": {
     "label": "Phân trang",
@@ -473,5 +475,28 @@
     "on": "Bật",
     "off": "Tắt",
     "errorLoad": "Không tải được vai trò"
+  },
+  "workspaceSettings": {
+    "title": "Cài đặt không gian làm việc",
+    "subtitle": "Thông tin của không gian làm việc bạn đang dùng.",
+    "profile": "Thông tin không gian làm việc",
+    "name": "Tên",
+    "slug": "Đường dẫn",
+    "status": "Trạng thái",
+    "yourRole": "Tư cách của bạn",
+    "owner": "Chủ sở hữu",
+    "member": "Thành viên",
+    "id": "Mã định danh",
+    "readOnly": "Bạn chỉ xem được thông tin này. Việc chỉnh sửa sẽ có ở bước sau."
+  },
+  "serverErrorPage": {
+    "title": "Đã có sự cố",
+    "description": "Trang này không hiển thị được. Dữ liệu của bạn không bị mất. Hãy thử tải lại, hoặc quay về trang chủ.",
+    "retry": "Tải lại trang",
+    "home": "Về trang chủ"
+  },
+  "offline": {
+    "banner": "Bạn đang ngoại tuyến. Các thay đổi chưa được gửi đi cho đến khi có mạng lại.",
+    "back": "Đã kết nối lại."
   }
 }

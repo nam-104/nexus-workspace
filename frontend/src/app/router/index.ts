@@ -1,5 +1,7 @@
 import { createRouter, createWebHistory, type RouteRecordRaw } from 'vue-router'
 import { cancelPendingConfirm } from '@/composables/useConfirm'
+import { useToast } from '@/composables/useToast'
+import { i18n } from '@/i18n'
 
 const placeholder = () => import('@/app/pages/PlaceholderPage.vue')
 
@@ -35,7 +37,14 @@ const routes: RouteRecordRaw[] = [
   { path: '/forgot-password', name: 'forgot-password', component: () => import('@/app/pages/ForgotPasswordPage.vue'), meta: { layout: 'auth', access: 'public', titleKey: 'shell.forgotPassword' } },
   { path: '/reset-password', name: 'reset-password', component: () => import('@/app/pages/ResetPasswordPage.vue'), meta: { layout: 'auth', access: 'public', titleKey: 'shell.resetPassword' } },
   { path: '/workspaces', name: 'workspaces', component: () => import('@/app/pages/WorkspacesPage.vue'), meta: { layout: 'auth', access: 'user', titleKey: 'shell.workspaces' } },
+  {
+    path: '/settings',
+    name: 'settings',
+    component: () => import('@/modules/workspace/pages/WorkspaceSettingsPage.vue'),
+    meta: { layout: 'app', permission: 'workspace.view', titleKey: 'workspaceSettings.title' },
+  },
   { path: '/403', name: 'forbidden', component: () => import('@/app/pages/ForbiddenPage.vue'), meta: { layout: 'auth', access: 'user', titleKey: 'shell.forbidden' } },
+  { path: '/500', name: 'server-error', component: () => import('@/app/pages/ServerErrorPage.vue'), meta: { layout: 'auth', access: 'public', titleKey: 'shell.serverError' } },
 ]
 
 // Developer preview of the shared components and of the layout. The condition is a build-time constant, so the pages
@@ -53,3 +62,11 @@ export const router = createRouter({ history: createWebHistory(), routes })
 
 // A question left open when the user navigates away is answered "no", so its caller's promise settles.
 router.afterEach(cancelPendingConfirm)
+
+// A page whose code could not be loaded (a deploy replaced the files, the network dropped). With no network the person
+// stays where they are and is told so; otherwise the error page answers instead of leaving them on the old page with
+// nothing happening.
+router.onError(() => {
+  if (!navigator.onLine) useToast().error(i18n.global.t('errors.network'))
+  else if (router.currentRoute.value.name !== 'server-error') void router.replace({ name: 'server-error' })
+})

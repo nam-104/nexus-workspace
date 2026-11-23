@@ -1,5 +1,7 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
+import { APP_MENU } from '@/app/navigation/menu'
 import { router } from '@/app/router'
+import { useToast } from '@/composables/useToast'
 
 // Which frame each page sits in (App.vue picks the layout from meta.layout).
 const metaOf = (name: string) => router.resolve({ name }).meta
@@ -9,7 +11,7 @@ describe('route layouts', () => {
     expect(metaOf('home').layout).toBe('app')
   })
 
-  it.each(['login', 'forgot-password', 'reset-password', 'workspaces', 'forbidden', 'not-found'])('puts %s in the centered layout', (name) => {
+  it.each(['login', 'forgot-password', 'reset-password', 'workspaces', 'forbidden', 'server-error', 'not-found'])('puts %s in the centered layout', (name) => {
     expect(metaOf(name).layout).toBe('auth')
   })
 
@@ -38,5 +40,37 @@ describe('route layouts', () => {
     const home = metaOf('home')
     expect(home.titleKey).toBe('menu.dashboard')
     expect(home.access).toBeUndefined()
+  })
+
+  it('opens the error page to anyone, because a failure can come before sign-in', () => {
+    expect(router.resolve('/500').name).toBe('server-error')
+    expect(metaOf('server-error').access).toBe('public')
+  })
+
+  it('asks workspace.view for the settings page and for its menu entry alike', () => {
+    expect(metaOf('settings').permission).toBe('workspace.view')
+    expect(metaOf('settings').layout).toBe('app')
+    expect(APP_MENU.find((entry) => entry.to === '/settings')?.permission).toBe('workspace.view')
+  })
+
+  it('answers a page whose code cannot be loaded with the error page', async () => {
+    const remove = router.addRoute({ path: '/chunk-fails', name: 'chunk-fails', component: () => Promise.reject(new Error('Failed to fetch module')), meta: { access: 'public' } })
+    await router.push('/chunk-fails').catch(() => {})
+    await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('server-error'))
+    remove()
+    await router.push('/')
+  })
+
+  it('keeps the person where they are, and tells them, when the page cannot be loaded for lack of a network', async () => {
+    useToast().clear()
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
+    const remove = router.addRoute({ path: '/chunk-offline', name: 'chunk-offline', component: () => Promise.reject(new Error('Failed to fetch module')), meta: { access: 'public' } })
+    await router.push('/').catch(() => {})
+    await router.push('/chunk-offline').catch(() => {})
+    await vi.waitFor(() => expect(useToast().toasts.value.map((toast) => toast.message)).toEqual(['Không kết nối được tới máy chủ. Kiểm tra mạng rồi thử lại.']))
+    expect(router.currentRoute.value.name).toBe('home')
+    remove()
+    useToast().clear()
+    vi.restoreAllMocks()
   })
 })
