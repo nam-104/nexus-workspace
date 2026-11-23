@@ -6,3 +6,7 @@ vendor/
 .idea/
 .DS_Store
 Thumbs.db
+
+# Private files (sample accounts, never committed)
+docs/private/
+accounts.local.*
