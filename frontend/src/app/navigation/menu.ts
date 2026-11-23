@@ -1,5 +1,5 @@
 import type { Component } from 'vue'
-import { LayoutDashboard, ShieldCheck, Users } from 'lucide-vue-next'
+import { KeyRound, LayoutDashboard, ShieldCheck, Users } from 'lucide-vue-next'
 
 // One entry of the sidebar. A group has children and no `to`; a leaf has `to`. `permission` is any-of when a list: the
 // entry is hidden without it (it only decides what is shown, the endpoints check again). `plan` is the subscription
@@ -18,6 +18,7 @@ export interface MenuItem {
 export const APP_MENU: MenuItem[] = [
   { key: 'dashboard', labelKey: 'menu.dashboard', icon: LayoutDashboard, to: '/' },
   { key: 'members', labelKey: 'menu.members', icon: Users, to: '/members', permission: 'member.view' },
+  { key: 'integration-tokens', labelKey: 'menu.integrationTokens', icon: KeyRound, to: '/integration-tokens', permission: 'integration_token.manage' },
   { key: 'roles', labelKey: 'menu.roles', icon: ShieldCheck, to: '/roles', permission: 'role.view' },
 ]
 

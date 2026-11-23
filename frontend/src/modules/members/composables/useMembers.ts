@@ -5,11 +5,13 @@ import { membersApi } from '@/modules/members/services/membersApi'
 // What the member screens read and change, kept by Vue Query under ['members', ...] (forgotten with the workspace, see setupHttp).
 const MEMBERS = 'members'
 
-export function useMemberList(params: MaybeRefOrGetter<Record<string, string | number>>) {
+// `enabled` false does not ask at all (for a person who may not list members, so no 403 is provoked).
+export function useMemberList(params: MaybeRefOrGetter<Record<string, string | number>>, enabled: MaybeRefOrGetter<boolean> = true) {
   return useQuery({
     queryKey: computed(() => [MEMBERS, 'list', toValue(params)]),
     queryFn: () => membersApi.list(toValue(params)),
     placeholderData: keepPreviousData,
+    enabled: () => toValue(enabled),
   })
 }
 

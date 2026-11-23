@@ -152,6 +152,23 @@ describe('BaseDialog specifics', () => {
     expect(dialog()).toBeNull()
   })
 
+  it('is held open when it is not dismissible: no Escape, no backdrop click, no close button', async () => {
+    const wrapper = host(BaseDialog, { dismissible: false })
+    await openIt(wrapper)
+    expect(body().querySelector('button[aria-label="Đóng"]')).toBeNull()
+    body().querySelector('.bg-overlay')?.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerType: 'mouse', button: 0 }))
+    await flush()
+    body().querySelector('.bg-overlay')?.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+    await flush()
+    expect(dialog()).not.toBeNull()
+    // A real key press can be cancelled; the shared helper's event cannot, which would hide what is tested here.
+    body().querySelector('[data-dismissable-layer]')?.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerType: 'mouse', button: 0 }))
+    await flush()
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))
+    await flush()
+    expect(dialog()).not.toBeNull()
+  })
+
   it.each([
     ['sm', 'max-w-sm'],
     ['md', 'max-w-lg'],

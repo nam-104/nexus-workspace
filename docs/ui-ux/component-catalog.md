@@ -154,8 +154,9 @@ Khung chờ tải (`animate-pulse`), ẩn khỏi trình đọc màn hình (`aria
 | `closeLabel` | string (bắt buộc) | |
 | `size` | `sm` \| `md` \| `lg` | `md` |
 | `closeOnOverlay` | boolean | `true` |
+| `dismissible` | boolean | `true` |
 
-Slot: mặc định (thân), `footer`. Sự kiện: `update:open`. Escape đóng, tiêu điểm trả về nút mở. Dùng `v-model:open`.
+Slot: mặc định (thân), `footer`. Sự kiện: `update:open`. Escape đóng, tiêu điểm trả về nút mở. Dùng `v-model:open`. `dismissible` false tắt cả Escape, bấm ra ngoài và nút đóng, cho hộp thoại đang giữ thứ không hiện lại được (token vừa tạo): nội dung tự đóng bằng nút của nó.
 
 ### BaseDrawer
 
@@ -181,6 +182,8 @@ Bảng có sắp xếp, chọn dòng, trạng thái tải/lỗi/rỗng. Generic 
 | `selected` | string[] (khoá dòng) | `[]` |
 | `rowLabel` | `(row) => string` (nhãn ô chọn) | |
 | `emptyTitle`, `emptyDescription` | string | |
+
+Khi không có hàng nào và không có nút Thử lại (trạng thái rỗng hoặc đang tải), vùng cuộn ngang của bảng tự nhận một điểm dừng bàn phím (`tabindex=0`, `role=region`, `aria-label` là `label`), để người dùng bàn phím cuộn được trên màn hẹp.
 
 Slot: `cell-<key>` (`row`, `value`), `empty-action`. Sự kiện: `update:sort`, `update:selected`, `retry`. Thứ tự trạng thái: có dữ liệu thì hiện dòng (đang tải lại thì phủ LoadingOverlay); chưa có dữ liệu: đang tải → khung chờ 5 dòng; lỗi → thông báo kèm nút thử lại; rỗng → EmptyState. Cột đánh dấu `sticky` và cột chọn được ghim khi cuộn ngang. Ô tiêu đề cột sắp xếp được có `aria-sort`.
 

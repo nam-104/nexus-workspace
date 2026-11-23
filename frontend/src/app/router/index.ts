@@ -14,6 +14,12 @@ const routes: RouteRecordRaw[] = [
     meta: { layout: 'app', permission: 'member.view', titleKey: 'members.title' },
   },
   {
+    path: '/integration-tokens',
+    name: 'integration-tokens',
+    component: () => import('@/modules/integrations/pages/IntegrationTokensPage.vue'),
+    meta: { layout: 'app', permission: 'integration_token.manage', titleKey: 'integrationTokens.title' },
+  },
+  {
     path: '/roles',
     name: 'roles',
     component: () => import('@/modules/authorization/pages/RolesPage.vue'),

@@ -42,3 +42,11 @@ Mỗi bước: lint, test, kiểm tra vi phạm có chủ đích, bằng chứng
 - **Địa chỉ giữ trạng thái:** `search`, `filter[role_id]`, `filter[membership_status]`, `sort=created_at`, `page`, `per_page`; `useTableQuery` nhận thêm `search`; chờ 300 ms sau lần gõ cuối.
 - **Lỗi nghiệp vụ do hộp thoại giải thích** (403 và 422 có mã riêng), như 15.2.
 
+## 5. Chốt cho 15.4 (23/11/2026)
+
+- **Danh sách quyền của token:** để cứng ở frontend kèm nhãn tiếng Việt và test đọc `backend/config/sanctum.php`; không thêm endpoint.
+- **Người tạo:** "Bạn" nếu là chính mình, còn lại tra từ `GET /members` và chỉ khi có `member.view`; không tra được thì "Không rõ".
+- **Hiện một lần:** màn token không đóng bằng Escape, bấm ra ngoài hay nút đóng; token không vào cache, URL hay storage; clipboard hỏng thì bôi đen để chép tay.
+- **Chọn "Toàn quyền":** tắt và khoá quyền con, chỉ gửi `["*"]`.
+- **Ngày hết hạn:** "Sắp hết hạn" khi còn dưới 30 ngày, "Đã hết hạn" khi quá hạn.
+
