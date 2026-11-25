@@ -1,0 +1,187 @@
+<?php
+
+use App\Modules\Identity\Infrastructure\Persistence\Models\User;
+use Illuminate\Support\Str;
+use Illuminate\Testing\TestResponse;
+use Symfony\Component\HttpFoundation\Response;
+use Tests\Support\Http;
+use Tests\Support\SchemaFixtures as Fx;
+use Tests\Support\ScopeFixtures;
+
+// Task P1-16 (step 16.2): the attacks of the Gate, played over real HTTP by a signed-in member of one workspace
+// against another: a forged tenant header, ids of another workspace in a body, SQL in the header and in list
+// parameters, and fields a client must not be able to set. Sign-in brute force is covered in CookieLoginTest and
+// BearerTokenTest (per account and address, per address, other addresses unaffected).
+
+const ATTACK_SECRET = 'attack-secret-name';
+
+/**
+ * The attacker: owner of workspace A. Workspace B belongs to someone else and holds a role, a member and a token.
+ *
+ * @return array{attacker: User, a: string, b: string, headers: array<string, string>, bRole: string, bMember: User, aMember: User}
+ */
+function attackWorld(): array
+{
+    $a = Fx::tenant();
+    $attacker = ScopeFixtures::person($a, null, []);
+    Fx::db()->table('tenant_users')->where('tenant_id', $a)->where('user_id', $attacker->id)->update(['is_owner' => true]);
+    $aMember = ScopeFixtures::person($a, null, []);
+
+    $b = Fx::tenant();
+    $bMember = ScopeFixtures::person($b, null, []);
+    $bRole = Fx::role($b, 'attack_b_role');
+    Fx::db()->table('roles')->where('id', $bRole)->update(['name' => ATTACK_SECRET]);
+    Fx::db()->table('user_roles')->insert(['tenant_id' => $b, 'user_id' => $bMember->id, 'role_id' => $bRole]);
+    Fx::integrationToken($b, ATTACK_SECRET);
+
+    return [
+        'attacker' => $attacker, 'a' => $a, 'b' => $b, 'bRole' => $bRole, 'bMember' => $bMember, 'aMember' => $aMember,
+        'headers' => ['Authorization' => 'Bearer '.ScopeFixtures::token($attacker), 'X-Tenant-ID' => $a],
+    ];
+}
+
+/**
+ * @param  array<string, string>  $headers
+ * @param  array<string, mixed>  $body
+ * @return TestResponse<Response>
+ */
+function attack(string $method, string $uri, array $headers, array $body = []): TestResponse
+{
+    return Http::send($method, $uri, $headers, $body);
+}
+
+/** @return list<string> rows of the data that must never change by an attack, per table, as JSON */
+function attackFingerprint(): array
+{
+    $rows = [];
+    foreach (['tenants', 'roles', 'role_permissions', 'user_roles', 'tenant_users', 'personal_access_tokens', 'users'] as $table) {
+        $rows[] = $table.':'.Fx::db()->table($table)->count();
+    }
+
+    return $rows;
+}
+
+it('refuses a tenant header of a workspace the caller is not a member of, on every route that reads tenant data', function (string $uri) {
+    $world = attackWorld();
+    $forged = ['Authorization' => $world['headers']['Authorization'], 'X-Tenant-ID' => $world['b']];
+
+    $response = attack('GET', $uri, $forged);
+
+    $response->assertForbidden()->assertJsonPath('error.code', 'not_a_member');
+    expect(json_encode($response->json()))->not->toContain(ATTACK_SECRET);
+})->with(['/api/v1/members', '/api/v1/roles', '/api/v1/audit-logs', '/api/v1/integration-tokens', '/api/v1/me/permissions', '/api/v1/departments', '/api/v1/employees'])->group('sec', 'tenant');
+
+it('refuses a forged tenant header for a write too, and writes nothing', function () {
+    $world = attackWorld();
+    $forged = ['Authorization' => $world['headers']['Authorization'], 'X-Tenant-ID' => $world['b']];
+    $before = attackFingerprint();
+
+    attack('POST', '/api/v1/roles', $forged, ['name' => 'Planted', 'code' => 'planted'])->assertForbidden();
+    attack('POST', '/api/v1/integration-tokens', $forged, ['name' => 'Planted', 'abilities' => ['*']])->assertForbidden();
+    attack('PUT', "/api/v1/members/{$world['bMember']->id}/roles", $forged, ['roles' => []])->assertForbidden();
+
+    expect(attackFingerprint())->toBe($before);
+});
+
+it('does not take a role of another workspace in the body of a request', function () {
+    $world = attackWorld();
+    $before = Fx::db()->table('user_roles')->where('user_id', $world['aMember']->id)->count();
+
+    $response = attack('PUT', "/api/v1/members/{$world['aMember']->id}/roles", $world['headers'], ['roles' => [$world['bRole']]]);
+
+    expect($response->status())->toBeIn([404, 422]);
+    expect(json_encode($response->json()))->not->toContain(ATTACK_SECRET);
+    expect(Fx::db()->table('user_roles')->where('user_id', $world['aMember']->id)->count())->toBe($before);
+    expect(Fx::db()->table('user_roles')->where('role_id', $world['bRole'])->count())->toBe(1);
+});
+
+it('does not let a client set the workspace, the id or the system flag of a role it creates', function () {
+    $world = attackWorld();
+    $id = (string) Str::uuid();
+
+    $response = attack('POST', '/api/v1/roles', $world['headers'], [
+        'name' => 'Sneaky', 'code' => 'sneaky', 'id' => $id, 'tenant_id' => $world['b'], 'is_system' => true,
+    ]);
+
+    $response->assertCreated();
+    $row = Fx::db()->table('roles')->where('code', 'sneaky')->sole();
+    expect($row->tenant_id)->toBe($world['a'])
+        ->and($row->id)->not->toBe($id)
+        ->and((bool) $row->is_system)->toBeFalse();
+    expect(Fx::db()->table('roles')->where('tenant_id', $world['b'])->where('code', 'sneaky')->count())->toBe(0);
+});
+
+it('refuses to change the code or the system flag of a role, and ignores a workspace in the body', function () {
+    $world = attackWorld();
+    $role = (string) attack('POST', '/api/v1/roles', $world['headers'], ['name' => 'Mine', 'code' => 'mine_role'])->assertCreated()->json('data.id');
+
+    attack('PATCH', "/api/v1/roles/{$role}", $world['headers'], ['name' => 'Renamed', 'code' => 'other_code'])->assertUnprocessable();
+    attack('PATCH', "/api/v1/roles/{$role}", $world['headers'], ['name' => 'Renamed', 'is_system' => true])->assertUnprocessable();
+    attack('PATCH', "/api/v1/roles/{$role}", $world['headers'], ['name' => 'Renamed', 'tenant_id' => $world['b']])->assertOk();
+
+    $row = Fx::db()->table('roles')->where('id', $role)->sole();
+    expect($row->name)->toBe('Renamed')
+        ->and($row->code)->toBe('mine_role')
+        ->and($row->tenant_id)->toBe($world['a'])
+        ->and((bool) $row->is_system)->toBeFalse();
+});
+
+it('does not let a client make themselves owner or change the account through the sign-in or token bodies', function () {
+    $world = attackWorld();
+    $member = $world['aMember'];
+    $token = ScopeFixtures::token($member);
+    $before = Fx::db()->table('tenant_users')->where('user_id', $member->id)->get()->toJson();
+
+    $response = attack('POST', '/api/v1/integration-tokens', ['Authorization' => 'Bearer '.$token, 'X-Tenant-ID' => $world['a']], ['name' => 'X', 'abilities' => ['*'], 'is_owner' => true, 'tenant_id' => $world['b']]);
+
+    $response->assertForbidden();
+    expect(Fx::db()->table('tenant_users')->where('user_id', $member->id)->get()->toJson())->toBe($before);
+});
+
+it('answers a malformed or hostile tenant header with 400 and touches no data', function (string $payload) {
+    $world = attackWorld();
+    $before = attackFingerprint();
+
+    $response = attack('GET', '/api/v1/members', ['Authorization' => $world['headers']['Authorization'], 'X-Tenant-ID' => $payload]);
+
+    $response->assertStatus(400);
+    expect(attackFingerprint())->toBe($before);
+})->with([
+    'or' => "' OR '1'='1",
+    'drop' => '0198a1c2-0000-7000-8000-000000000001; DROP TABLE roles;--',
+    'union' => "' UNION SELECT id FROM tenants--",
+    'comment' => '0198a1c2-0000-7000-8000-000000000001--',
+    'list' => 'a,b',
+])->group('sec', 'tenant');
+
+it('treats SQL in list parameters as plain text: no 5xx, no extra rows, nothing dropped', function (string $uri) {
+    $world = attackWorld();
+    $before = attackFingerprint();
+
+    $response = attack('GET', $uri, $world['headers']);
+
+    expect($response->status())->toBeLessThan(500)->toBeIn([200, 422]);
+    expect(json_encode($response->json()))->not->toContain(ATTACK_SECRET);
+    expect(attackFingerprint())->toBe($before);
+})->with(function () {
+    $payloads = ["' OR '1'='1", '1; DROP TABLE roles;--', "' UNION SELECT * FROM users--", '%\' OR 1=1 --', 'name); DELETE FROM roles;--'];
+    $uris = [];
+    foreach ($payloads as $payload) {
+        $p = urlencode($payload);
+        $uris[] = "/api/v1/members?search={$p}";
+        $uris[] = "/api/v1/roles?sort={$p}";
+        $uris[] = "/api/v1/roles?filter[code]={$p}";
+        $uris[] = "/api/v1/members?page={$p}&per_page={$p}";
+        $uris[] = "/api/v1/audit-logs?action={$p}&from={$p}";
+    }
+
+    return $uris;
+})->group('sec');
+
+it('finds nobody by a search made of SQL', function () {
+    $world = attackWorld();
+
+    $response = attack('GET', '/api/v1/members?search='.urlencode("' OR '1'='1"), $world['headers'])->assertOk();
+
+    expect($response->json('data'))->toBe([]);
+});
