@@ -41,6 +41,23 @@ final class Http
     }
 
     /**
+     * A plain request that does not announce JSON (no Accept header), as a careless API client sends it.
+     *
+     * @param  array<string, string>  $server  server variables, for example HTTP_AUTHORIZATION
+     * @return TestResponse<Response>
+     */
+    public static function sendWithoutAccept(string $method, string $uri, array $server = []): TestResponse
+    {
+        $test = self::test();
+        $test->flushHeaders();
+        app('auth')->forgetGuards();
+        app('auth')->shouldUse('web');
+        self::forgetSessionOfPreviousRequest();
+
+        return $test->call($method, $uri, [], [], [], $server);
+    }
+
+    /**
      * A preflight request, as a browser sends it before a cross-origin call.
      *
      * @return TestResponse<Response>

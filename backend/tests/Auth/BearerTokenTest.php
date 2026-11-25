@@ -114,6 +114,14 @@ it('refuses a token that is wrong, malformed, tampered with or missing', functio
     $response->assertUnauthorized()->assertJsonPath('error.code', 'unauthenticated');
 })->with(['wrong secret', 'wrong id', 'garbage', 'sql', 'empty'])->group('auth', 'sec');
 
+it('answers 401 and not a redirect error when the client sends no Accept header', function (string $bearer) {
+    $headers = $bearer === '' ? [] : ['HTTP_AUTHORIZATION' => 'Bearer '.$bearer];
+
+    $response = Http::sendWithoutAccept('GET', '/api/v1/me', $headers);
+
+    $response->assertUnauthorized()->assertJsonPath('error.code', 'unauthenticated');
+})->with(['a wrong token' => 'not a token', 'no token' => ''])->group('auth', 'sec');
+
 it('refuses an expired token, and a token older than the global lifetime', function () {
     $user = deviceUser();
     $expired = tokenOf(signInDevice($user, 'old phone'));

@@ -26,6 +26,8 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->append(SecurityHeaders::class);
         // Cookie sessions (with CSRF protection) for the SPA, selected by the Origin of the request (config/sanctum.php).
         $middleware->statefulApi();
+        // An API has no login page to send a guest to: without this, a request lacking "Accept: application/json" ends in 500.
+        $middleware->redirectGuestsTo(fn () => null);
         // The request id must exist before authentication can fail, so it runs first.
         $middleware->appendToGroup('api', AssignRequestId::class);
         $middleware->prependToPriorityList(before: AuthenticatesRequests::class, prepend: AssignRequestId::class);
