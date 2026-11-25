@@ -1,0 +1,23 @@
+{
+    "$schema": "vendor/infection/infection/resources/schema.json",
+    // app/Shared only, for the mutation job (.github/workflows/mutation-shared.yml). Its code is used by every module,
+    // so the tests that cover it sit in every group: no --group option, Infection picks the tests by coverage.
+    "source": {
+        "directories": ["app/Shared"]
+    },
+    "logs": {
+        "text": "storage/logs/infection-shared.log",
+        "summary": "storage/logs/infection-shared-summary.log"
+    },
+    // The tests are Pest tests: Infection starts them through a small script (see its comment), not plain phpunit.
+    "phpUnit": {
+        "customPath": "infection/phpunit-through-pest.php"
+    },
+    // The tests use a real PostgreSQL, so many take long; a mutant whose tests exceed this is skipped and not counted
+    // as missed (see infection.authorization.json5).
+    "timeout": 120,
+    "threads": 1,
+    "mutators": {
+        "@default": true
+    }
+}

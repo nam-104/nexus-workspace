@@ -11,7 +11,7 @@ Gate chia 5 bước (user duyệt 25/11/2026): 16.1 nhóm test và route sweep; 
 - **Lưu ý đã biết:** 404 ở đây do cả route binding (`TenantScope`) lẫn RLS; bỏ một lớp thì lớp kia vẫn chặn, nên sweep không phân biệt được hai lớp, chỉ chứng minh kết quả cuối. Hai lớp riêng đã có test ở `tests/Schema` (RLS) và `tests/Tenancy`.
 - **Số cục bộ:** backend **951 đạt** (941 + 9 ca sweep + 1 ca canh script; 4596 assertion); Pint, PHPStan (`--memory-limit=1G`), Deptrac sạch.
 
-## 16.2 Kịch bản tấn công qua HTTP (25/11/2026, xong cục bộ, chưa commit)
+## 16.2 Kịch bản tấn công qua HTTP (25/11/2026, push 6940a4d, CI xanh run 45575268976)
 
 `tests/Auth/AttackScenariosTest.php` (thẻ `sec`; 43 ca): người đã đăng nhập, chủ sở hữu workspace A, tấn công workspace B của người khác (có vai trò, thành viên, token tích hợp riêng; tên vai trò và token đặt là một chuỗi nhận diện, test kiểm chuỗi đó không bao giờ xuất hiện trong phản hồi).
 
@@ -29,3 +29,10 @@ Gate chia 5 bước (user duyệt 25/11/2026): 16.1 nhóm test và route sweep; 
 - **Phát hiện (không phải lỗi mới, đã nằm trong ghi chú P1-09, chưa sửa):** đoán token không bị giới hạn tốc độ: 80 lời gọi liên tiếp với một token sai đều trả 401, không 429. Bí mật token là 40 ký tự ngẫu nhiên kèm UUID nên đoán trúng là không khả thi; rủi ro còn lại là gây tải và nhiễu log. Đề xuất đưa vào backlog (rate limit theo địa chỉ cho lời gọi xác thực thất bại) và quyết ở 16.4 cùng các đo tải.
 - **Không thể tự động hoá:** kiểm tra thủ công bằng công cụ ngoài (Burp, ZAP) chưa làm; các ca ở trên là kịch bản lập trình, chạy lại được ở CI.
 - **Số cục bộ:** backend **994 đạt** (951 + 43; 4752 assertion); Pint, PHPStan (`--memory-limit=1G`), Deptrac sạch.
+
+## 16.3 Infection cho `app/Shared` và lớp phân quyền (25/11/2026, chuẩn bị xong cục bộ, chưa commit, chưa đo)
+
+- **Lớp phân quyền (đã có từ P1-10):** job `mutation.yml` chạy mỗi đêm ở CI. Lần đêm 25/11/2026 (run 45537102156): **Covered MSI 77%**, 587 mutant bị test bắt; ngưỡng 70 nên đạt, và trước đó 79% (11/11). Điểm giảm nhẹ vì mã Authorization tăng thêm ở P1-15; chưa phân tích từng mutant lọt mới. **Vấn đề thời gian:** các đêm gần đây chạy 1h09, 1h26, 1h51, 1h46, 1h51 trên giới hạn 120 phút, nên mình nâng giới hạn lên 180 phút để một đêm chậm không làm job đỏ giả.
+- **`app/Shared` chưa từng có điểm Infection** (51 file, khoảng 2.400 dòng). Thêm `backend/infection.shared.json5` (chỉ `app/Shared`, không giới hạn nhóm test vì mã Shared được mọi nhóm gọi; Infection chọn test theo độ phủ, một luồng vì dùng chung một PostgreSQL, cùng cầu nối Pest) và `.github/workflows/mutation-shared.yml` (tay, mỗi đêm lệch giờ với job kia, và một lần khi hai file đổi; ngưỡng `--min-msi=70` và `--min-covered-msi=70`; giới hạn 240 phút vì chưa biết thời gian thật; log lưu thành artifact `infection-shared`).
+- **Chưa đo được ở máy này:** máy Windows không có PCOV (bị chặn), nên Infection chỉ chạy ở CI Linux. Điểm đầu tiên của `app/Shared` sẽ có sau lần chạy đầu ở CI (tự chạy khi đẩy các file này lên). Nếu dưới 70, bước tiếp theo là đọc danh sách mutant lọt trong artifact và bổ sung test, hoặc ghi lý do nếu là mutant tương đương.
+- **Số đo và kết luận** sẽ ghi ở đây sau khi có kết quả CI.
