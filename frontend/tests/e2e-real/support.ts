@@ -14,6 +14,20 @@ export const SOLO_EMAIL = 'solo@e2e.test'
 export const OWNER_SLUGS = ['e2e-alpha', 'e2e-beta'] as const
 export const SOLO_SLUG = 'e2e-solo'
 
+// P1-15: one workspace with an owner and a member of each kind, to see what each role can reach. The owner has this one
+// workspace only, so signing in leads straight into it. The names of the members come from their addresses (the e2e
+// command registers "hr@..." as "Hr"). Built-in roles carry their English names ("Admin", "Member"); the two custom roles
+// are created by the command with their Vietnamese ones.
+export const TEAM_SLUG = 'e2e-team'
+export const TEAM_OWNER_EMAIL = 'team-owner@e2e.test'
+export const TEAM = {
+  admin: { email: 'admin@e2e.test', name: 'Admin', roles: 'admin' },
+  member: { email: 'member@e2e.test', name: 'Member', roles: 'member' },
+  hr: { email: 'hr@e2e.test', name: 'Hr', roles: 'hr_manager' },
+  accountant: { email: 'accountant@e2e.test', name: 'Accountant', roles: 'accountant' },
+} as const
+export type TeamRole = keyof typeof TEAM
+
 // The password of the test accounts comes from the environment, never from the code: the tests choose it through the
 // reset link, like a person would.
 export function basePassword(): string {
@@ -31,6 +45,10 @@ export function artisan(...args: string[]): string {
 }
 
 export const seed = (email: string, ...slugs: string[]): string => artisan('e2e:seed', email, ...slugs)
+
+// The workspace of P1-15 with its four members, each holding the role named in TEAM (running it again changes nothing).
+export const seedTeam = (): string =>
+  artisan('e2e:seed', TEAM_OWNER_EMAIL, TEAM_SLUG, ...Object.values(TEAM).map((member) => `--member=${member.email}:${member.roles}`))
 export const revoke = (email: string, slug: string): string => artisan('e2e:revoke-membership', email, slug)
 
 interface MailSummary {

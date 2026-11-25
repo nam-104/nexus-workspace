@@ -231,5 +231,5 @@ Các file dưới đây được tạo dần, gắn với task trong kế hoạc
 | `ui-guidelines.md` (file này) | Đã có | - |
 | `design-system.md` (token, màu, chữ, khoảng cách) | Cùng nền tảng giao diện | P1-13 |
 | `component-catalog.md` (props, slots, trạng thái, ảnh từng component) | Cùng nền tảng giao diện, cập nhật mỗi khi thêm component | P1-13 trở đi |
-| `interaction-patterns.md` (search, filter, phân trang, xoá, thông báo) | Sau màn hình đầu tiên có danh sách | P1-15 |
-| `responsive-guidelines.md`, `accessibility.md` | Chốt sau khi có màn hình thật | P1-15 |
+| `interaction-patterns.md` (search, filter, phân trang, xoá, thông báo) | Đã có (rút từ các màn P1-15) | P1-15 |
+| `responsive-guidelines.md`, `accessibility.md` | Đã có (rút từ các màn P1-13 đến P1-15) | P1-15 |

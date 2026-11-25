@@ -57,3 +57,9 @@ Mỗi bước: lint, test, kiểm tra vi phạm có chủ đích, bằng chứng
 - **Mất mạng:** dải `OfflineBanner` giữ nguyên trang đang làm; có mạng lại thì tự ẩn và báo. Truy vấn dùng `networkMode: 'always'` để lỗi mạng hiện ra thay vì trạng thái rỗng. Không làm trang `/offline` riêng: ứng dụng một trang không có service worker thì không phục vụ được khi tải mới lúc không có mạng.
 - **Không tải được code của trang:** còn mạng thì sang `/500`; mất mạng thì ở lại trang cũ và báo lỗi mạng.
 
+## 7. Chốt cho 15.6 (25/11/2026)
+
+- **`e2e:seed` cấp vai trò như chủ sở hữu:** qua `ManageRoles` và `AssignRoles`, không có đường tắt bỏ qua kiểm tra (kiểm tra kiến trúc có sẵn cấm ghi quyền ngoài `ManageRoles`). Hai vai trò tuỳ chỉnh cho e2e: "Quản lý nhân sự" và "Kế toán".
+- **e2e thật chạy ở máy local**, chưa vào CI (job CI e2e thật thuộc Gate P1-16, như đã chốt ở P1-14). Spec không đọc `docs/private/accounts.md`; mật khẩu lấy từ `E2E_USER_PASSWORD`.
+- **Ba tài liệu** chỉ ghi mẫu đã dùng thật ở 15.1 đến 15.5; điều chưa kiểm được (máy thật, trình đọc màn hình, Firefox, WebKit) ghi rõ là còn thiếu.
+- **Lỗi 500 khi thiếu `Accept: application/json`:** là lỗi backend có sẵn; user quyết sửa ngay trong 15.6 (`redirectGuestsTo(fn () => null)` kèm test Pest).
