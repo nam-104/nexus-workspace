@@ -36,3 +36,13 @@ it('has a test suite for every folder of tests', function () {
 
     expect(array_values(array_diff($folders, $declared)))->toBe([]);
 });
+
+// Gate P1-16: every test group of the plan has a composer script, and none of them lets an empty group pass.
+it('has a script for every test group that fails when the group is empty', function () {
+    $scripts = json_decode((string) file_get_contents(dirname(__DIR__, 2).DIRECTORY_SEPARATOR.'composer.json'), true, 512, JSON_THROW_ON_ERROR)['scripts'];
+
+    foreach (['smoke', 'arch', 'db', 'rls', 'tenant', 'sec', 'auth', 'rbac', 'scope', 'contract'] as $group) {
+        expect($scripts)->toHaveKey('test:'.$group);
+        expect(json_encode($scripts['test:'.$group]))->not->toContain('do-not-fail-on-empty-test-suite');
+    }
+});

@@ -1,0 +1,12 @@
+# Bằng chứng P1-16 - Gate Phase 1
+
+Gate chia 5 bước (user duyệt 25/11/2026): 16.1 nhóm test và route sweep; 16.2 kịch bản tấn công thủ công; 16.3 Infection; 16.4 hiệu năng (kèm `failed_jobs` và `GET /members`); 16.5 matrix trình duyệt, job CI e2e thật, máy sạch, rà tài liệu, đóng gate. Firefox và WebKit chạy ở CI Linux, không chạy ở máy Windows công ty; khoá lạc quan cho vai trò ở lại backlog.
+
+## 16.1 Nhóm test và route sweep chéo tenant (25/11/2026, xong cục bộ, chưa commit)
+
+- **Mười nhóm test đều có test** (chạy từng nhóm, số test): smoke 10, arch 53, db 153, rls 34, tenant 401, sec 431, auth 433, rbac 265, scope 86, contract 18. Các script `test:*` không còn `--do-not-fail-on-empty-test-suite`: một nhóm rỗng giờ làm script thoát mã 1 (đã thử với nhóm không tồn tại). `PhpunitConfigTest` có thêm ca canh: đủ 10 script `test:<nhóm>` trong `composer.json` và không script nào mang cờ đó (làm hỏng thử: thêm lại cờ cho `test:sec` thì ca đỏ).
+- **Route sweep (`tests/Auth/CrossTenantRouteSweepTest.php`, thẻ `sec` và `tenant`):** chủ sở hữu workspace A gọi mọi route có tham số resource với id của workspace B (vai trò, thành viên, token tích hợp, token thiết bị của người khác). Mỗi ca phải trả **404** (không 403, để không xác nhận id có tồn tại), nội dung trả về không chứa tên vai trò của B, và **ảnh chụp toàn bộ dòng của B** (`roles`, `role_permissions`, `user_roles`, `tenant_users`, `personal_access_tokens`) không đổi sau lời gọi. 8 route, 8 ca.
+- **Ca đầy đủ:** danh sách route lấy từ router (`api/v1/*` có `{`), phải khớp đúng danh sách ca: thêm route resource mới mà chưa có ca thì test đỏ, ca của route đã bỏ cũng đỏ. Route `/admin/tenants` không có tham số resource nên nằm ngoài (do `PlatformAdminTest` canh).
+- **Làm hỏng có chủ đích:** (1) đổi workspace B thành chính workspace của người gọi (tài nguyên của mình) thì 7/8 ca đỏ (ca còn lại, token thiết bị của người khác trong cùng tài khoản khác, vẫn đúng là 404 vì thuộc người khác); (2) bỏ một ca khỏi bảng thì ca đầy đủ đỏ; (3) thêm lại cờ vào `test:sec` thì ca canh script đỏ.
+- **Lưu ý đã biết:** 404 ở đây do cả route binding (`TenantScope`) lẫn RLS; bỏ một lớp thì lớp kia vẫn chặn, nên sweep không phân biệt được hai lớp, chỉ chứng minh kết quả cuối. Hai lớp riêng đã có test ở `tests/Schema` (RLS) và `tests/Tenancy`.
+- **Số cục bộ:** backend **951 đạt** (941 + 9 ca sweep + 1 ca canh script; 4596 assertion); Pint, PHPStan (`--memory-limit=1G`), Deptrac sạch.

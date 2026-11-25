@@ -1,0 +1,125 @@
+<?php
+
+use App\Modules\Identity\Infrastructure\Persistence\Models\User;
+use Illuminate\Support\Facades\Route;
+use Tests\Support\Http;
+use Tests\Support\SchemaFixtures as Fx;
+use Tests\Support\ScopeFixtures;
+
+// Task P1-16 (step 16.1): route sweep. Every route of the API that takes a resource in its address is called, by the
+// owner of one workspace, with the id of a resource of another workspace. Each must answer 404 (not 403: the answer
+// must not even confirm that the id exists) and must change nothing there. The sweep lists the routes from the router,
+// so a new route with a resource parameter fails here until it is given a case.
+
+/** Tables holding a workspace's data that these routes can touch. */
+const SWEEP_TABLES = ['roles', 'role_permissions', 'user_roles', 'tenant_users', 'personal_access_tokens'];
+
+/**
+ * Two workspaces: the caller owns the first, and the second has one of everything a route can name.
+ *
+ * @return array{caller: User, tenant: string, other: string, ids: array<string, string>}
+ */
+function sweepWorld(): array
+{
+    $tenant = Fx::tenant();
+    $caller = ScopeFixtures::person($tenant, null, []);
+    Fx::db()->table('tenant_users')->where('tenant_id', $tenant)->where('user_id', $caller->id)->update(['is_owner' => true]);
+
+    $other = Fx::tenant();
+    $member = ScopeFixtures::person($other, null, []);
+    $role = Fx::role($other, 'sweep-role');
+    Fx::db()->table('user_roles')->insert(['tenant_id' => $other, 'user_id' => $member->id, 'role_id' => $role]);
+    $device = (string) Http::send('POST', '/api/v1/auth/tokens', [], ['email' => $member->email, 'password' => 'password', 'device_name' => 'phone'])->json('data.token');
+
+    return [
+        'caller' => $caller,
+        'tenant' => $tenant,
+        'other' => $other,
+        'ids' => [
+            'role' => $role,
+            'user' => (string) $member->id,
+            'integration-token' => Fx::integrationToken($other),
+            'device-token' => explode('|', $device)[0],
+        ],
+    ];
+}
+
+/**
+ * The cases, keyed by "METHOD uri" exactly as the router lists it (HEAD left out): the address with the ids of the
+ * other workspace filled in, and a request body that would be valid if the resource were the caller's own.
+ *
+ * @param  array<string, string>  $ids
+ * @return array<string, array{0: string, 1: array<string, mixed>}>
+ */
+function sweepCases(array $ids): array
+{
+    return [
+        'GET api/v1/roles/{role}' => ["/api/v1/roles/{$ids['role']}", []],
+        'PATCH api/v1/roles/{role}' => ["/api/v1/roles/{$ids['role']}", ['name' => 'Renamed']],
+        'DELETE api/v1/roles/{role}' => ["/api/v1/roles/{$ids['role']}", []],
+        'PUT api/v1/roles/{role}/permissions' => ["/api/v1/roles/{$ids['role']}/permissions", ['permissions' => []]],
+        'GET api/v1/members/{user}/roles' => ["/api/v1/members/{$ids['user']}/roles", []],
+        'PUT api/v1/members/{user}/roles' => ["/api/v1/members/{$ids['user']}/roles", ['roles' => []]],
+        'DELETE api/v1/integration-tokens/{token}' => ["/api/v1/integration-tokens/{$ids['integration-token']}", []],
+        'DELETE api/v1/auth/tokens/{token}' => ["/api/v1/auth/tokens/{$ids['device-token']}", []],
+    ];
+}
+
+/**
+ * The routes of the API whose address names a resource, as "METHOD uri".
+ *
+ * @return list<string>
+ */
+function sweepRoutes(): array
+{
+    $found = [];
+    foreach (Route::getRoutes()->getRoutes() as $route) {
+        if (! str_starts_with($route->uri(), 'api/v1/') || ! str_contains($route->uri(), '{')) {
+            continue;
+        }
+        foreach ($route->methods() as $method) {
+            if ($method !== 'HEAD') {
+                $found[] = $method.' '.$route->uri();
+            }
+        }
+    }
+    sort($found);
+
+    return $found;
+}
+
+/** @return array<string, string> a snapshot of the other workspace's rows, per table */
+function sweepSnapshot(string $tenant): array
+{
+    $rows = [];
+    foreach (SWEEP_TABLES as $table) {
+        // Not every table has an id (the link tables do), so the rows are sorted here rather than in the query.
+        $rows[$table] = Fx::db()->table($table)->where('tenant_id', $tenant)->get()->map(fn ($row) => json_encode($row))->sort()->values()->toJson();
+    }
+
+    return $rows;
+}
+
+it('has a case for every route that names a resource, and no case for a route that is gone', function () {
+    $cases = array_keys(sweepCases(['role' => 'x', 'user' => 'x', 'integration-token' => 'x', 'device-token' => 'x']));
+    sort($cases);
+
+    // Routes an operator reaches by platform role only are checked by their own tests (PlatformAdminTest).
+    expect(sweepRoutes())->toBe($cases);
+})->group('sec', 'tenant');
+
+it('answers 404 to a resource of another workspace and changes nothing there', function (string $key) {
+    $world = sweepWorld();
+    [$method, $uri] = explode(' ', $key, 2);
+    [$address, $body] = sweepCases($world['ids'])[$key];
+    $before = sweepSnapshot($world['other']);
+
+    $response = Http::send($method, $address, [
+        'Authorization' => 'Bearer '.ScopeFixtures::token($world['caller']),
+        'X-Tenant-ID' => $world['tenant'],
+    ], $body);
+
+    $response->assertNotFound();
+    expect(json_encode($response->json()))->not->toContain('sweep-role');
+    expect(sweepSnapshot($world['other']))->toBe($before);
+})->with(array_keys(sweepCases(array_fill_keys(['role', 'user', 'integration-token', 'device-token'], 'x'))))->group('sec', 'tenant');
