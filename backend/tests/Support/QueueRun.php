@@ -3,6 +3,7 @@
 namespace Tests\Support;
 
 use Illuminate\Queue\Events\JobFailed;
+use Illuminate\Queue\Failed\DatabaseUuidFailedJobProvider;
 use Illuminate\Queue\WorkerOptions;
 use Illuminate\Support\Facades\Redis;
 use JsonException;
@@ -79,6 +80,22 @@ final class QueueRun
         });
 
         return $path;
+    }
+
+    /**
+     * Uses the failed_jobs table as the store of failed jobs, as production does, with the connection given (the
+     * application connection, which may only add a row, or the super-admin connection an operator reads with).
+     */
+    public static function failedJobsInDatabase(string $connection = 'pgsql'): void
+    {
+        config(['queue.failed' => ['driver' => 'database-uuids', 'database' => $connection, 'table' => 'failed_jobs']]);
+        app()->forgetInstance('queue.failer');
+
+        app('events')->listen(JobFailed::class, function (JobFailed $event) {
+            // The worker logs on the application connection, whatever an operator reads with.
+            $failer = new DatabaseUuidFailedJobProvider(app('db'), 'pgsql', 'failed_jobs');
+            $failer->log($event->connectionName, $event->job->getQueue(), $event->job->getRawBody(), $event->exception);
+        });
     }
 
     /**

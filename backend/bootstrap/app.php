@@ -6,6 +6,7 @@ use App\Shared\Http\Middleware\AssignRequestId;
 use App\Shared\Http\Middleware\RequireHumanUser;
 use App\Shared\Http\Middleware\RequirePermission;
 use App\Shared\Http\Middleware\SecurityHeaders;
+use App\Shared\Http\Middleware\ThrottleTokenGuessing;
 use App\Shared\MultiTenancy\Middleware\IdentifyTenant;
 use Illuminate\Contracts\Auth\Middleware\AuthenticatesRequests;
 use Illuminate\Foundation\Application;
@@ -31,6 +32,9 @@ return Application::configure(basePath: dirname(__DIR__))
         // The request id must exist before authentication can fail, so it runs first.
         $middleware->appendToGroup('api', AssignRequestId::class);
         $middleware->prependToPriorityList(before: AuthenticatesRequests::class, prepend: AssignRequestId::class);
+        // Refused Bearer tokens are counted per address, so guessing a token is slowed down before authentication runs.
+        $middleware->appendToGroup('api', ThrottleTokenGuessing::class);
+        $middleware->prependToPriorityList(before: AuthenticatesRequests::class, prepend: ThrottleTokenGuessing::class);
         $middleware->alias([
             'tenant' => IdentifyTenant::class,
             'human' => RequireHumanUser::class,

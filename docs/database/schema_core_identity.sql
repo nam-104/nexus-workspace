@@ -78,6 +78,18 @@ CREATE TABLE platform_admins (
 );
 REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON platform_admins FROM nexus_app;
 
+-- 4c. FAILED_JOBS TABLE (failed queue jobs of any workspace or none; the worker may only add a row, an operator reads and retries as the super-admin role)
+CREATE TABLE failed_jobs (
+    id UUID PRIMARY KEY DEFAULT uuidv7(),
+    uuid VARCHAR(255) NOT NULL UNIQUE,
+    connection TEXT NOT NULL,
+    queue TEXT NOT NULL,
+    payload TEXT NOT NULL,
+    exception TEXT NOT NULL,
+    failed_at TIMESTAMPTZ(0) NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+REVOKE SELECT, UPDATE, DELETE, TRUNCATE ON failed_jobs FROM nexus_app;
+
 -- 5. TENANT_USERS TABLE (Membership Link & Lifecycle)
 CREATE TABLE tenant_users (
     id UUID PRIMARY KEY DEFAULT uuidv7(),

@@ -67,3 +67,7 @@ PgBouncer không giữ mật khẩu superuser. Nó đăng nhập bằng `pgbounc
 - Test cần schema nằm ở `backend/tests/Schema/` (lớp cơ sở `SchemaTestCase`, mỗi test bắt đầu bằng `migrate:fresh` qua `nexus_owner`, dữ liệu được tạo bằng kết nối `nexus_rls_bypass` và đọc lại bằng `nexus_app`).
 - Khi thêm bảng, không cần cấp quyền thủ công: default privileges của `nexus_owner` lo cho `nexus_app` và `nexus_rls_bypass`.
 - Seeder và factory chạy bằng `nexus_app` vẫn phải đặt tenant context trong transaction (xem P1-04).
+
+## 7. Bảng chỉ cho ứng dụng thêm dòng: `failed_jobs`
+
+Job thất bại của mọi workspace (hoặc của không workspace nào, như thư đặt lại mật khẩu) vào **một** bảng nền tảng không có RLS, kèm cả payload. Vì vậy `nexus_app` chỉ có `INSERT` (migration `REVOKE SELECT, UPDATE, DELETE, TRUNCATE`): worker ghi được lỗi nhưng mã chạy theo request không đọc được payload của workspace khác. Xem, chạy lại và xoá do người vận hành làm bằng vai trò super-admin: `QUEUE_FAILED_CONNECTION=pgsql_admin php artisan queue:failed` (cũng `queue:retry`, `queue:flush`). Trường hợp này khác `platform_admins` (ứng dụng chỉ đọc): ở đây ứng dụng chỉ ghi. Test: `tests/Feature/Queue/FailedJobsTableTest.php`.

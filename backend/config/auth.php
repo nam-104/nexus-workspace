@@ -132,6 +132,21 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Bearer Token Throttling
+    |--------------------------------------------------------------------------
+    |
+    | Refused Bearer tokens (401) allowed per decay window from one address; past it the address is answered 429 until the
+    | window ends. Generous on purpose: a whole office may share one address. See ThrottleTokenGuessing.
+    |
+    */
+
+    'token_throttle' => [
+        'per_ip' => (int) env('TOKEN_THROTTLE_PER_IP', 60),
+        'decay_seconds' => (int) env('TOKEN_THROTTLE_DECAY', 60),
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
     | Password Reset
     |--------------------------------------------------------------------------
     |

@@ -124,7 +124,9 @@ return [
 
     'failed' => [
         'driver' => env('QUEUE_FAILED_DRIVER', 'database-uuids'),
-        'database' => env('DB_CONNECTION', 'sqlite'),
+        // The worker only adds rows (nexus_app has no SELECT here); an operator reads and retries them as the super-admin
+        // role: QUEUE_FAILED_CONNECTION=pgsql_admin php artisan queue:failed (docs/database/provisioning.md).
+        'database' => env('QUEUE_FAILED_CONNECTION', env('DB_CONNECTION', 'sqlite')),
         'table' => 'failed_jobs',
     ],
 
