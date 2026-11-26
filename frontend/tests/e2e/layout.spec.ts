@@ -32,6 +32,8 @@ async function openLayout(page: Page, { scheme = 'light', variant = 'workspace',
 }
 
 async function shoot(page: Page, name: string): Promise<void> {
+  // The pictures are the evidence of one engine: another engine renders fonts differently and must not overwrite them.
+  if (page.context().browser()?.browserType().name() !== 'chromium') return
   mkdirSync(SHOT_DIR, { recursive: true })
   await page.screenshot({ path: `${SHOT_DIR}${name}.png`, fullPage: true })
 }
@@ -112,8 +114,9 @@ test.describe('real browser behaviour', () => {
     await expect(page).toHaveURL(/\/playground\/layout\/departments$/)
   })
 
-  test('the first Tab reaches the skip link, which takes the focus to the content', async ({ page }, info) => {
+  test('the first Tab reaches the skip link, which takes the focus to the content', async ({ page, browserName }, info) => {
     test.skip(info.project.name !== 'desktop', 'one viewport is enough for behaviour')
+    test.skip(browserName === 'webkit', 'Safari moves the focus to links only with Option+Tab, not Tab')
     await openLayout(page)
     await page.keyboard.press('Tab')
     const skip = page.getByRole('link', { name: 'Chuyển đến nội dung chính' })
@@ -152,7 +155,9 @@ test.describe('real browser behaviour', () => {
   test('Escape closes the drawer and returns the focus to the menu button', async ({ page }, info) => {
     test.skip(!isPhone(info.project.name), 'only below 1024px')
     await openLayout(page)
-    await menuButton(page).click()
+    // Opened from the keyboard: Safari does not focus a button on a click, so a click would leave nothing to return to.
+    await menuButton(page).focus()
+    await page.keyboard.press('Enter')
     const drawer = page.getByRole('dialog')
     await expect(drawer).toBeVisible()
     await page.keyboard.press('Escape')
@@ -178,8 +183,8 @@ test.describe('accessibility (axe)', () => {
   }
 
   for (const scheme of ['light', 'dark'] as const) {
-    test(`no serious or critical violation, ${scheme}`, async ({ page }, info) => {
-      test.skip(info.project.name !== 'desktop' && info.project.name !== 'mobile', 'desktop and phone only')
+    test(`no serious or critical violation, ${scheme}`, async ({ page, browserName }, info) => {
+      test.skip(browserName !== 'chromium' || (info.project.name !== 'desktop' && info.project.name !== 'mobile'), 'axe runs once, in Chromium, on two viewports')
       await openLayout(page, { scheme })
       expect(await blocking(page)).toEqual([])
     })

@@ -196,7 +196,7 @@ for (const scheme of ['light', 'dark'] as const) {
 }
 
 test.describe('integration tokens flow', () => {
-  test.beforeEach(({ browserName }, info) => test.skip(browserName !== 'chromium' || info.project.name !== 'desktop', 'one viewport is enough for the flow'))
+  test.beforeEach(({ browserName }, info) => test.skip(info.project.name !== 'desktop', `one viewport is enough for the flow (${browserName})`))
 
   test('the menu leads to the tokens', async ({ page }) => {
     await open(page, 'light', '/')
@@ -213,8 +213,9 @@ test.describe('integration tokens flow', () => {
     await heading(page, 'Bạn không có quyền xem trang này')
   })
 
-  test('making a token sends what was chosen, shows the secret once, and copies it', async ({ page, context }) => {
-    await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+  test('making a token sends what was chosen, shows the secret once, and copies it', async ({ page, context, browserName }) => {
+    // Only Chromium lets a test grant and read the clipboard; the other engines still check the toast.
+    if (browserName === 'chromium') await context.grantPermissions(['clipboard-read', 'clipboard-write'])
     await open(page, 'light', '/integration-tokens')
     await createButton(page).click()
     await fillForm(page)
@@ -227,7 +228,7 @@ test.describe('integration tokens flow', () => {
     await expect(dialogOf(page)).toContainText('chỉ hiển thị một lần')
     await dialogOf(page).getByRole('button', { name: 'Sao chép token' }).click()
     await expect(page.getByText('Đã sao chép token vào bộ nhớ tạm')).toBeVisible()
-    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(SECRET)
+    if (browserName === 'chromium') expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(SECRET)
   })
 
   test('the secret cannot be lost by Escape, a click outside or a close button; "I have saved it" ends it for good', async ({ page }) => {

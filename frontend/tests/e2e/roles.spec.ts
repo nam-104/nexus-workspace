@@ -241,7 +241,7 @@ for (const scheme of ['light', 'dark'] as const) {
 }
 
 test.describe('roles flow', () => {
-  test.beforeEach(({ browserName }, info) => test.skip(browserName !== 'chromium' || info.project.name !== 'desktop', 'one viewport is enough for the flow'))
+  test.beforeEach(({ browserName }, info) => test.skip(info.project.name !== 'desktop', `one viewport is enough for the flow (${browserName})`))
 
   test('the menu leads to the roles, and the list leads to a role', async ({ page }) => {
     await open(page, 'light', '/')
@@ -358,8 +358,8 @@ test.describe('accessibility (axe), screens of 15.2', () => {
 
   for (const { name, path, setup, before, heading: title } of CASES) {
     for (const scheme of ['light', 'dark'] as const) {
-      test(`${name}, ${scheme}: no serious or critical violation`, async ({ page }, info) => {
-        test.skip(info.project.name !== 'desktop' && info.project.name !== 'mobile', 'desktop and phone only')
+      test(`${name}, ${scheme}: no serious or critical violation`, async ({ page, browserName }, info) => {
+        test.skip(browserName !== 'chromium' || (info.project.name !== 'desktop' && info.project.name !== 'mobile'), 'axe runs once, in Chromium, on two viewports')
         await open(page, scheme, path, setup)
         await heading(page, title)
         await before?.(page)

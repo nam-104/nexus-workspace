@@ -100,7 +100,7 @@ for (const scheme of ['light', 'dark'] as const) {
 }
 
 test.describe('behaviour', () => {
-  test.beforeEach(({ browserName }, info) => test.skip(browserName !== 'chromium' || (info.project.name !== 'desktop' && info.project.name !== 'mobile'), 'desktop and phone only'))
+  test.beforeEach(({ browserName }, info) => test.skip(info.project.name !== 'desktop' && info.project.name !== 'mobile', `desktop and phone only (${browserName})`))
 
   test('the menu entry follows workspace.view, and the page is closed without it', async ({ page }, info) => {
     const phone = info.project.name === 'mobile'

@@ -14,8 +14,8 @@ const PAGES = [
 test.describe('accessibility (axe), pages of the centered frame', () => {
   for (const { path, heading } of PAGES) {
     for (const scheme of ['light', 'dark'] as const) {
-      test(`${path}, ${scheme}: no serious or critical violation`, async ({ page }, info) => {
-        test.skip(info.project.name !== 'desktop' && info.project.name !== 'mobile', 'desktop and phone only')
+      test(`${path}, ${scheme}: no serious or critical violation`, async ({ page, browserName }, info) => {
+        test.skip(browserName !== 'chromium' || (info.project.name !== 'desktop' && info.project.name !== 'mobile'), 'axe runs once, in Chromium, on two viewports')
         await page.emulateMedia({ colorScheme: scheme, reducedMotion: 'reduce' })
         await page.goto(path)
         await expect(page.getByRole('heading', { level: 1, name: heading })).toBeVisible()

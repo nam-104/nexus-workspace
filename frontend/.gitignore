@@ -5,3 +5,5 @@ test-results
 *.tsbuildinfo
 .vitest
 test-results-real
+test-results-firefox
+test-results-webkit

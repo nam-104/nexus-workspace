@@ -189,7 +189,7 @@ for (const scheme of ['light', 'dark'] as const) {
 }
 
 test.describe('members flow', () => {
-  test.beforeEach(({ browserName }, info) => test.skip(browserName !== 'chromium' || info.project.name !== 'desktop', 'one viewport is enough for the flow'))
+  test.beforeEach(({ browserName }, info) => test.skip(info.project.name !== 'desktop', `one viewport is enough for the flow (${browserName})`))
 
   test('the menu leads to the members', async ({ page }) => {
     await open(page, 'light', '/')

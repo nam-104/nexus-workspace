@@ -24,6 +24,8 @@ async function openPlayground(page: Page, scheme: Scheme): Promise<void> {
 }
 
 test.describe('screenshots', () => {
+  test.beforeEach(({ browserName }) => test.skip(browserName !== 'chromium', 'the pictures are the evidence of one engine'))
+
   for (const scheme of ['light', 'dark'] as const) {
     test(`playground, ${scheme}`, async ({ page }, info) => {
       const width = info.project.use.viewport?.width
@@ -72,7 +74,9 @@ test.describe('real browser behaviour', () => {
   ] as const) {
     test(`Escape closes the ${name} and returns the focus`, async ({ page }) => {
       const opener = page.getByRole('button', { name: trigger })
-      await opener.click()
+      // Opened from the keyboard: Safari does not focus a button on a click, so a click would leave nothing to return to.
+      await opener.focus()
+      await page.keyboard.press('Enter')
       const layer = page.getByRole(role)
       await expect(layer).toBeVisible()
       await page.keyboard.press('Escape')
@@ -95,8 +99,8 @@ test.describe('real browser behaviour', () => {
 
 test.describe('accessibility (axe)', () => {
   for (const scheme of ['light', 'dark'] as const) {
-    test(`no serious or critical violation, ${scheme}`, async ({ page }, info) => {
-      test.skip(info.project.name !== 'desktop' && info.project.name !== 'mobile', 'desktop and phone only')
+    test(`no serious or critical violation, ${scheme}`, async ({ page, browserName }, info) => {
+      test.skip(browserName !== 'chromium' || (info.project.name !== 'desktop' && info.project.name !== 'mobile'), 'axe runs once, in Chromium, on two viewports')
       await openPlayground(page, scheme)
       const { violations } = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze()
       const blocking = violations.filter((violation) => violation.impact === 'critical' || violation.impact === 'serious')
