@@ -170,9 +170,12 @@ it('treats SQL in list parameters as plain text: no 5xx, no extra rows, nothing 
         $p = urlencode($payload);
         $uris[] = "/api/v1/members?search={$p}";
         $uris[] = "/api/v1/roles?sort={$p}";
-        $uris[] = "/api/v1/roles?filter[code]={$p}";
         $uris[] = "/api/v1/members?page={$p}&per_page={$p}";
-        $uris[] = "/api/v1/audit-logs?action={$p}&from={$p}";
+        $uris[] = "/api/v1/members?filter[membership_status]={$p}&filter[role_id]={$p}";
+        $uris[] = "/api/v1/departments?filter[code]={$p}&filter[parent_id]={$p}&sort={$p}";
+        $uris[] = "/api/v1/employees?filter[status]={$p}&filter[department_id]={$p}&sort={$p}";
+        $uris[] = "/api/v1/audit-logs?filter[action]={$p}&filter[resource_id]={$p}&filter[actor_id]={$p}";
+        $uris[] = "/api/v1/audit-logs?from={$p}&to={$p}";
     }
 
     return $uris;
@@ -185,3 +188,27 @@ it('finds nobody by a search made of SQL', function () {
 
     expect($response->json('data'))->toBe([]);
 });
+
+it('finds nothing, not everything, for a filter made of SQL', function (string $path) {
+    $world = attackWorld();
+    $department = Fx::department($world['a'], 'ATK');
+    Fx::employee($world['a'], 'E-ATK', $department);
+    Fx::db()->table('audit_logs')->insert(['tenant_id' => $world['a'], 'action' => 'role.created', 'resource_type' => 'role', 'resource_id' => 'x']);
+    [$list, $unfiltered] = explode('|', $path);
+
+    // Without the filter the list is not empty, so an empty answer to the filter means the filter was applied as text.
+    expect(attack('GET', $unfiltered, $world['headers'])->assertOk()->json('data'))->not->toBe([]);
+
+    $response = attack('GET', $list.urlencode("' OR '1'='1"), $world['headers']);
+
+    expect($response->status())->toBeIn([200, 422]);
+    if ($response->status() === 200) {
+        expect($response->json('data'))->toBe([]);
+    }
+})->with([
+    'members by status' => ['/api/v1/members?filter[membership_status]=|/api/v1/members'],
+    'departments by code' => ['/api/v1/departments?filter[code]=|/api/v1/departments'],
+    'employees by status' => ['/api/v1/employees?filter[status]=|/api/v1/employees'],
+    'audit trail by action' => ['/api/v1/audit-logs?filter[action]=|/api/v1/audit-logs'],
+    'audit trail by resource id' => ['/api/v1/audit-logs?filter[resource_id]=|/api/v1/audit-logs'],
+])->group('sec');
