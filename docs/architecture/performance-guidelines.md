@@ -25,7 +25,7 @@ CREATE INDEX idx_employees_tenant_email      ON employees (tenant_id, email);
 
 Tìm theo tên: dùng `pg_trgm` (index GIN) hoặc full-text của PostgreSQL trước khi nghĩ tới search engine riêng.
 
-**Bộ dữ liệu lớn chuẩn** cho kiểm thử hiệu năng (seeder riêng, không chạy ở test thường): 100 tenant; một tenant lớn 10.000 nhân viên với cây phòng ban sâu 6 tầng; vài trăm nghìn task. Các Gate dùng bộ này cho `EXPLAIN` và k6.
+**Bộ dữ liệu lớn chuẩn** cho kiểm thử hiệu năng (seeder riêng, không chạy ở test thường): 100 tenant; một tenant lớn 10.000 nhân viên với cây phòng ban sâu 6 tầng; vài trăm nghìn task. Các Gate dùng bộ này cho `EXPLAIN` và k6. Lệnh: `php artisan perf:seed` (xem `docs/evidence/P1-16/index.md`, mục 16.4-A; chạy trên CSDL riêng `nexus_perf`).
 
 ---
 

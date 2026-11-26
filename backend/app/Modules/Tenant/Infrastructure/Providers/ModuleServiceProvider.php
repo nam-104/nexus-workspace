@@ -10,6 +10,7 @@ use App\Modules\Tenant\Infrastructure\Services\EloquentTenantResolver;
 use App\Modules\Tenant\Presentation\Console\E2eRevokeMembershipCommand;
 use App\Modules\Tenant\Presentation\Console\E2eSeedCommand;
 use App\Modules\Tenant\Presentation\Console\GrantPlatformAdminCommand;
+use App\Modules\Tenant\Presentation\Console\PerfSeedCommand;
 use App\Modules\Tenant\Presentation\Console\RevokePlatformAdminCommand;
 use App\Shared\Contracts\MemberEmployee;
 use App\Shared\Contracts\MembershipVerifier;
@@ -35,7 +36,7 @@ class ModuleServiceProvider extends ServiceProvider
     public function boot(): void
     {
         if ($this->app->runningInConsole()) {
-            $this->commands([GrantPlatformAdminCommand::class, RevokePlatformAdminCommand::class, E2eSeedCommand::class, E2eRevokeMembershipCommand::class]);
+            $this->commands([GrantPlatformAdminCommand::class, RevokePlatformAdminCommand::class, E2eSeedCommand::class, E2eRevokeMembershipCommand::class, PerfSeedCommand::class]);
         }
 
         // The owner of an integration token is stored as the alias "tenant", not as a class name.

@@ -1,6 +1,8 @@
 ﻿# Tạo role và cấp quyền CSDL (task P1-02) cho cả `nexus` và `nexus_test`. Chạy lại nhiều lần an toàn.
 # Yêu cầu: dịch vụ postgres của docker compose đang chạy. Mật khẩu đi qua stdin, không nằm trong tham số dòng lệnh.
-# Chạy: powershell -File scripts\provision-db.ps1
+# Chạy: powershell -File scripts\provision-db.ps1 [-Databases nexus_perf] (mặc định `nexus` và `nexus_test`)
+param([string[]]$Databases = @('nexus', 'nexus_test'))
+
 $ErrorActionPreference = "Stop"
 $root = Split-Path $PSScriptRoot
 Set-Location $root
@@ -14,7 +16,7 @@ $sql = Get-Content (Join-Path $root "docker\postgres\provision-roles.sql") -Raw 
 
 function Quote($s) { $s -replace "'", "''" }
 
-foreach ($db in 'nexus', 'nexus_test') {
+foreach ($db in $Databases) {
   Write-Host "Provisioning roles in database '$db'"
   $script = @(
     "\set dbname '$(Quote $db)'",
