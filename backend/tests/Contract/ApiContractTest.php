@@ -4,6 +4,7 @@ use App\Modules\Authorization\Application\Roles\ProvisionSystemRoles;
 use App\Modules\Identity\Infrastructure\Persistence\Models\User;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use Symfony\Component\HttpFoundation\Response;
 use Tests\Support\AuthFlow;
@@ -419,6 +420,64 @@ it('answers the employee and department lists as documented', function () {
         expectDocumented('GET', $uri, Http::send('GET', $uri, $headers($stranger)));
         expectDocumented('GET', $uri, Http::send('GET', $uri, ['X-Tenant-ID' => $world['tenant']]));
     }
+})->group('contract');
+
+/**
+ * The field names of one answered item, sorted.
+ *
+ * @param  array<string, mixed>  $item
+ * @return list<string>
+ */
+function itemFields(array $item): array
+{
+    $fields = array_map('strval', array_keys($item));
+    sort($fields);
+
+    return $fields;
+}
+
+it('answers the audit log list as documented', function () {
+    $tenant = Fx::tenant();
+    TenantRun::as($tenant, fn () => app(ProvisionSystemRoles::class)());
+    $reader = ScopeFixtures::person($tenant, null, ['audit.view' => 'TENANT']);
+    $member = ScopeFixtures::person($tenant, null, ['employee.view' => 'OWN']);
+    Fx::db()->table('audit_logs')->insert(['id' => (string) Str::uuid7(), 'tenant_id' => $tenant, 'action' => 'role.renamed', 'actor_id' => $reader->id]);
+    $headers = fn ($user) => ['Authorization' => 'Bearer '.ScopeFixtures::token($user), 'X-Tenant-ID' => $tenant];
+    $uri = '/api/v1/audit-logs';
+
+    $listed = Http::send('GET', $uri, $headers($reader));
+    expect($listed->json('data'))->not->toBeEmpty();
+    expectDocumented('GET', $uri, $listed);
+    // expectDocumented does not look inside a list, so the fields of an entry are compared here
+    expect(itemFields($listed->json('data.0')))->toBe(OpenApiSpec::dataFields('GET', $uri, 200));
+    expectDocumented('GET', $uri, Http::send('GET', $uri.'?from=not-a-date', $headers($reader)));
+    expectDocumented('GET', $uri, Http::send('GET', $uri, $headers($member)));
+    expectDocumented('GET', $uri, Http::send('GET', $uri, ['X-Tenant-ID' => $tenant]));
+})->group('contract');
+
+it('answers the platform administration endpoints as documented', function () {
+    $admin = ScopeFixtures::person(Fx::tenant(), null, []);
+    Fx::db()->table('platform_admins')->insert(['user_id' => $admin->id]);
+    $plain = ScopeFixtures::person(Fx::tenant(), null, []);
+    $as = fn ($user) => ['Authorization' => 'Bearer '.ScopeFixtures::token($user)];
+    $uri = '/api/v1/admin/tenants';
+    $body = ['name' => 'Acme Corp', 'slug' => 'acme', 'owner_email' => 'owner@acme.test', 'owner_name' => 'Jane Doe'];
+
+    $listed = Http::send('GET', $uri, $as($admin));
+    expectDocumented('GET', $uri, $listed);
+    expect(itemFields($listed->json('data.0')))->toBe(OpenApiSpec::dataFields('GET', $uri, 200));
+    expectDocumented('GET', $uri, Http::send('GET', $uri.'?sort=nope', $as($admin)));
+    expectDocumented('GET', $uri, Http::send('GET', $uri, $as($plain)));
+    expectDocumented('GET', $uri, Http::send('GET', $uri));
+
+    $created = Http::send('POST', $uri, $as($admin), $body);
+    expect($created->getStatusCode())->toBe(201);
+    expectDocumented('POST', $uri, $created);
+    expect(itemFields($created->json('data')))->toBe(OpenApiSpec::dataFields('POST', $uri, 201));
+    expectDocumented('POST', $uri, Http::send('POST', $uri, $as($admin), $body));
+    expectDocumented('POST', $uri, Http::send('POST', $uri, $as($admin), ['slug' => 'admin'] + $body));
+    expectDocumented('POST', $uri, Http::send('POST', $uri, $as($plain), $body));
+    expectDocumented('POST', $uri, Http::send('POST', $uri, [], $body));
 })->group('contract');
 
 /**

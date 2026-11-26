@@ -157,12 +157,51 @@ Thứ tự đã chốt: A seeder dữ liệu lớn, B `EXPLAIN ANALYZE`, D (`fai
 | Rà tài liệu (kiến trúc, schema, OpenAPI, README) khớp mã; cập nhật `architecture_review.md` và bảng tiến độ | `architecture_review.md` cập nhật; schema có test so khớp; OpenAPI có contract test; README đã chạy lại từ máy sạch | 16.5-D, 16.5-E | Test schema và contract chạy trong job backend |
 | Kiểm tra chéo từ máy sạch (volume trắng, migrate, test) | Backend 1030, Vitest 1025, e2e 571, lint sạch; tìm ra và sửa một test phụ thuộc thứ tự | 16.5-D | Job backend của CI cũng chạy từ CSDL trắng |
 | Mỗi nhóm test `smoke`, `arch`, `db`, `rls`, `tenant`, `sec`, `auth`, `rbac`, `scope`, `contract` có ít nhất một test | Các script `test:*` không còn cờ cho phép nhóm rỗng; `PhpunitConfigTest` giữ điều đó | 16.1 | CI xanh run 45572924824 |
-| Mục 6 của tài liệu nguyên tắc cho mọi bảng, endpoint, màn hình của phase | Mỗi task P1-03 đến P1-15 tự kiểm và ghi vào bằng chứng của nó; phần máy kiểm được: `RowLevelSecurityTest`, `ForeignKeyIndexTest`, `SensitiveFieldRulesTest`, route sweep, `ModuleBoundariesTest`, axe cho màn hình | Evidence P1-03 đến P1-15 | **Chưa có rà tổng một lần ở mức Gate**; xem "Còn mở" |
+| Mục 6 của tài liệu nguyên tắc cho mọi bảng, endpoint, màn hình của phase | Mỗi task P1-03 đến P1-15 tự kiểm và ghi vào bằng chứng của nó; phần máy kiểm được: `RowLevelSecurityTest`, `ForeignKeyIndexTest`, `SensitiveFieldRulesTest`, route sweep, `ModuleBoundariesTest`, axe cho màn hình | Evidence P1-03 đến P1-15 | Đã rà ở mức Gate, xem mục "Rà mục 6" bên dưới: đạt, kèm hai khoảng trống nhỏ |
 | Báo cáo `docs/evidence/P1-16/` đầy đủ | Tệp này, đủ 16.1 đến 16.5 | cả tệp | Không cần |
 | Tag `v0.1.0` | **Chưa gắn**, chờ CI xanh và user cho phép | | |
 
 **Còn mở trước khi đóng:**
 1. CI chạy lại và xanh cho tất cả commit từ `ad04cfa` (chờ Billing): đặc biệt hai job mới `frontend-browsers` và `frontend-e2e-real`, và việc nâng action lên Node 24.
-2. Rà mục 6 ở mức Gate: chưa có bản tổng hợp từng dòng cho từng bảng và endpoint; các bước tự kiểm của từng task có, nhưng chưa ai đối chiếu một lượt. Đề xuất làm trước khi đóng, hoặc user quyết định chấp nhận bằng chứng theo task.
+2. Hai khoảng trống của bản rà mục 6 đã đóng (hợp đồng phản hồi cho `/audit-logs` và `/admin/tenants`; route `storage/{path}` đặt sau cờ). Việc mới sinh ra: các ca hợp đồng danh sách có sẵn chưa so trường của từng dòng (backlog).
 3. `/members` tìm kiếm và lọc vai trò chậm: task riêng sau Gate (user chốt 26/11), không chặn việc đóng.
 4. 88 mutant còn sống của `app/Shared` chưa xem (tuỳ chọn).
+
+## Rà mục 6 của tài liệu nguyên tắc ở mức Gate (26/11/2026)
+
+Đối chiếu mục 6 của [00-nguyen-tac-va-kiem-thu.md](../../plan/00-nguyen-tac-va-kiem-thu.md) với **hiện trạng thật** (truy vấn danh mục CSDL của `nexus_test` đã migrate, `route:list`, router của frontend, bộ test), không dựa vào lời tự kiểm của từng task.
+
+**Bảng có `tenant_id`** (truy vấn `pg_class`, `pg_constraint`, `pg_policies`, `pg_index` trên 14 bảng):
+
+| Bảng | `tenant_id` | Khoá chính, `UNIQUE (tenant_id, id)` | FK tới `tenants` | RLS bật, `FORCE`, policy | Index dẫn đầu `tenant_id` |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| `departments`, `employees`, `roles`, `tenant_users` | NOT NULL | có | có (`ON DELETE CASCADE`) | có (1 policy) | có |
+| `role_permissions`, `user_roles` | NOT NULL | không có cột `id` (bảng nối): khoá chính `(tenant_id, role_id, ...)` | qua khoá ngoại ghép `(tenant_id, role_id)` tới `roles(tenant_id, id)`, bản thân `roles` có FK tới `tenants` | có | có |
+| `audit_logs` | NULLABLE (sự kiện cấp nền tảng không thuộc workspace) | không | có | có; hai policy: đọc theo workspace, chỉ INSERT | có |
+| `personal_access_tokens` | NULLABLE (token điện thoại thuộc người dùng, không thuộc workspace; ghi ở `2026_11_02_000001`) | không | có | có; policy cho phép dòng `tenant_id IS NULL` | có |
+| `failed_jobs`, `permissions`, `platform_admins`, `tenants`, `users`, `migrations` | không có | | | không (bảng nền tảng; `failed_jobs` chỉ INSERT cho `nexus_app`, test ở 16.4-D) | |
+
+- **Composite FK `(tenant_id, x_id)` cho mọi tham chiếu tới bảng tenant khác:** đạt. `departments.parent_id`, `employees.department_id`, `tenant_users.employee_id`, `role_permissions.role_id`, `user_roles.role_id` đều là khoá ngoại ghép. Các cột `user_id` trỏ tới `users` (bảng nền tảng, không thuộc tenant) nên không áp dụng.
+- **Ngoại lệ có chủ đích, đã có chữ ghi lại:** hai cột `tenant_id` NULLABLE ở `audit_logs` và `personal_access_tokens`, kéo theo không có `UNIQUE (tenant_id, id)`; hai bảng nối không có `id`. Không bảng nào khác tham chiếu tới các bảng này bằng khoá ghép nên không cần.
+- **Còn lại:** soft delete kèm partial unique ở ba bảng có `deleted_at` (`departments`, `employees`, `tenant_users`); `migration` nào cũng có `down()` (7/7, kể cả `failed_jobs`); có 7 factory và `SeederTest`; `ForeignKeyIndexTest` giữ chỉ mục cho mọi cột khoá ngoại; `SensitiveFieldRulesTest` giữ ánh xạ trường nhạy cảm; không model nào để `tenant_id` trong `$fillable`.
+
+**Endpoint** (33 route, `route:list --json`):
+
+- **Chặn chéo tenant:** `CrossTenantRouteSweepTest` so danh sách route thật với bảng ca, route mới thiếu ca thì đỏ (16.1).
+- **Đăng nhập, quyền, ngữ cảnh workspace:** mọi route trong workspace có `auth:sanctum`, `human`, `tenant`; các route CRUD có `permission:<mã>` trong middleware. Ba route `integration-tokens` không dùng middleware quyền mà gọi `Gate::authorize('integration_token.manage')` trong controller (có test 403 ở `IntegrationTokenTest`). `GET /me`, `/workspaces`, `/auth/tokens` chỉ cần đăng nhập vì là dữ liệu của chính người dùng; `GET /ping-tenant` dùng token tích hợp (`ability workspace:read`).
+- **Whitelist lọc và sắp xếp, `per_page` tối đa 100:** `ListQuery` (`MAX_PER_PAGE = 100`, tham số lạ trả 422), `ListQueryTest`, và 63 ca tấn công ở 16.2.
+- **Không N+1:** có đếm truy vấn ở `AuditLogListTest`, `MemberListTest`, `RoleApiTest`, `ScopedListsTest`.
+- **OpenAPI:** `ApiContractTest` "documents exactly the routes the API has" (route thiếu tài liệu thì đỏ) và "documents every operation".
+- **Hợp đồng phản hồi:** có cho `auth/*`, `me`, `me/permissions`, `workspaces`, `integration-tokens`, `roles`, `members/{user}/roles`, `employees`, `departments`, `members`, `permissions`, `ping-tenant`. **Thiếu ở `GET /audit-logs`, `GET /admin/tenants`, `POST /admin/tenants`:** chúng có tài liệu và có test hành vi (`AuditLogListTest`, `PlatformAdminTest`, `CreateTenantTest`) nhưng chưa có ca nào so phản hồi với tài liệu. **Khoảng trống 1.**
+- **Route của framework `GET|PUT /storage/{path}`** (đĩa `local` đặt `serve => true` trong `config/filesystems.php`): nằm ngoài nhóm `api`, không qua `IdentifyTenant`, không có test nào. Mã của Laravel (`ServeFile`, `ReceiveFile`) bắt buộc chữ ký URL hợp lệ (403 ở dev, 404 ở production) nên không phải máy chủ file mở, và ứng dụng chưa lưu file nào; nhưng khi Phase 2 bắt đầu lưu file theo `tenants/{tenant}/...` thì URL ký không kiểm workspace. **Khoảng trống 2.**
+
+**Tác vụ nền:** `TenantQueueTest` (payload mang `tenant_id`, khôi phục context, thiếu `tenant_id` thì lỗi rõ), `QueueRulesTest`, `TenantIterationRulesTest`, và `FailedJobsTableTest` (16.4-D).
+
+**Màn hình** (13 route của router, không tính playground): mọi màn có ca axe, sáng và tối, ở mock hoặc ở backend thật: `/login`, `/forgot-password`, `/reset-password`, `/workspaces`, `/` (home), `/403`, `/500`, trang không tìm thấy (`pages.spec.ts` và `e2e-real/screens.spec.ts`); `/roles`, `/roles/:id`, `/members`, `/integration-tokens`, `/settings` (`roles.spec.ts`, `members.spec.ts`, `integration-tokens.spec.ts`, `e2e-real/screens-p1-15.spec.ts`). Ảnh đủ bốn khung và việc xem ảnh bằng mắt ghi ở evidence P1-13 đến P1-15 (khoảng 20 ảnh đại diện mỗi lần, không xem từng ảnh một); mục 12 của `ui-guidelines.md` và `component-catalog.md` do từng task tự kiểm, **chưa rà lại ở bước này**.
+
+**Hai khoảng trống tìm được, đã đóng (user chốt 26/11/2026):**
+
+1. **Hợp đồng phản hồi cho `GET /audit-logs`, `GET /admin/tenants`, `POST /admin/tenants`:** thêm hai ca vào `ApiContractTest` ("answers the audit log list as documented", "answers the platform administration endpoints as documented"): mỗi mã trạng thái có tài liệu (200, 201, 401, 403, 404, 409, 422) đều được so với ví dụ trong OpenAPI. **Phát hiện kèm theo:** `expectDocumented` không nhìn vào bên trong một danh sách (mọi mảng được coi là `[]`), nên một trường thừa hoặc thiếu trong từng dòng của `data` không bị bắt. Hai ca mới vì thế so thêm tên trường của một dòng với `OpenApiSpec::dataFields` (hàm `itemFields`). Làm hỏng có chủ đích: thêm trường `extra` vào `AuditLogResource` và `AdminTenantResource` thì ca tương ứng đỏ; trước khi thêm so sánh này, cùng cách làm hỏng không bị bắt. **Các ca danh sách có sẵn (`members`, `employees`, `departments`, `roles`, `permissions`) có cùng giới hạn** (chỉ kiểm phong bì, trừ phần đã có `dataFields` ở ca "front end reads"); mở thành mục backlog.
+2. **Route `storage/{path}`:** `config/filesystems.php` đặt `'serve' => (bool) env('FILESYSTEM_LOCAL_SERVE', false)` (trước đó `true`), `.env.example` ghi biến và lời cảnh báo; hai test mới ở `tests/Feature/Storage/LocalDiskServingTest.php` (nhóm `sec`): mặc định không có route `storage.local` và `storage.local.upload`, và GET, PUT tới `/storage/...` (có hoặc không có chữ ký giả) trả 404. Làm hỏng có chủ đích: bật `FILESYSTEM_LOCAL_SERVE=true` thì cả ba ca đỏ. Khi Phase 2 cần phục vụ file, phải thiết kế kiểm workspace cho URL ký trước khi bật cờ.
+
+**Số cục bộ sau khi đóng hai khoảng trống:** backend **1035 đạt** (1030 + 2 ca hợp đồng + 3 ca `LocalDiskServingTest`; 4959 assertion); `composer lint` (Pint, PHPStan, Deptrac) sạch.

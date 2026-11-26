@@ -33,7 +33,9 @@ return [
         'local' => [
             'driver' => 'local',
             'root' => storage_path('app/private'),
-            'serve' => true,
+            // Serving this disk adds GET and PUT /storage/{path} outside the API group, answered for any valid signed URL
+            // whatever workspace the file belongs to. Nothing stores files yet, so it stays off until a feature needs it.
+            'serve' => (bool) env('FILESYSTEM_LOCAL_SERVE', false),
             'throw' => false,
             'report' => false,
         ],
