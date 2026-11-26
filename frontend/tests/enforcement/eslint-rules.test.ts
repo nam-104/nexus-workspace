@@ -1,10 +1,13 @@
 import { ESLint } from 'eslint'
 import { resolve } from 'node:path'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
 // Each case lints a virtual file with the real project config: a rule that stops working fails here.
 // Formatting-only rules are switched off so the "allowed" cases prove the policy rules, not the layout of the snippets.
 const FORMATTING = ['vue/html-indent', 'vue/singleline-html-element-content-newline', 'vue/multiline-html-element-content-newline', 'vue/max-attributes-per-line', 'vue/html-self-closing', 'vue/html-closing-bracket-newline']
+// The first case loads ESLint and the whole project config, which takes longer than the default 5 s on a busy machine.
+vi.setConfig({ testTimeout: 30_000 })
+
 const eslint = new ESLint({
   cwd: resolve(__dirname, '../..'),
   overrideConfig: { rules: Object.fromEntries(FORMATTING.map((rule) => [rule, 'off'])) },

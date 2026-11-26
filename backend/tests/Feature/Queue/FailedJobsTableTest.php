@@ -1,6 +1,7 @@
 <?php
 
 use Illuminate\Support\Facades\Artisan;
+use Tests\Concerns\MigratesSchema;
 use Tests\Support\Jobs\FailingTenantJob;
 use Tests\Support\Jobs\JobLog;
 use Tests\Support\QueueRun;
@@ -10,6 +11,9 @@ use Tests\Support\TenantRun;
 
 // Task P1-16 (step 16.4): the failed_jobs table. A job of any workspace (or of none) that fails for good leaves its whole
 // payload there, so the application role may only add a row; an operator reads and retries as the super-admin role.
+
+// The table comes from a migration, so the schema is built here: a database that nobody migrated has no failed_jobs.
+uses(MigratesSchema::class);
 
 const FAILED_JOBS_TENANT = '0198a1c2-0000-7000-8000-0000000000fa';
 
