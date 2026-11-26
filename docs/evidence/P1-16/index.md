@@ -91,7 +91,7 @@ Thứ tự đã chốt: A seeder dữ liệu lớn, B `EXPLAIN ANALYZE`, D (`fai
 - **Test `tests/Auth/TokenGuessingThrottleTest.php` (5 ca, nhóm `sec`, `auth`; giới hạn đặt là 3 trong test):** 429 kèm `Retry-After` sau 3 token sai; token đúng cũng bị từ chối từ địa chỉ đang bị chặn nhưng dùng được từ địa chỉ khác; chỉ token bị từ chối mới đếm; hết khoảng thì dùng lại được; một dòng audit khi chạm giới hạn. **Làm hỏng có chủ đích: 6/7 bị bắt** (đếm cả request không token; đếm cả khi không phải 401; một khoá chung cho mọi địa chỉ; không kiểm giới hạn; không có `Retry-After`; không bao giờ đếm). Mutant còn sống ("ghi audit mỗi lần từ chối", đổi `=== $max` thành `>= $max`) là tương đương: sau khi chạm giới hạn, request bị từ chối trước khi tới lệnh đếm nên bộ đếm không vượt giới hạn.
 - **Số cục bộ:** backend **1030 đạt** (1021 + 9; 4921 assertion); Pint, PHPStan (`--memory-limit=1G`), Deptrac sạch. **CSDL dev `nexus` của bạn chưa được migrate** (mình chỉ migrate `nexus_test`): chạy `composer migrate` (hoặc `php artisan migrate --database=pgsql_migrate`) để có bảng `failed_jobs`.
 
-### 16.4-C Tải nhiều workspace song song với k6 (26/11/2026, xong cục bộ, chưa commit)
+### 16.4-C Tải nhiều workspace song song với k6 (26/11/2026, push f8c4336)
 
 - **Công cụ:** `k6-prepare.php` (cấp token cho một người của mỗi workspace `perf-001..perf-020` và lập bảng id → workspace sở hữu cho thành viên, nhân viên, phòng ban, và audit của 19 workspace nhỏ; ghi ra file nằm ngoài repo vì chứa token), `k6-tenants.js` (kịch bản), `k6-tenants-result.json` (số đo lần chạy sạch). k6 v2.4.0 bản Windows (tải từ trang phát hành của Grafana, để trong thư mục tạm), không chạy qua Docker như dự kiến vì container trong WSL không với tới server PHP đang nghe ở `127.0.0.1` của Windows.
 - **Cách dựng:** 8 server PHP (`php -S`, cổng 8101-8108, mỗi cổng một tiến trình, vì server dựng sẵn của PHP trên Windows chỉ có một luồng) đọc `nexus_perf` **qua PgBouncer cổng 6432** (transaction pooling, `DB_EMULATE_PREPARES=true`). k6 chia request đều cho 8 cổng. 20 người dùng ảo tăng trong 20 giây, giữ 2 phút, giảm trong 10 giây. Lượt lẻ gọi workspace lớn `perf-001` (trang ngẫu nhiên 1-40, `per_page=100`), lượt chẵn đi vòng 19 workspace nhỏ, nên lớn và nhỏ chạy xen kẽ. Năm điểm cuối (`members`, `employees`, `departments`, `audit-logs`, `roles`) chọn ngẫu nhiên; cứ 20 lượt có một request gửi token của workspace này kèm `X-Tenant-ID` của workspace khác.
@@ -101,12 +101,12 @@ Thứ tự đã chốt: A seeder dữ liệu lớn, B `EXPLAIN ANALYZE`, D (`fai
 - **Giới hạn của phép đo, nói rõ:** trong lần chạy sạch số request cùng lúc chỉ cỡ 2-3 (52 request/giây x ~42 ms), nên **bằng chứng cô lập khi song song nằm ở lần chạy không nghỉ** (cỡ 17 request cùng lúc qua PgBouncer, hàng trăm nghìn dòng đối chiếu, 0 lẫn). Số p95/p99 chỉ nói về một máy Windows, 8 tiến trình PHP, CSDL và PgBouncer cùng máy; không phải số của môi trường chạy thật. Lần chạy sạch lặp lại bằng `k6 run -e K6_DATA=... -e PORTS=8101,...,8108 docs/evidence/P1-16/k6-tenants.js`.
 - **Làm hỏng có chủ đích:** đổi bảng sở hữu lệch một workspace thì `foreign_rows` lên 9.551 trên 12.087 dòng và ngưỡng báo đỏ, nên phép kiểm không phải loại luôn xanh. Lần chạy thử đầu tiên cũng cho thấy một ngưỡng có ích: server cấu hình sai trả trang lỗi PHP kèm mã 200, `wrong_status` đã bắt vì thân phản hồi không phải JSON.
 
-### 16.5-A Bỏ lịch hàng đêm của hai job Infection (26/11/2026, xong cục bộ, chưa commit)
+### 16.5-A Bỏ lịch hàng đêm của hai job Infection (26/11/2026, push b7e2314)
 
 - **Quyết định (user chốt):** bỏ `schedule` của `mutation.yml` và `mutation-shared.yml`, chỉ giữ chạy tay (`workflow_dispatch`) và chạy một lần khi file workflow hoặc cấu hình Infection đổi. **Why:** hai job chạy hàng đêm là nghi phạm chính làm cạn phút GitHub Actions; điểm đã đo xong (`app/Shared` 83%, phân quyền 77%, cả hai trên sàn 70%). Muốn đo lại thì chạy tay khi sửa lớp liên quan.
 - **Chưa kiểm được trên CI:** chỉ sửa cú pháp YAML bằng cách xoá khối `schedule`; hiệu lực thấy được khi Billing mở lại.
 
-### 16.5-D Chạy lại từ máy sạch (26/11/2026, xong cục bộ, chưa commit)
+### 16.5-D Chạy lại từ máy sạch (26/11/2026, push 19817b2)
 
 - **Cách làm:** clone repo vào thư mục tạm (ở commit `b7e2314`, chưa có `.env`, `vendor`, `node_modules`), project Compose `nexus-clean` với cổng riêng (PostgreSQL 15432, PgBouncer 16432, Redis 16379, Mailpit 11025/18025), chạy song song với môi trường dev mà không đụng nhau, rồi làm theo README: `scripts\dev-up.ps1`, `composer install`, `key:generate`, `composer lint`, `composer test:all`, `npm ci`, lint, type-check, Vitest, Playwright. Xong đã `docker compose -p nexus-clean down -v` và xoá thư mục clone; `nexus` và `nexus_perf` không bị đụng.
 - **Thời gian:** `dev-up` 14 giây (tạo role, PgBouncer, Redis, Mailpit); `composer install` 2 phút 43 giây; `npm ci` 38 giây; Pest toàn bộ 256 giây; Vitest khoảng 10 giây; e2e Chromium 1,1 phút. Chỉ cần ba lệnh thủ công ngoài `dev-up` (sao chép `.env` đổi cổng, `composer install`, `key:generate`); README đã đủ, không phát hiện bước thiếu.
@@ -114,12 +114,12 @@ Thứ tự đã chốt: A seeder dữ liệu lớn, B `EXPLAIN ANALYZE`, D (`fai
 - **Lỗi tìm thấy 1: `FailedJobsTableTest` (16.4-D) phụ thuộc thứ tự chạy.** Lần chạy đầu trên CSDL chưa ai migrate: 4 ca lỗi `relation "failed_jobs" does not exist`. Test nằm ở `tests/Feature`, nơi không có bước migrate, và máy dev luôn thấy bảng nhờ lần migrate cũ. CI dùng CSDL trắng nên chắc chắn sẽ đỏ đúng chỗ này. **Đã sửa:** test dùng trait `MigratesSchema` (`migrate:fresh` trước mỗi ca, như các test cần schema khác). Kiểm lại bằng cách xoá sạch CSDL test rồi chạy riêng file: 4/4 đạt; chạy lại toàn bộ trên máy sạch: 1030/1030.
 - **Lỗi tìm thấy 2 (chưa sửa): ca ESLint của Vitest chập chờn khi máy bận.** `tests/enforcement/eslint-rules.test.ts > alert()` quá 5 giây ở lần chạy đầu tiên, trong lúc bộ test backend đang chạy cùng máy; ba lần chạy lại đều đạt. Nguyên nhân là ca đầu tiên nạp ESLint nguội. **Đã sửa (user chốt):** `vi.setConfig({ testTimeout: 30_000 })` ở đầu file; đặt thử 1 ms thì 23 ca báo `timed out in 1ms`, trả về 30 giây thì 23/23 đạt, ba file của `tests/enforcement` 33/33, ESLint và type-check sạch.
 
-### 16.5-E Rà tài liệu và nâng action CI (26/11/2026, xong cục bộ, chưa commit)
+### 16.5-E Rà tài liệu và nâng action CI (26/11/2026, push b6fc3d2)
 
 - **Action CI:** `actions/checkout` v4 → v5, `actions/cache` v4 → v5, `actions/setup-node` v4 → v5, `actions/upload-artifact` v4 → v6 (ba workflow). Mình chọn bản đầu tiên chạy Node 24 của mỗi action (đọc `runs.using` trong `action.yml` ở đúng thẻ; v5 của `upload-artifact` vẫn là Node 20 nên lên thẳng v6) để khoảng cách với bản đang dùng nhỏ nhất; `shivammathur/setup-php@v2` đã chạy Node 24 nên giữ nguyên. `setup-node` đã đặt `cache: npm` rõ ràng nên thay đổi tự bật cache theo `packageManager` của v5 không ảnh hưởng. **Chưa kiểm được trên CI vì Billing**; nếu một job đỏ vì action thì nghi phạm đầu tiên là lần nâng này.
 - **`architecture_review.md`:** viết ngày 30/10 lúc chưa có mã nên còn ghi "chưa chạy thử", "chưa có test". Đã sửa phần đầu và mục 1 theo hiện trạng, đánh dấu **Đã xong** cho bốn phát hiện của mục 3 và cho mục 6 sau khi kiểm từng điều trong mã (`IdentifyTenant` không còn `DB::table`, Deptrac không còn exception tạm, `CHECK` trong migration, `GRANT` và `ALTER FUNCTION ... OWNER TO`, `DemoDataSeeder` dùng `TenantContext::run()`, cột `tenant_id` của token), và thêm mục 7 tóm tắt kết quả Gate. Mục 4 (kế hoạch khớp blueprint) và mục 5 (cây thư mục 30/10) không đổi.
 
-### 16.5-B Firefox và WebKit (26/11/2026, xong cục bộ, chưa commit; CI chưa kiểm được vì Billing)
+### 16.5-B Firefox và WebKit (26/11/2026, push 1b38f16; CI chưa kiểm được vì Billing)
 
 - **Sửa lại một nhận định:** mình từng nói máy Windows này không chạy được Firefox và WebKit; sai, `npx playwright install firefox webkit` cài được (9 giây) và cả hai chạy được, nên 16.5-B được chạy thật ở máy local thay vì viết mù cho CI.
 - **Cách chạy:** `E2E_BROWSER=firefox|webkit` chọn trình duyệt trong `playwright.config.ts` (mặc định `chromium`, kết quả mặc định không đổi: 571 đạt, 409 bỏ qua); chỉ chạy hai khung `desktop` và `mobile` (`--project=desktop --project=mobile`), thư mục kết quả riêng `test-results-<trình duyệt>`.
@@ -133,9 +133,36 @@ Thứ tự đã chốt: A seeder dữ liệu lớn, B `EXPLAIN ANALYZE`, D (`fai
   4. WebKit: Tab không dừng ở liên kết (Safari cần Option+Tab), nên ca "Tab đầu tiên tới liên kết bỏ qua" bỏ qua ở WebKit với lý do ghi trong test.
 - **CI:** job `frontend-browsers` trong `ci.yml` (ma trận firefox, webkit; `fail-fast: false`; cài bằng `playwright install --with-deps`; giữ kết quả khi lỗi). Chỉ chạy khi `frontend/` hoặc `ci.yml` đổi (so với `github.event.before` hoặc nhánh gốc của PR; không so được thì chạy). Cú pháp đã kiểm bằng `js-yaml`; chạy thật chờ Billing.
 
-### 16.5-C Job e2e với backend thật (26/11/2026, xong cục bộ, chưa commit; CI chưa kiểm được vì Billing)
+### 16.5-C Job e2e với backend thật (26/11/2026, push 1b38f16; CI chưa kiểm được vì Billing)
 
 - **Job `frontend-e2e-real` trong `ci.yml`:** dịch vụ PostgreSQL 18, Redis 8, Mailpit (SMTP 1025 và API 8025: `setup.spec.ts` đọc thư đặt lại mật khẩu ở đó); `provision-db.sh` tạo role cho CSDL `nexus`, `migrate` bằng `nexus_owner`, rồi backend, Vite và Playwright (`npm run test:e2e:real`). Giới hạn đặt lại mật khẩu và đăng nhập theo IP được nới như ở máy dev (1000); giới hạn theo từng tài khoản giữ 5 vì có ca cần 429. Mật khẩu tài khoản thử là `ci-e2e-<run>-<lần chạy>`, chỉ dùng cho lần chạy đó. Chỉ chạy khi `frontend/`, `backend/`, `scripts/`, `docker/` hoặc `ci.yml` đổi.
 - **Không dùng PgBouncer ở job này (khác lời dặn ban đầu):** cô lập khi đi qua pool đã được kiểm ở job backend (`NEXUS_REQUIRE_POOL`) và ở k6 (16.4-C); thêm vào đây chỉ làm migrate và các lệnh `e2e:*` phải biết cổng nào dùng pool mà không thêm bằng chứng.
 - **Không dùng `php artisan serve`:** `ServeCommand` chỉ chuyển cho tiến trình con một danh sách biến ngắn (`$passthroughVariables`) và đọc phần còn lại từ `.env`, trong khi `.env` của job không có mật khẩu CSDL (chúng nằm ở biến môi trường của job). Dùng `php -S` với `server.php` của Laravel, `PHP_CLI_SERVER_WORKERS=4`.
 - **Kiểm cục bộ trước khi đưa lên CI:** mô phỏng các bước của job trên máy dev, với CSDL tạm `nexus_e2e` (đã tạo, migrate, rồi xoá): backend bằng `php -S` đúng lệnh trên, Mailpit của dev, `npm run test:e2e:real`: **268 đạt, 114 bỏ qua** trong 5,0 phút, một worker. Chưa kiểm được ở máy dev: dịch vụ container của GitHub, `provision-db.sh` (Bash), `PHP_CLI_SERVER_WORKERS` (chỉ Linux) và `apt` cài trình duyệt; đó là phần cần lần chạy đầu tiên trên CI.
+
+## Checklist đóng Gate P1-16 (26/11/2026; chờ CI xanh, chưa đóng, chưa gắn tag)
+
+Đối chiếu từng điều kiện của [P1-16 trong phase-1-core.md](../../plan/phase-1-core.md). "Local" là đã chạy ở máy dev; "CI" là cần lần chạy GitHub Actions, chưa có số vì lỗi Billing từ commit `ad04cfa`.
+
+| Điều kiện | Kết quả | Bằng chứng | CI |
+| :--- | :--- | :--- | :--- |
+| Matrix trình duyệt Chromium, Firefox, WebKit | Chromium 571 đạt; Firefox 71; WebKit 70 | 16.5-B | Job `frontend-browsers` viết, chưa chạy |
+| Infection `app/Shared` và lớp phân quyền, MSI ≥ 70% | 83% và 77% | 16.3 | Đã đo ở CI trước khi Billing lỗi |
+| Route sweep chéo tenant, mọi route có tham số tài nguyên, thẻ `sec` | Tất cả route đều 404 và dữ liệu bên kia không đổi; test hoàn chỉnh so danh sách route thật với bảng ca | 16.1 | CI xanh run 45572924824 |
+| Đường cơ sở hiệu năng: `EXPLAIN ANALYZE` trên dữ liệu lớn | Danh sách 7 đến 47 ms kể cả trang sâu; tìm kiếm và lọc vai trò của `/members` chậm (100 đến 630 ms), nguyên nhân và quyết định ghi lại | 16.4-A, 16.4-B | Không cần |
+| Kịch bản tấn công: giả mạo tenant, IDOR, SQL injection qua header, mass assignment | 63 ca qua HTTP | 16.2 (`AttackScenariosTest`) | CI xanh run 45575268976 (lúc 43 ca; 63 ca ở 16.4-B chưa có CI) |
+| Token chéo tenant | Token của workspace khác coi như không tồn tại; từ chối ở mọi workspace khác | `IntegrationTokenTest` (P1-09) và route sweep | Có từ P1-09 |
+| Brute force | Giới hạn đăng nhập theo tài khoản và IP (P1-08); mới thêm giới hạn token sai theo IP, 429 khi vượt | `CookieLoginTest`, `TokenGuessingThrottleTest` (16.4-D) | Chưa có CI cho 16.4-D |
+| k6 tải nhiều workspace song song, không lẫn dữ liệu | 20 workspace, 1,13 triệu dòng đối chiếu, 0 lẫn, request giả workspace luôn bị từ chối | 16.4-C | Không cần (chạy local qua PgBouncer) |
+| Rà tài liệu (kiến trúc, schema, OpenAPI, README) khớp mã; cập nhật `architecture_review.md` và bảng tiến độ | `architecture_review.md` cập nhật; schema có test so khớp; OpenAPI có contract test; README đã chạy lại từ máy sạch | 16.5-D, 16.5-E | Test schema và contract chạy trong job backend |
+| Kiểm tra chéo từ máy sạch (volume trắng, migrate, test) | Backend 1030, Vitest 1025, e2e 571, lint sạch; tìm ra và sửa một test phụ thuộc thứ tự | 16.5-D | Job backend của CI cũng chạy từ CSDL trắng |
+| Mỗi nhóm test `smoke`, `arch`, `db`, `rls`, `tenant`, `sec`, `auth`, `rbac`, `scope`, `contract` có ít nhất một test | Các script `test:*` không còn cờ cho phép nhóm rỗng; `PhpunitConfigTest` giữ điều đó | 16.1 | CI xanh run 45572924824 |
+| Mục 6 của tài liệu nguyên tắc cho mọi bảng, endpoint, màn hình của phase | Mỗi task P1-03 đến P1-15 tự kiểm và ghi vào bằng chứng của nó; phần máy kiểm được: `RowLevelSecurityTest`, `ForeignKeyIndexTest`, `SensitiveFieldRulesTest`, route sweep, `ModuleBoundariesTest`, axe cho màn hình | Evidence P1-03 đến P1-15 | **Chưa có rà tổng một lần ở mức Gate**; xem "Còn mở" |
+| Báo cáo `docs/evidence/P1-16/` đầy đủ | Tệp này, đủ 16.1 đến 16.5 | cả tệp | Không cần |
+| Tag `v0.1.0` | **Chưa gắn**, chờ CI xanh và user cho phép | | |
+
+**Còn mở trước khi đóng:**
+1. CI chạy lại và xanh cho tất cả commit từ `ad04cfa` (chờ Billing): đặc biệt hai job mới `frontend-browsers` và `frontend-e2e-real`, và việc nâng action lên Node 24.
+2. Rà mục 6 ở mức Gate: chưa có bản tổng hợp từng dòng cho từng bảng và endpoint; các bước tự kiểm của từng task có, nhưng chưa ai đối chiếu một lượt. Đề xuất làm trước khi đóng, hoặc user quyết định chấp nhận bằng chứng theo task.
+3. `/members` tìm kiếm và lọc vai trò chậm: task riêng sau Gate (user chốt 26/11), không chặn việc đóng.
+4. 88 mutant còn sống của `app/Shared` chưa xem (tuỳ chọn).
