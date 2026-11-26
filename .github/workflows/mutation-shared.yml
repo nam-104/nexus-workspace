@@ -1,7 +1,7 @@
 name: Mutation tests (shared)
 
 # Infection on app/Shared (P1-16, step 16.3): it changes the code a little at a time and checks that a test notices.
-# Like the authorization job (mutation.yml) it is slow, so not on every push: by hand, every night, and once when
+# Like the authorization job (mutation.yml) it is slow, so not on every push: by hand and once when
 # this file changes. MIN_MSI is the floor of the mutation score: 70 (docs/plan/00-nguyen-tac-va-kiem-thu.md); the
 # first measured score goes to docs/evidence/P1-16/index.md.
 
@@ -12,8 +12,6 @@ on:
         description: Minimum mutation score (percent); the run fails below it
         required: false
         default: '70'
-  schedule:
-    - cron: '47 20 * * *'
   push:
     branches: [main]
     paths:

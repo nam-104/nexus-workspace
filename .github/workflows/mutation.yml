@@ -1,7 +1,7 @@
 name: Mutation tests (authorization)
 
 # Infection on app/Modules/Authorization: it changes the code a little at a time and checks that a test notices.
-# Slow (every mutant reruns tests on a real PostgreSQL), so not on every push: by hand, every night, and once when
+# Slow (every mutant reruns tests on a real PostgreSQL), so not on every push: by hand and once when
 # this file changes (a whole run takes about 45 minutes). MIN_MSI is the floor of the mutation score: 70, measured at 79% on 2026-11-11.
 
 on:
@@ -11,8 +11,6 @@ on:
         description: Minimum mutation score (percent); the run fails below it
         required: false
         default: '70'
-  schedule:
-    - cron: '17 19 * * *'
   push:
     branches: [main]
     paths:
