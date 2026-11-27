@@ -7,6 +7,9 @@ services:
   postgres:
     image: postgres:18
     restart: unless-stopped
+    # SSD: the default random_page_cost (4.0) makes the planner prefer scanning users_pkey to the trigram indexes when
+    # counting the members that match a rare piece of an e-mail address (224 ms against 1.1 ms, docs/plan/members-search-ke-hoach.md).
+    command: ["postgres", "-c", "random_page_cost=1.1"]
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-postgres}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?đặt POSTGRES_PASSWORD trong .env}

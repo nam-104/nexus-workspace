@@ -61,4 +61,5 @@ Không bảng phụ, không migration cho phần chính, dữ liệu đọc tr�
 - Thử rào cản `OFFSET 0` trong truy vấn con: ca hiếm còn 1,2 ms nhưng ca phổ biến ("member") tăng từ 2,3 lên 115 ms. Không dạng nào thắng mọi ca, nên giữ `EXISTS` thuần.
 - So với trước (453 ms tìm kiếm, 100 ms lọc vai trò ở 5.000 thành viên): ca thường nhanh hơn một hai bậc; ca xấu nhất (chuỗi hiếm hoặc dưới 3 ký tự, chỉ khi nền tảng có hàng trăm nghìn tài khoản) còn khoảng 200-230 ms. Mục tiêu dưới 30 ms đạt cho mọi ca trừ ca này.
 - Việc còn lại nếu cần: ước lượng/ép kế hoạch cho truy vấn đếm khi chuỗi tìm hiếm; đo lại với dữ liệu thật ở Phase 7.
-- Phase 7 (chỉnh CSDL thật): thử `random_page_cost = 1.1` trên SSD trước khi sửa code; mặc định 4,0 làm trình lập kế hoạch ưa quét tuần tự khoá chính hơn quét chỉ mục. Chưa kiểm chứng trên `nexus_perf`.
+- **Đã kiểm chứng (27/11/2026, `nexus_perf`):** đặt `random_page_cost = 1.1` thì tìm một phần e-mail hiếm (`count(*)`) từ 224 ms xuống 1,1 ms; các ca khác giữ 2 đến 5 ms. Mặc định 4,0 (tối ưu cho đĩa quay) làm trình lập kế hoạch chọn merge join quét `users_pkey`. Ca chuỗi 1 đến 2 ký tự không khớp ai vẫn khoảng 200 ms ở mọi cấu hình.
+- Docker dev: `docker-compose.yml` đặt `random_page_cost=1.1` cho PostgreSQL (SSD). **Phase 7:** đặt cùng giá trị ở CSDL thật (checklist triển khai) trước khi cho tìm kiếm chạy trên hàng trăm nghìn tài khoản.
