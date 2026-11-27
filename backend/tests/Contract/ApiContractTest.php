@@ -430,6 +430,74 @@ it('answers the employee and department lists as documented', function () {
     }
 })->group('contract');
 
+it('answers the department endpoints as documented', function () {
+    $world = ScopeFixtures::world();
+    $d = $world['dept'];
+    $headers = fn ($user) => ['Authorization' => 'Bearer '.ScopeFixtures::token($user), 'X-Tenant-ID' => $world['tenant']];
+    $all = array_fill_keys(['department.view', 'department.create', 'department.update', 'department.delete'], 'TENANT');
+    $writer = $headers(ScopeFixtures::person($world['tenant'], $world['emp']['E-hq'], $all));
+    $narrow = $headers(ScopeFixtures::person($world['tenant'], $world['emp']['E-sales1'], array_fill_keys(array_keys($all), 'DEPARTMENT')));
+    $stranger = $headers(ScopeFixtures::person($world['tenant'], $world['emp']['E-hq'], []));
+    $anonymous = ['X-Tenant-ID' => $world['tenant']];
+    $missing = '0198a1c2-0000-7000-8000-0000000000ff';
+    $base = '/api/v1/departments';
+    $one = '/api/v1/departments/{department_id}';
+    $body = ['name' => 'Legal', 'code' => 'LEGAL', 'parent_id' => $d['HQ']];
+
+    // POST /departments
+    $created = Http::send('POST', $base, $writer, $body);
+    expectDocumented('POST', $base, $created);
+    expect(itemFields($created->json('data')))->toBe(OpenApiSpec::dataFields('POST', $base, 201));
+    expectDocumented('POST', $base, Http::send('POST', $base, $anonymous, $body));
+    expectDocumented('POST', $base, Http::send('POST', $base, $stranger, $body));
+    expectDocumented('POST', $base, Http::send('POST', $base, $narrow, ['name' => 'Root', 'code' => 'ROOT']));
+    expectDocumented('POST', $base, Http::send('POST', $base, $writer, $body));
+    expectDocumented('POST', $base, Http::send('POST', $base, $writer, ['name' => 'X', 'code' => 'X1', 'parent_id' => $missing]));
+    expectDocumented('POST', $base, Http::send('POST', $base, $writer, ['name' => 'X', 'code' => 'bad code']));
+    $legal = (string) $created->json('data.id');
+
+    // PATCH /departments/{department}
+    $renamed = Http::send('PATCH', "{$base}/{$legal}", $writer, ['name' => 'Legal team']);
+    expectDocumented('PATCH', $one, $renamed);
+    expect(itemFields($renamed->json('data')))->toBe(OpenApiSpec::dataFields('PATCH', $one, 200));
+    expectDocumented('PATCH', $one, Http::send('PATCH', "{$base}/{$legal}", $anonymous, ['name' => 'X']));
+    expectDocumented('PATCH', $one, Http::send('PATCH', "{$base}/{$legal}", $stranger, ['name' => 'X']));
+    expectDocumented('PATCH', $one, Http::send('PATCH', "{$base}/{$d['SUPPORT']}", $narrow, ['name' => 'X']));
+    expectDocumented('PATCH', $one, Http::send('PATCH', "{$base}/{$missing}", $writer, ['name' => 'X']));
+    expectDocumented('PATCH', $one, Http::send('PATCH', "{$base}/{$legal}", $writer, ['code' => 'SALES']));
+    expectDocumented('PATCH', $one, Http::send('PATCH', "{$base}/{$legal}", $writer, []));
+
+    // POST /departments/{department}/move
+    $move = '/api/v1/departments/{department_id}/move';
+    $moved = Http::send('POST', "{$base}/{$legal}/move", $writer, ['parent_id' => $d['SUPPORT']]);
+    expectDocumented('POST', $move, $moved);
+    expect(itemFields($moved->json('data')))->toBe(OpenApiSpec::dataFields('POST', $move, 200));
+    expectDocumented('POST', $move, Http::send('POST', "{$base}/{$legal}/move", $anonymous, ['parent_id' => null]));
+    expectDocumented('POST', $move, Http::send('POST', "{$base}/{$legal}/move", $stranger, ['parent_id' => null]));
+    expectDocumented('POST', $move, Http::send('POST', "{$base}/{$d['FIELD']}/move", $narrow, ['parent_id' => $d['SUPPORT']]));
+    expectDocumented('POST', $move, Http::send('POST', "{$base}/{$missing}/move", $writer, ['parent_id' => null]));
+    expectDocumented('POST', $move, Http::send('POST', "{$base}/{$d['SALES']}/move", $writer, ['parent_id' => $d['FIELD']]));
+    expectDocumented('POST', $move, Http::send('POST', "{$base}/{$legal}/move", $writer, ['parent_id' => $missing]));
+    expectDocumented('POST', $move, Http::send('POST', "{$base}/{$legal}/move", $writer, []));
+
+    // GET /departments/tree
+    $tree = '/api/v1/departments/tree';
+    $listed = Http::send('GET', $tree, $writer);
+    expectDocumented('GET', $tree, $listed);
+    // expectDocumented does not look inside a list, so the fields of a root are compared here
+    expect(itemFields($listed->json('data.0')))->toBe(OpenApiSpec::dataFields('GET', $tree, 200));
+    expectDocumented('GET', $tree, Http::send('GET', $tree, $anonymous));
+    expectDocumented('GET', $tree, Http::send('GET', $tree, $stranger));
+
+    // DELETE /departments/{department}
+    expectDocumented('DELETE', $one, Http::send('DELETE', "{$base}/{$legal}", $anonymous));
+    expectDocumented('DELETE', $one, Http::send('DELETE', "{$base}/{$legal}", $stranger));
+    expectDocumented('DELETE', $one, Http::send('DELETE', "{$base}/{$d['SUPPORT']}", $narrow));
+    expectDocumented('DELETE', $one, Http::send('DELETE', "{$base}/{$missing}", $writer));
+    expectDocumented('DELETE', $one, Http::send('DELETE', "{$base}/{$d['SALES']}", $writer));
+    expectDocumented('DELETE', $one, Http::send('DELETE', "{$base}/{$legal}", $writer));
+})->group('contract');
+
 /**
  * The field names of one answered item, sorted.
  *

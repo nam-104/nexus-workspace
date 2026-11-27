@@ -132,6 +132,7 @@ class DepartmentController
      * @response 404 {"error": {"code": "not_found", "message": "The resource was not found."}}
      * @response 409 {"error": {"code": "department_code_taken", "message": "Another department already uses the code [CARE]."}}
      * @response 422 {"error": {"code": "validation_failed", "message": "The given data was invalid.", "details": {"fields": {"name": ["The name field is required when code is not present."]}}}}
+     * @response 422 {"error": {"code": "validation_failed", "message": "The given data was invalid.", "details": {"fields": {"name": ["The name field is required when code is not present."], "code": ["The code field is required when name is not present."]}}}}
      */
     public function update(UpdateDepartmentRequest $request, Department $department, DepartmentAccess $access, ManageDepartments $departments): JsonResponse
     {
@@ -160,6 +161,7 @@ class DepartmentController
      * @response 404 {"error": {"code": "not_found", "message": "The resource was not found."}}
      * @response 422 {"error": {"code": "department_cycle", "message": "A department cannot be moved under itself or one of its own sub-departments."}}
      * @response 422 {"error": {"code": "department_parent_not_found", "message": "The parent department does not exist."}}
+     * @response 422 {"error": {"code": "validation_failed", "message": "The given data was invalid.", "details": {"fields": {"parent_id": ["The parent id field must be present."]}}}}
      */
     public function move(MoveDepartmentRequest $request, Department $department, DepartmentAccess $access, ManageDepartments $departments): JsonResponse
     {
