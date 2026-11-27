@@ -15,6 +15,7 @@ use App\Shared\Database\Query\ListQuery;
 use App\Shared\Database\Query\ListResponse;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Validator;
 
 /**
@@ -138,5 +139,28 @@ class DepartmentController
         $access->forMove($request, $department, $parentId);
 
         return (new DepartmentResource($departments->move($department, $parentId)))->response();
+    }
+
+    /**
+     * Delete a department
+     *
+     * Soft delete, and only for an empty department: no sub-departments and no employees. Its code can be used again.
+     * The department must lie in the scope of the person's `department.delete`.
+     *
+     * @urlParam department string required The department id. Example: 0198a1c2-0000-7000-8000-000000000021
+     *
+     * @response 204 scenario="Deleted"
+     * @response 401 {"error": {"code": "unauthenticated", "message": "Authentication is required."}}
+     * @response 403 {"error": {"code": "forbidden", "message": "This action is not permitted."}}
+     * @response 404 {"error": {"code": "not_found", "message": "The resource was not found."}}
+     * @response 409 {"error": {"code": "department_has_children", "message": "This department still has sub-departments. Move or delete them first."}}
+     * @response 409 {"error": {"code": "department_has_employees", "message": "People still work in this department. Move them to another department first."}}
+     */
+    public function destroy(Request $request, Department $department, DepartmentAccess $access, ManageDepartments $departments): Response
+    {
+        $access->forNode($request, 'department.delete', $department);
+        $departments->delete($department);
+
+        return response()->noContent();
     }
 }

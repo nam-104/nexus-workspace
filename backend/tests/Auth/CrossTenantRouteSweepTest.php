@@ -60,6 +60,7 @@ function sweepCases(array $ids): array
         'DELETE api/v1/roles/{role}' => ["/api/v1/roles/{$ids['role']}", []],
         'PUT api/v1/roles/{role}/permissions' => ["/api/v1/roles/{$ids['role']}/permissions", ['permissions' => []]],
         'PATCH api/v1/departments/{department}' => ["/api/v1/departments/{$ids['department']}", ['name' => 'Renamed']],
+        'DELETE api/v1/departments/{department}' => ["/api/v1/departments/{$ids['department']}", []],
         'POST api/v1/departments/{department}/move' => ["/api/v1/departments/{$ids['department']}/move", ['parent_id' => null]],
         'GET api/v1/members/{user}/roles' => ["/api/v1/members/{$ids['user']}/roles", []],
         'PUT api/v1/members/{user}/roles' => ["/api/v1/members/{$ids['user']}/roles", ['roles' => []]],

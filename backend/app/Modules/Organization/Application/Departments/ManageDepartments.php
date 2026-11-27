@@ -4,6 +4,7 @@ namespace App\Modules\Organization\Application\Departments;
 
 use App\Modules\Organization\Infrastructure\Persistence\Models\Department;
 use App\Shared\Contracts\AuditLogger;
+use App\Shared\Contracts\DepartmentOccupancy;
 use App\Shared\Contracts\DepartmentTree;
 use App\Shared\Exceptions\BusinessException;
 use Illuminate\Database\QueryException;
@@ -19,6 +20,7 @@ final class ManageDepartments
     public function __construct(
         private readonly AuditLogger $audit,
         private readonly DepartmentTree $tree,
+        private readonly DepartmentOccupancy $occupancy,
     ) {}
 
     /**
@@ -112,6 +114,29 @@ final class ManageDepartments
             $this->audit->record('department.moved', 'department', $department->id, ['parent_id' => $old], ['parent_id' => $parentId]);
 
             return $department;
+        });
+    }
+
+    /**
+     * Soft-deletes an empty department: nothing below it and nobody working in it. Its code is free again afterwards.
+     */
+    public function delete(Department $department): void
+    {
+        DB::transaction(function () use ($department): void {
+            $this->lockTree();
+
+            // Read again under the lock: a child may have been added or moved here while this request waited.
+            $department = Department::query()->findOrFail($department->id);
+
+            if ($department->children()->exists()) {
+                throw new BusinessException('department_has_children', 'This department still has sub-departments. Move or delete them first.', 409);
+            }
+            if ($this->occupancy->hasEmployees($department->id)) {
+                throw new BusinessException('department_has_employees', 'People still work in this department. Move them to another department first.', 409);
+            }
+
+            $department->delete();
+            $this->audit->record('department.deleted', 'department', $department->id, ['name' => $department->name, 'code' => $department->code, 'parent_id' => $department->parent_id]);
         });
     }
 

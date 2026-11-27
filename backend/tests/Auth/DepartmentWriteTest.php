@@ -372,3 +372,84 @@ it('changes what a narrower scope sees once a department is moved out of it (P1-
 
     expect($list())->toBe(['SALES']);
 })->group('auth', 'tenant', 'scope');
+
+it('deletes an empty department softly and frees its code', function () {
+    $world = ScopeFixtures::world();
+    $d = $world['dept'];
+    $empty = Fx::department($world['tenant'], 'EMPTY', $d['HQ']);
+    $token = departmentWriter($world, 'E-hq', 'TENANT');
+
+    departmentCall($token, $world['tenant'], 'DELETE', DEPARTMENT_WRITE_URI.'/'.$empty)->assertNoContent();
+
+    expect(Fx::db()->table('departments')->where('id', $empty)->value('deleted_at'))->not->toBeNull()
+        ->and(departmentCall($token, $world['tenant'], 'GET', DEPARTMENT_WRITE_URI.'?per_page=100')->json('data.*.code'))->not->toContain('EMPTY');
+    $audit = Fx::db()->table('audit_logs')->where('action', 'department.deleted')->firstOrFail();
+    expect($audit->resource_id)->toBe($empty)
+        ->and(json_decode($audit->old_values, true))->toEqual(['name' => 'Dept EMPTY', 'code' => 'EMPTY', 'parent_id' => $d['HQ']]);
+
+    departmentCall($token, $world['tenant'], 'POST', DEPARTMENT_WRITE_URI, ['name' => 'Empty again', 'code' => 'EMPTY', 'parent_id' => $d['HQ']])->assertCreated();
+})->group('auth', 'tenant');
+
+it('refuses to delete a department with live children, and lets it go once they are deleted', function () {
+    $world = ScopeFixtures::world();
+    $d = $world['dept'];
+    $parent = Fx::department($world['tenant'], 'PARENT', $d['HQ']);
+    $child = Fx::department($world['tenant'], 'CHILD', $parent);
+    $token = departmentWriter($world, 'E-hq', 'TENANT');
+
+    departmentCall($token, $world['tenant'], 'DELETE', DEPARTMENT_WRITE_URI.'/'.$parent)
+        ->assertStatus(409)->assertJsonPath('error.code', 'department_has_children');
+    expect(Fx::db()->table('departments')->where('id', $parent)->value('deleted_at'))->toBeNull()
+        ->and(Fx::db()->table('audit_logs')->where('action', 'department.deleted')->count())->toBe(0);
+
+    departmentCall($token, $world['tenant'], 'DELETE', DEPARTMENT_WRITE_URI.'/'.$child)->assertNoContent();
+    departmentCall($token, $world['tenant'], 'DELETE', DEPARTMENT_WRITE_URI.'/'.$parent)->assertNoContent();
+})->group('auth', 'tenant');
+
+it('refuses to delete a department with employees, but not one whose employees are deleted', function () {
+    $world = ScopeFixtures::world();
+    $d = $world['dept'];
+    $token = departmentWriter($world, 'E-hq', 'TENANT');
+    $department = Fx::department($world['tenant'], 'LONELY', $d['HQ']);
+    $employee = Fx::employee($world['tenant'], 'E-lonely', $department);
+
+    departmentCall($token, $world['tenant'], 'DELETE', DEPARTMENT_WRITE_URI.'/'.$department)
+        ->assertStatus(409)->assertJsonPath('error.code', 'department_has_employees');
+    expect(Fx::db()->table('departments')->where('id', $department)->value('deleted_at'))->toBeNull();
+
+    Fx::db()->table('employees')->where('id', $employee)->update(['deleted_at' => now()]);
+    departmentCall($token, $world['tenant'], 'DELETE', DEPARTMENT_WRITE_URI.'/'.$department)->assertNoContent();
+})->group('auth', 'tenant');
+
+it('answers 403 for a department outside the scope when deleting', function () {
+    $world = ScopeFixtures::world();
+    $inside = Fx::department($world['tenant'], 'INSIDE', $world['dept']['NORTH']);
+    $outside = Fx::department($world['tenant'], 'OUTSIDE', $world['dept']['SUPPORT']);
+    $token = departmentWriter($world, 'E-sales1', 'DEPARTMENT');
+
+    departmentCall($token, $world['tenant'], 'DELETE', DEPARTMENT_WRITE_URI.'/'.$outside)
+        ->assertForbidden()->assertJsonPath('error.code', 'forbidden');
+    departmentCall($token, $world['tenant'], 'DELETE', DEPARTMENT_WRITE_URI.'/'.$inside)->assertNoContent();
+    expect(Fx::db()->table('departments')->where('id', $outside)->value('deleted_at'))->toBeNull();
+})->group('auth', 'tenant');
+
+it('answers 404 when deleting a department that is unknown, already deleted or foreign', function () {
+    $world = ScopeFixtures::world();
+    $token = departmentWriter($world, 'E-hq', 'TENANT');
+    $foreign = Fx::department(Fx::tenant(), 'THEIRS');
+    $empty = Fx::department($world['tenant'], 'EMPTY', $world['dept']['HQ']);
+
+    departmentCall($token, $world['tenant'], 'DELETE', DEPARTMENT_WRITE_URI.'/'.$empty)->assertNoContent();
+    foreach ([$empty, (string) Str::uuid(), $foreign] as $id) {
+        departmentCall($token, $world['tenant'], 'DELETE', DEPARTMENT_WRITE_URI.'/'.$id)->assertNotFound();
+    }
+    expect(Fx::db()->table('departments')->where('id', $foreign)->value('deleted_at'))->toBeNull();
+})->group('auth', 'tenant');
+
+it('refuses someone without department.delete when deleting', function () {
+    $world = ScopeFixtures::world();
+    $viewer = ScopeFixtures::token(ScopeFixtures::person($world['tenant'], $world['emp']['E-hq'], ['department.view' => 'TENANT', 'department.update' => 'TENANT']));
+
+    departmentCall($viewer, $world['tenant'], 'DELETE', DEPARTMENT_WRITE_URI.'/'.$world['dept']['SUPPORT'])->assertForbidden();
+    Http::send('DELETE', DEPARTMENT_WRITE_URI.'/'.$world['dept']['SUPPORT'], ['X-Tenant-ID' => $world['tenant']])->assertUnauthorized();
+})->group('auth', 'tenant', 'sec');
