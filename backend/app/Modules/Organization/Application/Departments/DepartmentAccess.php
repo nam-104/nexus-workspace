@@ -35,6 +35,15 @@ final class DepartmentAccess
         $this->require($this->scope->covers($request, 'department.create', $parent));
     }
 
+    /**
+     * May the caller change this department with the permission? (404 for a node that is not there is the route's
+     * business, so this runs on a node already loaded.)
+     */
+    public function forNode(Request $request, string $permission, Department $department): void
+    {
+        $this->require($this->scope->covers($request, $permission, $department));
+    }
+
     private function require(bool $allowed): void
     {
         if (! $allowed) {

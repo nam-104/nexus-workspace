@@ -6,6 +6,7 @@ use App\Modules\Organization\Application\Departments\DepartmentAccess;
 use App\Modules\Organization\Application\Departments\ManageDepartments;
 use App\Modules\Organization\Infrastructure\Persistence\Models\Department;
 use App\Modules\Organization\Presentation\Http\Requests\StoreDepartmentRequest;
+use App\Modules\Organization\Presentation\Http\Requests\UpdateDepartmentRequest;
 use App\Modules\Organization\Presentation\Http\Resources\DepartmentResource;
 use App\Shared\Contracts\DataScopeFilter;
 use App\Shared\Contracts\ScopeColumns;
@@ -83,5 +84,31 @@ class DepartmentController
         $department = $departments->create((string) $request->validated('name'), (string) $request->validated('code'), $parentId);
 
         return (new DepartmentResource($department))->response()->setStatusCode(201);
+    }
+
+    /**
+     * Change the name or code of a department
+     *
+     * Send `name`, `code` or both; what is left out stays. The department must lie in the scope of the person's
+     * `department.update`. Where it sits in the tree is changed with `POST /departments/{department}/move`.
+     *
+     * @urlParam department string required The department id. Example: 0198a1c2-0000-7000-8000-000000000021
+     *
+     * @response 200 {"data": {"id": "0198a1c2-0000-7000-8000-000000000021", "parent_id": "0198a1c2-0000-7000-8000-000000000020", "name": "Customer care", "code": "CARE", "created_at": "2026-11-04T00:00:00+00:00"}}
+     * @response 401 {"error": {"code": "unauthenticated", "message": "Authentication is required."}}
+     * @response 403 {"error": {"code": "forbidden", "message": "This action is not permitted."}}
+     * @response 404 {"error": {"code": "not_found", "message": "The resource was not found."}}
+     * @response 409 {"error": {"code": "department_code_taken", "message": "Another department already uses the code [CARE]."}}
+     * @response 422 {"error": {"code": "validation_failed", "message": "The given data was invalid.", "details": {"fields": {"name": ["The name field is required when code is not present."]}}}}
+     */
+    public function update(UpdateDepartmentRequest $request, Department $department, DepartmentAccess $access, ManageDepartments $departments): JsonResponse
+    {
+        $access->forNode($request, 'department.update', $department);
+
+        $name = $request->validated('name');
+        $code = $request->validated('code');
+        $department = $departments->rename($department, $name === null ? null : (string) $name, $code === null ? null : (string) $code);
+
+        return (new DepartmentResource($department))->response();
     }
 }

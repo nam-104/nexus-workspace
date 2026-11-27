@@ -145,3 +145,93 @@ it('refuses someone without department.create, someone not signed in and an inte
 
     expect(Fx::db()->table('departments')->where('code', 'LEGAL')->exists())->toBeFalse();
 })->group('auth', 'tenant', 'sec');
+
+it('renames a department and changes its code', function () {
+    $world = ScopeFixtures::world();
+    $token = departmentWriter($world, 'E-hq', 'TENANT');
+
+    $response = departmentCall($token, $world['tenant'], 'PATCH', DEPARTMENT_WRITE_URI.'/'.$world['dept']['SUPPORT'], ['name' => 'Customer care', 'code' => 'CARE'])->assertOk();
+
+    expect($response->json('data'))->toMatchArray(['id' => $world['dept']['SUPPORT'], 'name' => 'Customer care', 'code' => 'CARE', 'parent_id' => $world['dept']['HQ']]);
+    $audit = Fx::db()->table('audit_logs')->where('action', 'department.updated')->firstOrFail();
+    expect($audit->resource_id)->toBe($world['dept']['SUPPORT'])
+        ->and(json_decode($audit->old_values, true))->toEqual(['name' => 'Dept SUPPORT', 'code' => 'SUPPORT'])
+        ->and(json_decode($audit->new_values, true))->toEqual(['name' => 'Customer care', 'code' => 'CARE']);
+
+    // One field alone leaves the other as it was, and only the changed field is audited.
+    departmentCall($token, $world['tenant'], 'PATCH', DEPARTMENT_WRITE_URI.'/'.$world['dept']['SUPPORT'], ['name' => 'Care'])->assertOk()->assertJsonPath('data.code', 'CARE');
+    $last = Fx::db()->table('audit_logs')->where('action', 'department.updated')->orderByDesc('id')->firstOrFail();
+    expect(json_decode($last->new_values, true))->toEqual(['name' => 'Care']);
+})->group('auth', 'tenant');
+
+it('answers 404 for an unknown, soft-deleted or foreign department', function () {
+    $world = ScopeFixtures::world();
+    $token = departmentWriter($world, 'E-hq', 'TENANT');
+    $gone = Fx::department($world['tenant'], 'GONE', $world['dept']['HQ']);
+    Fx::db()->table('departments')->where('id', $gone)->update(['deleted_at' => now()]);
+    $foreign = Fx::department(Fx::tenant(), 'THEIRS');
+
+    foreach ([(string) Str::uuid(), $gone, $foreign] as $id) {
+        departmentCall($token, $world['tenant'], 'PATCH', DEPARTMENT_WRITE_URI.'/'.$id, ['name' => 'X'])->assertNotFound();
+    }
+    // Not even a bad body changes the answer: the node is looked up first.
+    departmentCall($token, $world['tenant'], 'PATCH', DEPARTMENT_WRITE_URI.'/'.$foreign, ['code' => 'bad'])->assertNotFound();
+    expect(Fx::db()->table('departments')->where('id', $foreign)->value('name'))->toBe('Dept THEIRS');
+})->group('auth', 'tenant');
+
+it('answers 403 for a department outside the scope', function () {
+    $world = ScopeFixtures::world();
+    $token = departmentWriter($world, 'E-sales1', 'DEPARTMENT');
+
+    departmentCall($token, $world['tenant'], 'PATCH', DEPARTMENT_WRITE_URI.'/'.$world['dept']['SUPPORT'], ['name' => 'X'])
+        ->assertForbidden()->assertJsonPath('error.code', 'forbidden');
+    departmentCall($token, $world['tenant'], 'PATCH', DEPARTMENT_WRITE_URI.'/'.$world['dept']['NORTH'], ['name' => 'North'])->assertOk();
+    expect(Fx::db()->table('departments')->where('id', $world['dept']['SUPPORT'])->value('name'))->toBe('Dept SUPPORT');
+})->group('auth', 'tenant');
+
+it('answers 409 when the new code belongs to another live department, and lets a department keep its own', function () {
+    $world = ScopeFixtures::world();
+    $token = departmentWriter($world, 'E-hq', 'TENANT');
+
+    departmentCall($token, $world['tenant'], 'PATCH', DEPARTMENT_WRITE_URI.'/'.$world['dept']['SUPPORT'], ['code' => 'SALES'])
+        ->assertStatus(409)->assertJsonPath('error.code', 'department_code_taken');
+    departmentCall($token, $world['tenant'], 'PATCH', DEPARTMENT_WRITE_URI.'/'.$world['dept']['SUPPORT'], ['name' => 'Support', 'code' => 'SUPPORT'])->assertOk();
+
+    Fx::db()->table('departments')->where('id', $world['dept']['FIELD'])->update(['deleted_at' => now()]);
+    departmentCall($token, $world['tenant'], 'PATCH', DEPARTMENT_WRITE_URI.'/'.$world['dept']['SUPPORT'], ['code' => 'FIELD'])->assertOk();
+})->group('auth', 'tenant');
+
+it('answers 422 with neither name nor code, and for a lowercase code', function (array $body) {
+    $world = ScopeFixtures::world();
+    $token = departmentWriter($world, 'E-hq', 'TENANT');
+
+    departmentCall($token, $world['tenant'], 'PATCH', DEPARTMENT_WRITE_URI.'/'.$world['dept']['SUPPORT'], $body)
+        ->assertStatus(422)->assertJsonPath('error.code', 'validation_failed');
+})->with([
+    'empty body' => [[]],
+    'only parent_id' => [['parent_id' => null]],
+    'lower-case code' => [['code' => 'care']],
+    'empty name' => [['name' => '']],
+    'name that is an array' => [['name' => ['x']]],
+])->group('auth', 'tenant', 'sec');
+
+it('writes no audit row for a PATCH that changes nothing', function () {
+    $world = ScopeFixtures::world();
+    $token = departmentWriter($world, 'E-hq', 'TENANT');
+
+    departmentCall($token, $world['tenant'], 'PATCH', DEPARTMENT_WRITE_URI.'/'.$world['dept']['SUPPORT'], ['name' => 'Dept SUPPORT', 'code' => 'SUPPORT'])->assertOk();
+
+    expect(Fx::db()->table('audit_logs')->where('action', 'department.updated')->count())->toBe(0);
+})->group('auth', 'tenant');
+
+it('does not let PATCH move a department or change what is not its to change', function () {
+    $world = ScopeFixtures::world();
+    $token = departmentWriter($world, 'E-hq', 'TENANT');
+
+    departmentCall($token, $world['tenant'], 'PATCH', DEPARTMENT_WRITE_URI.'/'.$world['dept']['SUPPORT'], ['name' => 'Care', 'parent_id' => $world['dept']['FIELD'], 'tenant_id' => (string) Str::uuid(), 'deleted_at' => now()->toIso8601String()])->assertOk();
+
+    $row = Fx::db()->table('departments')->where('id', $world['dept']['SUPPORT'])->firstOrFail();
+    expect($row->parent_id)->toBe($world['dept']['HQ'])
+        ->and($row->tenant_id)->toBe($world['tenant'])
+        ->and($row->deleted_at)->toBeNull();
+})->group('auth', 'tenant', 'sec');

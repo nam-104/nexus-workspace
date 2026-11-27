@@ -45,6 +45,40 @@ final class ManageDepartments
         });
     }
 
+    /**
+     * New name and/or code (null leaves the field as it is). Not a structural change, so it does not take the tree lock.
+     */
+    public function rename(Department $department, ?string $name, ?string $code): Department
+    {
+        return DB::transaction(function () use ($department, $name, $code): Department {
+            $old = [];
+            $new = [];
+            foreach (['name' => $name, 'code' => $code] as $field => $value) {
+                if ($value !== null && $value !== $department->{$field}) {
+                    $old[$field] = $department->{$field};
+                    $new[$field] = $value;
+                }
+            }
+            if ($new === []) {
+                return $department;
+            }
+
+            if (isset($new['code']) && Department::query()->where('code', $new['code'])->whereKeyNot($department->id)->exists()) {
+                throw self::codeTaken($new['code']);
+            }
+
+            try {
+                $department->update($new);
+            } catch (QueryException $e) {
+                throw $e->getCode() === '23505' && isset($new['code']) ? self::codeTaken($new['code']) : $e;
+            }
+
+            $this->audit->record('department.updated', 'department', $department->id, $old, $new);
+
+            return $department;
+        });
+    }
+
     /** One structural change at a time per workspace. */
     private function lockTree(): void
     {
