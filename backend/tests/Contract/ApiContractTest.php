@@ -545,8 +545,16 @@ it('answers the member list and the permission catalog as documented', function 
     $member = $person('member');
     $anonymous = ['X-Tenant-ID' => $tenant];
 
-    expectDocumented('GET', '/api/v1/members', Http::send('GET', '/api/v1/members', $member));
-    expectDocumented('GET', '/api/v1/members', Http::send('GET', '/api/v1/members?search=a&filter[membership_status]=ACTIVE', $member));
+    $uri = '/api/v1/members';
+    $listed = Http::send('GET', $uri, $member);
+    $searched = Http::send('GET', $uri.'?search=a&filter[membership_status]=ACTIVE', $member);
+    expectDocumented('GET', $uri, $listed);
+    expectDocumented('GET', $uri, $searched);
+    // expectDocumented does not look inside a list, so the fields of a row are compared here (the search and the role filter
+    // change the query, not the row)
+    expect($listed->json('data'))->not->toBeEmpty()->and($searched->json('data'))->not->toBeEmpty()
+        ->and(itemFields($listed->json('data.0')))->toBe(OpenApiSpec::dataFields('GET', $uri, 200))
+        ->and(itemFields($searched->json('data.0')))->toBe(OpenApiSpec::dataFields('GET', $uri, 200));
     expectDocumented('GET', '/api/v1/members', Http::send('GET', '/api/v1/members?filter[role_id]=admin', $member));
     expectDocumented('GET', '/api/v1/members', Http::send('GET', '/api/v1/members', ['X-Tenant-ID' => $tenant] + $admin));
     expectDocumented('GET', '/api/v1/members', Http::send('GET', '/api/v1/members', $anonymous));
