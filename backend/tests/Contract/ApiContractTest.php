@@ -290,7 +290,11 @@ it('answers the role endpoints as documented', function () {
     $anonymous = ['X-Tenant-ID' => $tenant];
     $missing = '0198a1c2-0000-7000-8000-0000000000ff';
 
-    expectDocumented('GET', '/api/v1/roles', Http::send('GET', '/api/v1/roles', $admin));
+    $roles = Http::send('GET', '/api/v1/roles', $admin);
+    expectDocumented('GET', '/api/v1/roles', $roles);
+    // expectDocumented does not look inside a list, so the fields of a row are compared here
+    expect($roles->json('data'))->not->toBeEmpty()
+        ->and(itemFields($roles->json('data.0')))->toBe(OpenApiSpec::dataFields('GET', '/api/v1/roles', 200));
     expectDocumented('GET', '/api/v1/roles', Http::send('GET', '/api/v1/roles?sort=code', $admin));
     expectDocumented('GET', '/api/v1/roles', Http::send('GET', '/api/v1/roles', $member));
     expectDocumented('GET', '/api/v1/roles', Http::send('GET', '/api/v1/roles', $anonymous));
@@ -415,7 +419,11 @@ it('answers the employee and department lists as documented', function () {
     $headers = fn ($user) => ['Authorization' => 'Bearer '.ScopeFixtures::token($user), 'X-Tenant-ID' => $world['tenant']];
 
     foreach (['/api/v1/employees', '/api/v1/departments'] as $uri) {
-        expectDocumented('GET', $uri, Http::send('GET', $uri, $headers($viewer)));
+        $listed = Http::send('GET', $uri, $headers($viewer));
+        expectDocumented('GET', $uri, $listed);
+        // expectDocumented does not look inside a list, so the fields of a row are compared here
+        expect($listed->json('data'))->not->toBeEmpty()
+            ->and(itemFields($listed->json('data.0')))->toBe(OpenApiSpec::dataFields('GET', $uri, 200));
         expectDocumented('GET', $uri, Http::send('GET', $uri.'?sort=nope', $headers($viewer)));
         expectDocumented('GET', $uri, Http::send('GET', $uri, $headers($stranger)));
         expectDocumented('GET', $uri, Http::send('GET', $uri, ['X-Tenant-ID' => $world['tenant']]));
@@ -543,7 +551,10 @@ it('answers the member list and the permission catalog as documented', function 
     expectDocumented('GET', '/api/v1/members', Http::send('GET', '/api/v1/members', ['X-Tenant-ID' => $tenant] + $admin));
     expectDocumented('GET', '/api/v1/members', Http::send('GET', '/api/v1/members', $anonymous));
 
-    expectDocumented('GET', '/api/v1/permissions', Http::send('GET', '/api/v1/permissions?per_page=100', $admin));
+    $catalog = Http::send('GET', '/api/v1/permissions?per_page=100', $admin);
+    expectDocumented('GET', '/api/v1/permissions', $catalog);
+    expect($catalog->json('data'))->not->toBeEmpty()
+        ->and(itemFields($catalog->json('data.0')))->toBe(OpenApiSpec::dataFields('GET', '/api/v1/permissions', 200));
     expectDocumented('GET', '/api/v1/permissions', Http::send('GET', '/api/v1/permissions?sort=description', $admin));
     expectDocumented('GET', '/api/v1/permissions', Http::send('GET', '/api/v1/permissions', $member));
     expectDocumented('GET', '/api/v1/permissions', Http::send('GET', '/api/v1/permissions', $anonymous));
