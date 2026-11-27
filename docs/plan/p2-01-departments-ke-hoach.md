@@ -1,6 +1,6 @@
 # Kế hoạch P2-01 · API phòng ban (cây)
 
-Trạng thái: **user đã duyệt kế hoạch (27/11/2026)**, chưa code. Nằm trong [phase-2-organization.md](phase-2-organization.md); phụ thuộc Gate P1 (làm trên nhánh `feature/p2-01-departments` từ `main`, merge sau khi Gate P1-16 đóng và tag `v0.1.0`). Quy chuẩn: [00-nguyen-tac-va-kiem-thu.md](00-nguyen-tac-va-kiem-thu.md) mục 6, [api-conventions.md](../architecture/api-conventions.md).
+Trạng thái: **xong local (27/11/2026), chờ CI** (bằng chứng: [../evidence/P2-01/index.md](../evidence/P2-01/index.md)). Kế hoạch được user duyệt 27/11/2026. Nằm trong [phase-2-organization.md](phase-2-organization.md); phụ thuộc Gate P1 (làm trên nhánh `feature/p2-01-departments` từ `main`, merge sau khi Gate P1-16 đóng và tag `v0.1.0`). Quy chuẩn: [00-nguyen-tac-va-kiem-thu.md](00-nguyen-tac-va-kiem-thu.md) mục 6, [api-conventions.md](../architecture/api-conventions.md).
 
 ## 1. Mục tiêu và phạm vi
 

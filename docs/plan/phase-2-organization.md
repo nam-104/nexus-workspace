@@ -6,7 +6,7 @@ Mục tiêu: cây phòng ban, vị trí, hồ sơ nhân viên, team (mở khoá 
 
 | Task | Tên | Phụ thuộc | Trạng thái | Bằng chứng |
 | :-: | :--- | :--- | :-: | :--- |
-| P2-01 | API phòng ban (cây) | Gate P1 | Chưa làm | |
+| P2-01 | API phòng ban (cây) | Gate P1 | Xong local, chờ CI | [bằng chứng](../evidence/P2-01/index.md) (nhánh `feature/p2-01-departments`, chưa push) |
 | P2-02 | Vị trí (positions) | P2-01 | Chưa làm | |
 | P2-03 | API nhân viên | P2-01, P2-02 | Chưa làm | |
 | P2-04 | Team và scope `TEAM` | P2-03 | Chưa làm | |
@@ -21,7 +21,7 @@ Mục tiêu: cây phòng ban, vị trí, hồ sơ nhân viên, team (mở khoá 
 
 ---
 
-### P2-01 · API phòng ban (cây) — `Chưa làm`
+### P2-01 · API phòng ban (cây) — `Xong local, chờ CI`
 - **Phụ thuộc:** Gate Phase 1.
 - **Việc làm:** CRUD phòng ban; chuyển phòng ban sang cha mới (chặn tạo vòng); xoá mềm (chặn khi còn phòng ban con hoặc nhân viên, hoặc có luồng chuyển); endpoint trả cả cây; tối ưu truy vấn con cháu (recursive CTE trên `parent_id`, đã chốt ở P1-11; dùng chung hàm truy vấn con cháu với `DataScopeEvaluator`, không viết lại); permission `department.*`.
 - **Kiểm tra task:** tạo/sửa/xoá đúng; chuyển cha tạo vòng bị từ chối (kể cả chuyển vào chính con cháu); mã trùng bị chặn, mã đã xoá mềm tạo lại được; cây nhiều tầng trả đúng thứ tự; số query cố định khi cây lớn.
@@ -37,6 +37,7 @@ Mục tiêu: cây phòng ban, vị trí, hồ sơ nhân viên, team (mở khoá 
 
 ### P2-03 · API nhân viên — `Chưa làm`
 - **Phụ thuộc:** P2-01, P2-02.
+- **Từ P2-01:** khi gán nhân viên vào phòng ban phải kiểm phòng ban chưa xoá mềm (khoá ngoại không tự chặn); phòng ban đã xoá mềm chỉ khi không còn nhân viên chưa xoá (`DepartmentOccupancy::hasEmployees`).
 - **Việc làm:** CRUD nhân viên (mã, họ tên, email, điện thoại, phòng ban, vị trí, ngày vào); trạng thái `ACTIVE/LEAVE/TERMINATED`; mã hoá cột nhạy cảm (số CCCD, lương, hợp đồng, tài khoản ngân hàng) bằng cast mã hoá ở `Shared/Security/Encryption` (khoá dữ liệu tách khỏi `APP_KEY`, ciphertext có số phiên bản khoá; blind index HMAC cho cột cần tìm đúng giá trị như CCCD; `email`, `phone` giữ rõ vì thuộc mức Internal); cập nhật bảng ánh xạ dữ liệu ở security-policy; tìm kiếm, lọc, phân trang; áp `DataScopeEvaluator` (`OWN`, `DEPARTMENT`, `TENANT`); permission `employee.view/create/update/delete` và permission riêng cho trường nhạy cảm (`employee.salary.*`, `employee.contract.*`, `employee.personal_data.*`); thiếu permission thì response không chứa trường đó (Resource kế thừa `GuardedResource` của P1-10); body gửi trường nhạy cảm mà thiếu quyền `.update` tương ứng thì trả **403 `forbidden`** cho cả request, không lặng lẽ bỏ qua trường đó; ghi audit khi đọc/ghi dữ liệu Confidential.
 - **Kiểm tra task:** CRUD; mỗi scope trả đúng tập nhân viên; cột nhạy cảm lưu dạng mã hoá trong DB (đọc thẳng DB không thấy bản rõ) và chỉ role có quyền mới thấy bản rõ qua API; email trùng trong tenant xử lý đúng; phân trang và `COUNT()` đúng theo scope.
 - **Kiểm tra chéo:** `scope`, `rbac` (role mặc định ở P1-12 cần có quyền `employee.*` hợp lý), `rls`, `tenant`; API tạo tenant (P1-12) không bị hỏng.
