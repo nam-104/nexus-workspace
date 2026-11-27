@@ -212,3 +212,48 @@ it('finds nothing, not everything, for a filter made of SQL', function (string $
     'audit trail by action' => ['/api/v1/audit-logs?filter[action]=|/api/v1/audit-logs'],
     'audit trail by resource id' => ['/api/v1/audit-logs?filter[resource_id]=|/api/v1/audit-logs'],
 ])->group('sec');
+
+it('treats SQL in the name, code and parent of a department as plain text', function (array $body, int $status) {
+    $world = attackWorld();
+    $before = Fx::db()->table('departments')->count();
+
+    $response = attack('POST', '/api/v1/departments', $world['headers'], $body);
+
+    expect($response->status())->toBe($status);
+    // Counting the rows afterwards also shows the table is still there.
+    expect(Fx::db()->table('departments')->count())->toBe($status === 201 ? $before + 1 : $before);
+})->with([
+    'in the name' => [['name' => "x'); DROP TABLE departments; --", 'code' => 'SQLN'], 201],
+    'in the code' => [['name' => 'X', 'code' => "A'; DROP TABLE departments; --"], 422],
+    'in the parent' => [['name' => 'X', 'code' => 'SQLP', 'parent_id' => "' OR '1'='1"], 422],
+])->group('sec', 'tenant');
+
+it('does not let a forged tenant header reach a department of another workspace, for a write', function () {
+    $world = attackWorld();
+    $mine = Fx::department($world['a'], 'MINE');
+    $forged = ['Authorization' => $world['headers']['Authorization'], 'X-Tenant-ID' => $world['b']];
+
+    attack('PATCH', "/api/v1/departments/{$mine}", $forged, ['name' => 'Hijacked'])->assertForbidden();
+    attack('POST', "/api/v1/departments/{$mine}/move", $forged, ['parent_id' => null])->assertForbidden();
+    attack('DELETE', "/api/v1/departments/{$mine}", $forged)->assertForbidden();
+    attack('POST', '/api/v1/departments', $forged, ['name' => 'Planted', 'code' => 'PLANTED'])->assertForbidden();
+
+    $row = Fx::db()->table('departments')->where('id', $mine)->sole();
+    expect($row->name)->toBe('Dept MINE')->and($row->deleted_at)->toBeNull()
+        ->and(Fx::db()->table('departments')->where('code', 'PLANTED')->exists())->toBeFalse();
+})->group('sec', 'tenant');
+
+it('does not let a client set the workspace, the id or the deletion of a department it creates', function () {
+    $world = attackWorld();
+    $id = (string) Str::uuid();
+
+    attack('POST', '/api/v1/departments', $world['headers'], [
+        'name' => 'Sneaky', 'code' => 'SNEAKY', 'id' => $id, 'tenant_id' => $world['b'], 'deleted_at' => now()->toIso8601String(),
+    ])->assertCreated();
+
+    $row = Fx::db()->table('departments')->where('code', 'SNEAKY')->sole();
+    expect($row->tenant_id)->toBe($world['a'])
+        ->and($row->id)->not->toBe($id)
+        ->and($row->deleted_at)->toBeNull()
+        ->and(Fx::db()->table('departments')->where('tenant_id', $world['b'])->count())->toBe(0);
+})->group('sec', 'tenant');

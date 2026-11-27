@@ -184,3 +184,48 @@ it('records a lockout of an address that tries many accounts, without naming any
     expect([$lockout['tenant_id'], $lockout['ip_address']])->toBe([null, '203.0.113.60'])
         ->and($lockout['new_values'])->toBe(['limit' => 'per_ip']);
 })->group('auth', 'audit', 'sec');
+
+it('records the life of a department: created, renamed, moved, deleted, each by the person who did it', function () {
+    $ws = auditWorkspace();
+    $uri = '/api/v1/departments';
+
+    $root = (string) Http::send('POST', $uri, $ws['headers'], ['name' => 'Head office', 'code' => 'HQ'])->assertCreated()->json('data.id');
+    $sales = (string) Http::send('POST', $uri, $ws['headers'], ['name' => 'Sales', 'code' => 'SALES', 'parent_id' => $root])->assertCreated()->json('data.id');
+    Http::send('PATCH', "{$uri}/{$sales}", $ws['headers'], ['name' => 'Sales team', 'code' => 'SALES2'])->assertOk();
+    Http::send('POST', "{$uri}/{$sales}/move", $ws['headers'], ['parent_id' => null])->assertOk();
+    Http::send('DELETE', "{$uri}/{$sales}", $ws['headers'])->assertNoContent();
+
+    $created = auditEntries('department.created');
+    $updated = auditEntry('department.updated');
+    $moved = auditEntry('department.moved');
+    $deleted = auditEntry('department.deleted');
+
+    expect($created)->toHaveCount(2)
+        ->and($created[1]['new_values'])->toEqual(['name' => 'Sales', 'code' => 'SALES', 'parent_id' => $root])
+        ->and($updated['old_values'])->toEqual(['name' => 'Sales', 'code' => 'SALES'])
+        ->and($updated['new_values'])->toEqual(['name' => 'Sales team', 'code' => 'SALES2'])
+        ->and($moved['old_values'])->toEqual(['parent_id' => $root])
+        ->and($moved['new_values'])->toEqual(['parent_id' => null])
+        ->and($deleted['old_values'])->toEqual(['name' => 'Sales team', 'code' => 'SALES2', 'parent_id' => null]);
+    foreach ([...$created, $updated, $moved, $deleted] as $entry) {
+        expect([$entry['tenant_id'], $entry['actor_id'], $entry['resource_type']])->toBe([$ws['tenant'], $ws['owner'], 'department']);
+    }
+    expect([$updated['resource_id'], $moved['resource_id'], $deleted['resource_id']])->toBe([$sales, $sales, $sales]);
+})->group('auth', 'audit');
+
+it('leaves no audit entry for a department change that fails', function () {
+    $ws = auditWorkspace();
+    $uri = '/api/v1/departments';
+    $root = (string) Http::send('POST', $uri, $ws['headers'], ['name' => 'Head office', 'code' => 'HQ'])->assertCreated()->json('data.id');
+    $child = (string) Http::send('POST', $uri, $ws['headers'], ['name' => 'Sales', 'code' => 'SALES', 'parent_id' => $root])->assertCreated()->json('data.id');
+
+    Http::send('POST', $uri, $ws['headers'], ['name' => 'Again', 'code' => 'HQ'])->assertStatus(409);
+    Http::send('POST', "{$uri}/{$root}/move", $ws['headers'], ['parent_id' => $child])->assertStatus(422);
+    Http::send('DELETE', "{$uri}/{$root}", $ws['headers'])->assertStatus(409);
+    Http::send('PATCH', "{$uri}/{$child}", $ws['headers'], ['code' => 'HQ'])->assertStatus(409);
+
+    expect(auditEntries('department.created'))->toHaveCount(2)
+        ->and(auditEntries('department.updated'))->toBe([])
+        ->and(auditEntries('department.moved'))->toBe([])
+        ->and(auditEntries('department.deleted'))->toBe([]);
+})->group('auth', 'audit');
