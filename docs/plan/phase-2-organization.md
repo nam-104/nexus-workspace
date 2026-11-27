@@ -7,7 +7,7 @@ Mục tiêu: cây phòng ban, vị trí, hồ sơ nhân viên, team (mở khoá 
 | Task | Tên | Phụ thuộc | Trạng thái | Bằng chứng |
 | :-: | :--- | :--- | :-: | :--- |
 | P2-01 | API phòng ban (cây) | Gate P1 | Xong local, chờ CI | [bằng chứng](../evidence/P2-01/index.md) (nhánh `feature/p2-01-departments`, chưa push) |
-| P2-02 | Vị trí (positions) | P2-01 | Chưa làm | |
+| P2-02 | Vị trí (positions) | P2-01 | Xong local, chờ CI | [bằng chứng](../evidence/P2-02/index.md) (nhánh `feature/p2-02-positions`, nối từ P2-01, chưa push) |
 | P2-03 | API nhân viên | P2-01, P2-02 | Chưa làm | |
 | P2-04 | Team và scope `TEAM` | P2-03 | Chưa làm | |
 | P2-05 | Mời và chấp nhận thành viên | P2-03 | Chưa làm | |
@@ -28,7 +28,7 @@ Mục tiêu: cây phòng ban, vị trí, hồ sơ nhân viên, team (mở khoá 
 - **Kiểm tra chéo:** `scope` (P1-11): scope `DEPARTMENT` vẫn đúng sau khi chuyển cây; `rls`, `tenant`, `rbac`; danh sách bắt buộc mục 6.
 - **Xong khi:** thẻ `db`, `rls`, `scope` xanh; OpenAPI đã cập nhật.
 
-### P2-02 · Vị trí (positions) — `Chưa làm`
+### P2-02 · Vị trí (positions) — `Xong local, chờ CI`
 - **Phụ thuộc:** P2-01.
 - **Việc làm:** bảng `positions` (tenant, tên, mã, cấp bậc), CRUD, gán vị trí cho nhân viên (cột `position_id` với composite FK); permission `position.*`.
 - **Kiểm tra task:** CRUD, mã duy nhất theo tenant (partial unique), xoá chặn khi còn nhân viên dùng; composite FK từ chối vị trí của tenant khác.
@@ -37,6 +37,7 @@ Mục tiêu: cây phòng ban, vị trí, hồ sơ nhân viên, team (mở khoá 
 
 ### P2-03 · API nhân viên — `Chưa làm`
 - **Phụ thuộc:** P2-01, P2-02.
+- **Từ P2-02:** khi gán `position_id` cho nhân viên phải kiểm vị trí chưa xoá mềm; vị trí chỉ xoá được khi không còn nhân viên giữ (`PositionOccupancy::isHeld`). Cột `employees.position_id` đã có (nullable, composite FK), chưa có API gán.
 - **Từ P2-01:** khi gán nhân viên vào phòng ban phải kiểm phòng ban chưa xoá mềm (khoá ngoại không tự chặn); phòng ban đã xoá mềm chỉ khi không còn nhân viên chưa xoá (`DepartmentOccupancy::hasEmployees`).
 - **Việc làm:** CRUD nhân viên (mã, họ tên, email, điện thoại, phòng ban, vị trí, ngày vào); trạng thái `ACTIVE/LEAVE/TERMINATED`; mã hoá cột nhạy cảm (số CCCD, lương, hợp đồng, tài khoản ngân hàng) bằng cast mã hoá ở `Shared/Security/Encryption` (khoá dữ liệu tách khỏi `APP_KEY`, ciphertext có số phiên bản khoá; blind index HMAC cho cột cần tìm đúng giá trị như CCCD; `email`, `phone` giữ rõ vì thuộc mức Internal); cập nhật bảng ánh xạ dữ liệu ở security-policy; tìm kiếm, lọc, phân trang; áp `DataScopeEvaluator` (`OWN`, `DEPARTMENT`, `TENANT`); permission `employee.view/create/update/delete` và permission riêng cho trường nhạy cảm (`employee.salary.*`, `employee.contract.*`, `employee.personal_data.*`); thiếu permission thì response không chứa trường đó (Resource kế thừa `GuardedResource` của P1-10); body gửi trường nhạy cảm mà thiếu quyền `.update` tương ứng thì trả **403 `forbidden`** cho cả request, không lặng lẽ bỏ qua trường đó; ghi audit khi đọc/ghi dữ liệu Confidential.
 - **Kiểm tra task:** CRUD; mỗi scope trả đúng tập nhân viên; cột nhạy cảm lưu dạng mã hoá trong DB (đọc thẳng DB không thấy bản rõ) và chỉ role có quyền mới thấy bản rõ qua API; email trùng trong tenant xử lý đúng; phân trang và `COUNT()` đúng theo scope.
