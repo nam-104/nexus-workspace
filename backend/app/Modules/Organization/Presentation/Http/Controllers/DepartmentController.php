@@ -9,6 +9,7 @@ use App\Modules\Organization\Presentation\Http\Requests\MoveDepartmentRequest;
 use App\Modules\Organization\Presentation\Http\Requests\StoreDepartmentRequest;
 use App\Modules\Organization\Presentation\Http\Requests\UpdateDepartmentRequest;
 use App\Modules\Organization\Presentation\Http\Resources\DepartmentResource;
+use App\Modules\Organization\Presentation\Http\Resources\DepartmentTreeResource;
 use App\Shared\Contracts\DataScopeFilter;
 use App\Shared\Contracts\ScopeColumns;
 use App\Shared\Database\Query\ListQuery;
@@ -62,6 +63,35 @@ class DepartmentController
         $scope->apply($query, $request, 'department.view', ScopeColumns::departments());
 
         return response()->json(ListResponse::of($list->paginate($query, $request->query()), DepartmentResource::class));
+    }
+
+    /**
+     * The department tree
+     *
+     * The departments the person's `department.view` scope reaches, nested: every node carries its `children`, siblings
+     * in name order. Not paged: a workspace has a few hundred departments at most. A person whose scope starts below the
+     * top sees the highest department they reach as a root, and its `parent_id` still names the real parent.
+     *
+     * @response 200 {"data": [{"id": "0198a1c2-0000-7000-8000-000000000020", "parent_id": null, "name": "Head office", "code": "HQ", "children": [{"id": "0198a1c2-0000-7000-8000-000000000021", "parent_id": "0198a1c2-0000-7000-8000-000000000020", "name": "Sales", "code": "SALES", "children": []}]}]}
+     * @response 401 {"error": {"code": "unauthenticated", "message": "Authentication is required."}}
+     * @response 403 {"error": {"code": "forbidden", "message": "This action is not permitted."}}
+     */
+    public function tree(Request $request, DataScopeFilter $scope): JsonResponse
+    {
+        $query = Department::query()->orderBy('name')->orderBy('id');
+        $scope->apply($query, $request, 'department.view', ScopeColumns::departments());
+
+        $all = $query->get();
+        $byParent = $all->groupBy('parent_id');
+        $present = $all->keyBy('id');
+        foreach ($all as $node) {
+            $node->setRelation('children', $byParent->get($node->id, collect()));
+        }
+
+        // A root is a node with no parent, or whose parent is outside what the person reaches.
+        $roots = $all->filter(fn (Department $node) => $node->parent_id === null || ! $present->has($node->parent_id))->values();
+
+        return response()->json(['data' => DepartmentTreeResource::collection($roots)->resolve($request)]);
     }
 
     /**
