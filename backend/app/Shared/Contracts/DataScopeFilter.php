@@ -28,4 +28,11 @@ interface DataScopeFilter
     public function apply(EloquentBuilder|QueryBuilder $query, Request $request, string $permission, ScopeColumns $columns): void;
 
     public function covers(Request $request, string $permission, ScopedRecord $record): bool;
+
+    /**
+     * True when the caller reaches the whole workspace with the permission (scope TENANT, which an owner has for every
+     * permission): for rules that need more than "this record is in my scope", such as who may create a root.
+     * False for DEPARTMENT and OWN, and for everything that reaches nothing (see above).
+     */
+    public function coversTenant(Request $request, string $permission): bool;
 }

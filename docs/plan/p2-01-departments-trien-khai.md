@@ -59,7 +59,7 @@ Mỗi dòng có test ở task sở hữu mã tương ứng (đánh dấu **[RF n
 - [ ] **Bước 1: viết test đỏ** trong `DataScopeTest.php`, tên `it('says who reaches the whole workspace with a permission')` với bảng: TENANT → true, DEPARTMENT → false, OWN → false, người không có quyền → false, chủ sở hữu → true, token tích hợp → false.
 - [ ] **Bước 2:** chạy `vendor/bin/pest tests/Schema/DataScopeTest.php --filter "whole workspace"`; mong đợi FAIL (phương thức chưa có).
 - [ ] **Bước 3:** thêm phương thức vào interface (kèm docblock cùng giọng với `covers`) và cài trong `DataScopeEvaluator` bằng cách dùng `reach()` đã có, không đọc lại bảng quyền.
-- [ ] **Bước 4:** thêm test thuộc tính: với cùng bộ người gọi, `coversTenant` true khi và chỉ khi `covers` true cho mọi nút của `ScopeFixtures::world()` (khớp ba đường). Chạy cả `DataScopeTest.php` và `ScopedListsTest.php`; mong đợi PASS.
+- [ ] **Bước 4:** thêm test thuộc tính một chiều: `coversTenant` true thì `covers` true cho mọi nút của `ScopeFixtures::world()` (khớp ba đường). Chạy cả `DataScopeTest.php` và `ScopedListsTest.php`; mong đợi PASS.
 - [ ] **Bước 5:** commit (khi user cho phép): `feat(authz): add DataScopeFilter::coversTenant`.
 
 ---

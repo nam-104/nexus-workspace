@@ -217,6 +217,48 @@ it('reaches nothing for a caller that is not a person, has no tenant to act in, 
         ->toThrow(InvalidArgumentException::class);
 })->group('scope', 'rbac');
 
+it('says who reaches the whole workspace with a permission', function () {
+    $world = scopeWorld();
+    $tenant = $world['tenant'];
+    $filter = app(DataScopeFilter::class);
+    $says = fn (?object $caller) => TenantRun::as($tenant, fn () => $filter->coversTenant(scopeRequest($caller), 'department.view'));
+
+    $owner = scopePerson($tenant, null, []);
+    Fx::db()->table('tenant_users')->where('tenant_id', $tenant)->where('user_id', $owner->id)->update(['is_owner' => true]);
+    $integration = new class
+    {
+        public function getAuthIdentifier(): string
+        {
+            return 'not-a-person';
+        }
+    };
+
+    expect($says(scopePerson($tenant, $world['emp']['E-hq'], scopeViewGrants('TENANT'))))->toBeTrue()
+        ->and($says(scopePerson($tenant, $world['emp']['E-hq'], scopeViewGrants('DEPARTMENT'))))->toBeFalse()
+        ->and($says(scopePerson($tenant, $world['emp']['E-hq'], scopeViewGrants('OWN'))))->toBeFalse()
+        ->and($says(scopePerson($tenant, $world['emp']['E-hq'], [])))->toBeFalse()
+        ->and($says($owner))->toBeTrue()
+        ->and($says($integration))->toBeFalse()
+        ->and($says(null))->toBeFalse()
+        ->and($filter->coversTenant(scopeRequest($owner), 'department.view'))->toBeFalse(); // no workspace to act in
+})->group('scope', 'rbac');
+
+it('never says the whole workspace is reached when covers() leaves a department out', function (string $grant) {
+    $world = scopeWorld();
+    $person = scopePerson($world['tenant'], $world['emp']['E-hq'], scopeViewGrants($grant));
+    $request = scopeRequest($person);
+
+    $reached = scopeReached($world['tenant'], $request, 'departments');
+    $all = TenantRun::as($world['tenant'], fn () => Department::query()->count());
+
+    // One way only: DEPARTMENT at the root covers every department too, yet is not the whole workspace.
+    $tenantWide = TenantRun::as($world['tenant'], fn () => app(DataScopeFilter::class)->coversTenant($request, 'department.view'));
+    expect($tenantWide)->toBe($grant === 'TENANT');
+    if ($tenantWide) {
+        expect(count($reached['records']))->toBe($all);
+    }
+})->with(['TENANT', 'DEPARTMENT', 'OWN'])->group('scope', 'rbac');
+
 it('refuses a table that cannot be narrowed by the scope it is asked for', function () {
     $world = scopeWorld();
     $person = scopePerson($world['tenant'], $world['emp']['E-hq'], ['employee.view' => 'DEPARTMENT']);

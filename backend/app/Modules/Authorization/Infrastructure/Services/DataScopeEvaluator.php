@@ -67,6 +67,11 @@ class DataScopeEvaluator implements DataScopeFilter
         };
     }
 
+    public function coversTenant(Request $request, string $permission): bool
+    {
+        return $this->reach($request, $permission)->scope === DataScope::Tenant;
+    }
+
     /**
      * @param  EloquentBuilder<*>|QueryBuilder  $query
      */
