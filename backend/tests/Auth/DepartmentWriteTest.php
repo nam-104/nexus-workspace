@@ -1,0 +1,147 @@
+<?php
+
+use Illuminate\Support\Str;
+use Illuminate\Testing\TestResponse;
+use Symfony\Component\HttpFoundation\Response;
+use Tests\Support\Http;
+use Tests\Support\SchemaFixtures as Fx;
+use Tests\Support\ScopeFixtures;
+
+// Task P2-01: the write side of /departments (docs/plan/p2-01-departments-ke-hoach.md). Every case runs through the
+// HTTP API, as a person with a phone token, so the middleware, the request validation and the scope checks all count.
+
+const DEPARTMENT_WRITE_URI = '/api/v1/departments';
+
+/**
+ * @param  array<string, mixed>  $body
+ * @return TestResponse<Response>
+ */
+function departmentCall(string $token, string $tenant, string $method, string $uri, array $body = []): TestResponse
+{
+    return Http::send($method, $uri, ['Authorization' => 'Bearer '.$token, 'X-Tenant-ID' => $tenant], $body);
+}
+
+/**
+ * A person of the world holding the given scope on every department.* permission (or nothing), with a phone token.
+ *
+ * @param  array{tenant: string, dept: array<string, string>, emp: array<string, string>}  $world
+ */
+function departmentWriter(array $world, ?string $own, ?string $scope): string
+{
+    $grants = $scope === null ? [] : array_fill_keys(['department.view', 'department.create', 'department.update', 'department.delete'], $scope);
+
+    return ScopeFixtures::token(ScopeFixtures::person($world['tenant'], $own === null ? null : $world['emp'][$own], $grants));
+}
+
+it('creates a root department for a person with department.create at TENANT', function () {
+    $world = ScopeFixtures::world();
+    $token = departmentWriter($world, 'E-hq', 'TENANT');
+
+    $response = departmentCall($token, $world['tenant'], 'POST', DEPARTMENT_WRITE_URI, ['name' => 'Legal', 'code' => 'LEGAL'])->assertCreated();
+
+    expect(array_keys($response->json('data')))->toBe(['id', 'parent_id', 'name', 'code', 'created_at'])
+        ->and($response->json('data.parent_id'))->toBeNull()
+        ->and($response->json('data.code'))->toBe('LEGAL')
+        ->and(Fx::db()->table('departments')->where('id', $response->json('data.id'))->where('tenant_id', $world['tenant'])->exists())->toBeTrue();
+
+    $audit = Fx::db()->table('audit_logs')->where('action', 'department.created')->firstOrFail();
+    expect($audit->resource_type)->toBe('department')
+        ->and($audit->resource_id)->toBe($response->json('data.id'))
+        ->and(json_decode($audit->new_values, true))->toEqual(['name' => 'Legal', 'code' => 'LEGAL', 'parent_id' => null]);
+})->group('auth', 'tenant');
+
+it('creates a child under any department at TENANT, and inside the subtree for DEPARTMENT scope', function (string $own, string $scope, string $parent) {
+    $world = ScopeFixtures::world();
+    $token = departmentWriter($world, $own, $scope);
+
+    $response = departmentCall($token, $world['tenant'], 'POST', DEPARTMENT_WRITE_URI, ['name' => 'New', 'code' => 'NEW', 'parent_id' => $world['dept'][$parent]])->assertCreated();
+
+    expect($response->json('data.parent_id'))->toBe($world['dept'][$parent]);
+})->with([
+    'TENANT under a leaf' => ['E-hq', 'TENANT', 'FIELD'],
+    'TENANT under the root' => ['E-hq', 'TENANT', 'HQ'],
+    'DEPARTMENT under a descendant' => ['E-sales1', 'DEPARTMENT', 'NORTH'],
+    'DEPARTMENT under their own department' => ['E-sales1', 'DEPARTMENT', 'SALES'],
+])->group('auth', 'tenant');
+
+it('refuses a root department to DEPARTMENT and OWN scope', function (string $scope) {
+    $world = ScopeFixtures::world();
+    $token = departmentWriter($world, 'E-sales1', $scope);
+
+    departmentCall($token, $world['tenant'], 'POST', DEPARTMENT_WRITE_URI, ['name' => 'Legal', 'code' => 'LEGAL'])
+        ->assertForbidden()->assertJsonPath('error.code', 'forbidden');
+    expect(Fx::db()->table('departments')->where('code', 'LEGAL')->exists())->toBeFalse();
+})->with(['DEPARTMENT', 'OWN'])->group('auth', 'tenant');
+
+it('refuses a parent outside the scope', function () {
+    $world = ScopeFixtures::world();
+    $token = departmentWriter($world, 'E-sales1', 'DEPARTMENT');
+
+    foreach (['SUPPORT', 'HQ'] as $outside) {
+        departmentCall($token, $world['tenant'], 'POST', DEPARTMENT_WRITE_URI, ['name' => 'New', 'code' => 'NEW', 'parent_id' => $world['dept'][$outside]])
+            ->assertForbidden()->assertJsonPath('error.code', 'forbidden');
+    }
+    expect(Fx::db()->table('departments')->where('code', 'NEW')->exists())->toBeFalse();
+})->group('auth', 'tenant');
+
+it('answers 422 department_parent_not_found for a missing, soft-deleted or foreign parent', function () {
+    $world = ScopeFixtures::world();
+    $token = departmentWriter($world, 'E-hq', 'TENANT');
+    $gone = Fx::department($world['tenant'], 'GONE', $world['dept']['HQ']);
+    Fx::db()->table('departments')->where('id', $gone)->update(['deleted_at' => now()]);
+    $foreign = Fx::department(Fx::tenant(), 'THEIRS');
+
+    foreach ([(string) Str::uuid(), $gone, $foreign] as $parent) {
+        departmentCall($token, $world['tenant'], 'POST', DEPARTMENT_WRITE_URI, ['name' => 'New', 'code' => 'NEW', 'parent_id' => $parent])
+            ->assertStatus(422)->assertJsonPath('error.code', 'department_parent_not_found');
+    }
+    expect(Fx::db()->table('departments')->where('code', 'NEW')->exists())->toBeFalse();
+})->group('auth', 'tenant');
+
+it('answers 409 department_code_taken for a live code, and lets a soft-deleted code be reused', function () {
+    $world = ScopeFixtures::world();
+    $token = departmentWriter($world, 'E-hq', 'TENANT');
+
+    departmentCall($token, $world['tenant'], 'POST', DEPARTMENT_WRITE_URI, ['name' => 'Again', 'code' => 'SALES'])
+        ->assertStatus(409)->assertJsonPath('error.code', 'department_code_taken');
+
+    Fx::db()->table('departments')->where('id', $world['dept']['SUPPORT'])->update(['deleted_at' => now()]);
+    departmentCall($token, $world['tenant'], 'POST', DEPARTMENT_WRITE_URI, ['name' => 'Support again', 'code' => 'SUPPORT'])->assertCreated();
+})->group('auth', 'tenant');
+
+it('allows the same code in another workspace', function () {
+    $world = ScopeFixtures::world();
+    Fx::department(Fx::tenant(), 'LEGAL');
+    $token = departmentWriter($world, 'E-hq', 'TENANT');
+
+    departmentCall($token, $world['tenant'], 'POST', DEPARTMENT_WRITE_URI, ['name' => 'Legal', 'code' => 'LEGAL'])->assertCreated();
+})->group('auth', 'tenant');
+
+it('refuses bad input with validation_failed', function (array $body) {
+    $world = ScopeFixtures::world();
+    $token = departmentWriter($world, 'E-hq', 'TENANT');
+
+    departmentCall($token, $world['tenant'], 'POST', DEPARTMENT_WRITE_URI, $body)
+        ->assertStatus(422)->assertJsonPath('error.code', 'validation_failed');
+})->with([
+    'no name' => [['code' => 'LEGAL']],
+    'lower-case code' => [['name' => 'Legal', 'code' => 'legal']],
+    'code of 51 characters' => [['name' => 'Legal', 'code' => str_repeat('A', 51)]],
+    'code starting with a dash' => [['name' => 'Legal', 'code' => '-LEGAL']],
+    'control character in the name' => [['name' => "Le\x00gal", 'code' => 'LEGAL']],
+    'parent that is not a uuid' => [['name' => 'Legal', 'code' => 'LEGAL', 'parent_id' => 'abc']],
+    'parent that is an array' => [['name' => 'Legal', 'code' => 'LEGAL', 'parent_id' => ['x']]],
+])->group('auth', 'tenant', 'sec');
+
+it('refuses someone without department.create, someone not signed in and an integration token', function () {
+    $world = ScopeFixtures::world();
+    $body = ['name' => 'Legal', 'code' => 'LEGAL'];
+
+    departmentCall(departmentWriter($world, 'E-hq', null), $world['tenant'], 'POST', DEPARTMENT_WRITE_URI, $body)->assertForbidden();
+    Http::send('POST', DEPARTMENT_WRITE_URI, ['X-Tenant-ID' => $world['tenant']], $body)->assertUnauthorized();
+
+    $id = Fx::integrationToken($world['tenant'], 'ERP', null, 'department-secret');
+    departmentCall($id.'|department-secret', $world['tenant'], 'POST', DEPARTMENT_WRITE_URI, $body)->assertForbidden();
+
+    expect(Fx::db()->table('departments')->where('code', 'LEGAL')->exists())->toBeFalse();
+})->group('auth', 'tenant', 'sec');

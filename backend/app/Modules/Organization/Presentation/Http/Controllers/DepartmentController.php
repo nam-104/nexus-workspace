@@ -2,7 +2,10 @@
 
 namespace App\Modules\Organization\Presentation\Http\Controllers;
 
+use App\Modules\Organization\Application\Departments\DepartmentAccess;
+use App\Modules\Organization\Application\Departments\ManageDepartments;
 use App\Modules\Organization\Infrastructure\Persistence\Models\Department;
+use App\Modules\Organization\Presentation\Http\Requests\StoreDepartmentRequest;
 use App\Modules\Organization\Presentation\Http\Resources\DepartmentResource;
 use App\Shared\Contracts\DataScopeFilter;
 use App\Shared\Contracts\ScopeColumns;
@@ -56,5 +59,29 @@ class DepartmentController
         $scope->apply($query, $request, 'department.view', ScopeColumns::departments());
 
         return response()->json(ListResponse::of($list->paginate($query, $request->query()), DepartmentResource::class));
+    }
+
+    /**
+     * Create a department
+     *
+     * A root department needs `department.create` at `TENANT` scope. With `parent_id` the parent must lie in the
+     * person's scope, so someone with `DEPARTMENT` scope can only add departments below their own.
+     *
+     * @response 201 {"data": {"id": "0198a1c2-0000-7000-8000-000000000021", "parent_id": "0198a1c2-0000-7000-8000-000000000020", "name": "Sales", "code": "SALES", "created_at": "2026-11-04T00:00:00+00:00"}}
+     * @response 401 {"error": {"code": "unauthenticated", "message": "Authentication is required."}}
+     * @response 403 {"error": {"code": "forbidden", "message": "This action is not permitted."}}
+     * @response 409 {"error": {"code": "department_code_taken", "message": "Another department already uses the code [SALES]."}}
+     * @response 422 {"error": {"code": "department_parent_not_found", "message": "The parent department does not exist."}}
+     * @response 422 {"error": {"code": "validation_failed", "message": "The given data was invalid.", "details": {"fields": {"code": ["The code field format is invalid."]}}}}
+     */
+    public function store(StoreDepartmentRequest $request, DepartmentAccess $access, ManageDepartments $departments): JsonResponse
+    {
+        $parentId = $request->validated('parent_id');
+        $parentId = $parentId === null ? null : (string) $parentId;
+
+        $access->forCreate($request, $parentId);
+        $department = $departments->create((string) $request->validated('name'), (string) $request->validated('code'), $parentId);
+
+        return (new DepartmentResource($department))->response()->setStatusCode(201);
     }
 }

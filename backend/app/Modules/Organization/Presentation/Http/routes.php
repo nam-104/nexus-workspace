@@ -8,4 +8,5 @@ use Illuminate\Support\Facades\Route;
 // Departments of the workspace named by X-Tenant-ID: people only; the department.view scope decides which ones.
 Route::middleware(['auth:sanctum', 'human', 'tenant'])->prefix('departments')->group(function () {
     Route::get('/', [DepartmentController::class, 'index'])->middleware('permission:department.view');
+    Route::post('/', [DepartmentController::class, 'store'])->middleware('permission:department.create');
 });
