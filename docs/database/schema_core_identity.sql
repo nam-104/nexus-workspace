@@ -54,12 +54,27 @@ CREATE TABLE departments (
 CREATE UNIQUE INDEX uq_departments_code ON departments (tenant_id, code) WHERE deleted_at IS NULL;
 CREATE INDEX idx_departments_tenant_parent ON departments (tenant_id, parent_id);
 
+-- 3b. POSITIONS TABLE (Tenant-Scoped job titles; an employee holds at most one)
+CREATE TABLE positions (
+    id UUID PRIMARY KEY DEFAULT uuidv7(),
+    tenant_id UUID NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+    name VARCHAR(255) NOT NULL,
+    code VARCHAR(50) NOT NULL,
+    level SMALLINT NOT NULL DEFAULT 1 CHECK (level BETWEEN 1 AND 99),
+    created_at TIMESTAMP(6) WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP(6) WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    deleted_at TIMESTAMP(6) WITH TIME ZONE,
+    CONSTRAINT uq_positions_tenant_id_id UNIQUE (tenant_id, id)
+);
+CREATE UNIQUE INDEX uq_positions_code ON positions (tenant_id, code) WHERE deleted_at IS NULL;
+
 -- 4. EMPLOYEES TABLE (Tenant-Scoped HR Profile)
 CREATE TABLE employees (
     id UUID PRIMARY KEY DEFAULT uuidv7(),
     tenant_id UUID NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
     user_id UUID REFERENCES users(id) ON DELETE SET NULL, -- back-reference only; source of truth is tenant_users.employee_id
     department_id UUID,
+    position_id UUID,
     employee_code VARCHAR(50) NOT NULL,
     full_name VARCHAR(255) NOT NULL,
     email VARCHAR(255) NOT NULL,
@@ -70,10 +85,12 @@ CREATE TABLE employees (
     updated_at TIMESTAMP(6) WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
     deleted_at TIMESTAMP(6) WITH TIME ZONE,
     CONSTRAINT uq_employees_tenant_id_id UNIQUE (tenant_id, id),
-    CONSTRAINT fk_employees_department FOREIGN KEY (tenant_id, department_id) REFERENCES departments(tenant_id, id)
+    CONSTRAINT fk_employees_department FOREIGN KEY (tenant_id, department_id) REFERENCES departments(tenant_id, id),
+    CONSTRAINT fk_employees_position FOREIGN KEY (tenant_id, position_id) REFERENCES positions(tenant_id, id)
 );
 CREATE UNIQUE INDEX uq_employees_code ON employees (tenant_id, employee_code) WHERE deleted_at IS NULL;
 CREATE INDEX idx_employees_tenant_department ON employees (tenant_id, department_id);
+CREATE INDEX idx_employees_tenant_position ON employees (tenant_id, position_id);
 CREATE INDEX idx_employees_user ON employees (user_id);
 
 -- 4b. PLATFORM_ADMINS TABLE (who may use /admin/*; rows are added and removed by artisan as the super-admin role only)
@@ -168,6 +185,9 @@ CREATE INDEX idx_user_roles_user ON user_roles (user_id);
 ALTER TABLE departments ENABLE ROW LEVEL SECURITY;
 ALTER TABLE departments FORCE ROW LEVEL SECURITY;
 
+ALTER TABLE positions ENABLE ROW LEVEL SECURITY;
+ALTER TABLE positions FORCE ROW LEVEL SECURITY;
+
 ALTER TABLE employees ENABLE ROW LEVEL SECURITY;
 ALTER TABLE employees FORCE ROW LEVEL SECURITY;
 
@@ -185,6 +205,9 @@ ALTER TABLE user_roles FORCE ROW LEVEL SECURITY;
 
 -- Create RLS Policies using Session Variable
 CREATE POLICY tenant_isolation_departments ON departments
+    USING (tenant_id = NULLIF(current_setting('app.current_tenant_id', true), '')::uuid);
+
+CREATE POLICY tenant_isolation_positions ON positions
     USING (tenant_id = NULLIF(current_setting('app.current_tenant_id', true), '')::uuid);
 
 CREATE POLICY tenant_isolation_employees ON employees

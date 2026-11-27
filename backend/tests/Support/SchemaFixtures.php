@@ -43,10 +43,18 @@ final class SchemaFixtures
         return $id;
     }
 
-    public static function employee(string $tenantId, string $code = 'E-1', ?string $departmentId = null): string
+    public static function position(string $tenantId, string $code = 'DEV', int $level = 1): string
     {
         $id = (string) Str::uuid();
-        self::db()->table('employees')->insert(['id' => $id, 'tenant_id' => $tenantId, 'department_id' => $departmentId, 'employee_code' => $code, 'full_name' => 'Emp '.$code, 'email' => Str::lower(Str::random(8)).'@example.test']);
+        self::db()->table('positions')->insert(['id' => $id, 'tenant_id' => $tenantId, 'name' => 'Position '.$code, 'code' => $code, 'level' => $level]);
+
+        return $id;
+    }
+
+    public static function employee(string $tenantId, string $code = 'E-1', ?string $departmentId = null, ?string $positionId = null): string
+    {
+        $id = (string) Str::uuid();
+        self::db()->table('employees')->insert(['id' => $id, 'tenant_id' => $tenantId, 'department_id' => $departmentId, 'position_id' => $positionId, 'employee_code' => $code, 'full_name' => 'Emp '.$code, 'email' => Str::lower(Str::random(8)).'@example.test']);
 
         return $id;
     }

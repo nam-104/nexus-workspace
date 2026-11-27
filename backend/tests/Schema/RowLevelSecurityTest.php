@@ -8,7 +8,7 @@ use Tests\Support\SchemaFixtures as Fx;
 // Task P1-03: row-level security as seen by the application role. Rows are seeded by the BYPASSRLS connection;
 // nexus_app reads them back with and without a tenant context. Rules: docs/security/tenant-isolation.md.
 
-const TENANT_TABLES = ['departments', 'employees', 'tenant_users', 'roles', 'role_permissions', 'user_roles', 'personal_access_tokens'];
+const TENANT_TABLES = ['departments', 'positions', 'employees', 'tenant_users', 'roles', 'role_permissions', 'user_roles', 'personal_access_tokens'];
 
 /**
  * One row in every tenant table for $tenantId.
@@ -16,7 +16,7 @@ const TENANT_TABLES = ['departments', 'employees', 'tenant_users', 'roles', 'rol
 function seedTenantRows(string $tenantId): void
 {
     $department = Fx::department($tenantId);
-    $employee = Fx::employee($tenantId, 'E-1', $department);
+    $employee = Fx::employee($tenantId, 'E-1', $department, Fx::position($tenantId));
     $role = Fx::role($tenantId);
     $user = Fx::user();
 

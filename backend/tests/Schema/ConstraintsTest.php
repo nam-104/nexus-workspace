@@ -30,6 +30,11 @@ it('rejects a reference to another tenant on every composite foreign key', funct
         fn (string $a, string $b) => Fx::employee($b, 'E-1', Fx::department($a)),
         fn (string $a) => Fx::employee($a, 'E-1', Fx::department($a)),
     ],
+    'employees.position_id' => [
+        'employees.position_id',
+        fn (string $a, string $b) => Fx::employee($b, 'E-1', null, Fx::position($a)),
+        fn (string $a) => Fx::employee($a, 'E-1', null, Fx::position($a)),
+    ],
     'tenant_users.employee_id' => [
         'tenant_users.employee_id',
         fn (string $a, string $b) => Fx::membership($b, Fx::user(), 'ACTIVE', Fx::employee($a)),
@@ -65,7 +70,23 @@ it('keeps a business key unique among live rows only (soft delete frees the key)
 })->with([
     'departments.code' => ['departments', fn (string $tenant, string $key) => Fx::department($tenant, $key)],
     'employees.employee_code' => ['employees', fn (string $tenant, string $key) => Fx::employee($tenant, $key)],
+    'positions.code' => ['positions', fn (string $tenant, string $key) => Fx::position($tenant, $key)],
 ])->group('db');
+
+it('keeps the level of a position between 1 and 99, and lets an employee have none', function () {
+    $tenant = Fx::tenant();
+
+    foreach ([0, 100, -1] as $level) {
+        expect(Fx::sqlState(fn () => Fx::position($tenant, 'L'.$level, $level)))->toBe(CHECK_VIOLATION, "level {$level}");
+    }
+    foreach ([1, 99] as $level) {
+        expect(Fx::sqlState(fn () => Fx::position($tenant, 'L'.$level, $level)))->toBeNull("level {$level}");
+    }
+
+    // position_id is optional: an employee without one is a normal row.
+    expect(Fx::sqlState(fn () => Fx::employee($tenant, 'E-none')))->toBeNull()
+        ->and(Fx::db()->table('employees')->where('employee_code', 'E-none')->value('position_id'))->toBeNull();
+})->group('db');
 
 it('allows a user to be re-invited to a tenant after the membership was soft-deleted', function () {
     $tenant = Fx::tenant();
@@ -118,12 +139,12 @@ it('rejects values outside the allowed status and scope lists', function (string
 it('removes a tenant together with everything it owns', function () {
     $tenant = Fx::tenant();
     $department = Fx::department($tenant);
-    Fx::employee($tenant, 'E-1', $department);
+    Fx::employee($tenant, 'E-1', $department, Fx::position($tenant));
     Fx::role($tenant);
 
     Fx::db()->table('tenants')->where('id', $tenant)->delete();
 
-    foreach (['departments', 'employees', 'roles'] as $table) {
+    foreach (['departments', 'positions', 'employees', 'roles'] as $table) {
         expect(Fx::db()->table($table)->where('tenant_id', $tenant)->count())->toBe(0, $table);
     }
 })->group('db');
