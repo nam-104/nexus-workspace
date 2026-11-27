@@ -4,6 +4,7 @@ namespace App\Modules\Authorization\Infrastructure\Services;
 
 use App\Modules\Authorization\Infrastructure\Persistence\Models\UserRole;
 use App\Shared\Contracts\MemberRoles;
+use Illuminate\Database\Query\Builder;
 
 /**
  * Reads the role grants of the current workspace through UserRole, which the tenant scope and row-level security
@@ -35,8 +36,18 @@ class EloquentMemberRoles implements MemberRoles
         return $roles;
     }
 
-    public function holders(string $roleId): array
+    public function narrowToHolders(Builder $query, string $tenantIdColumn, string $userIdColumn, string $roleId): void
     {
-        return array_values(UserRole::query()->where('role_id', $roleId)->pluck('user_id')->map(fn ($id) => (string) $id)->all());
+        $grants = (new UserRole)->getTable();
+
+        // A plain query builder, so the BelongsToTenant scope is not attached here. The workspace is kept by the join on
+        // the caller's tenant column (the primary key (tenant_id, user_id, role_id) and the index (tenant_id, role_id) serve
+        // it) and, underneath, by the row-level security of user_roles: a grant of another workspace never matches.
+        $query->whereExists(fn (Builder $holders) => $holders
+            ->selectRaw('1')
+            ->from($grants)
+            ->whereColumn("{$grants}.tenant_id", $tenantIdColumn)
+            ->whereColumn("{$grants}.user_id", $userIdColumn)
+            ->where("{$grants}.role_id", $roleId));
     }
 }

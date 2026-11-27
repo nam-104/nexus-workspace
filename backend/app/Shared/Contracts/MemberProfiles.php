@@ -2,6 +2,8 @@
 
 namespace App\Shared\Contracts;
 
+use Illuminate\Database\Query\Builder;
+
 /**
  * What the Identity module tells other modules about accounts they already know the ids of (the members of a workspace),
  * so the member list can show a name and an e-mail without reading the users table.
@@ -17,10 +19,10 @@ interface MemberProfiles
     public function profiles(array $userIds): array;
 
     /**
-     * The ids, among the given ones, of the accounts whose name or e-mail contains the text (case does not matter).
+     * Narrows a query over memberships to the accounts whose name or e-mail contains the text (case does not matter). The
+     * caller names the column that holds the account id; the condition only removes rows, it never adds any.
      *
-     * @param  list<string>  $userIds
-     * @return list<string>
+     * @param  string  $userIdColumn  the account id column of the caller's query, with its table (for example tenant_users.user_id)
      */
-    public function matching(array $userIds, string $text): array;
+    public function narrowToMatching(Builder $query, string $userIdColumn, string $text): void;
 }

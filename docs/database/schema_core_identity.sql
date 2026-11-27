@@ -33,6 +33,11 @@ CREATE TABLE users (
     updated_at TIMESTAMP(6) WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
+-- Member search (GET /members): ilike '%text%' on a name or an e-mail address uses these trigram indexes.
+CREATE EXTENSION IF NOT EXISTS pg_trgm;
+CREATE INDEX idx_users_full_name_trgm ON users USING gin (full_name gin_trgm_ops);
+CREATE INDEX idx_users_email_trgm ON users USING gin (email gin_trgm_ops);
+
 -- 3. DEPARTMENTS TABLE (Tenant-Scoped Tree Structure)
 CREATE TABLE departments (
     id UUID PRIMARY KEY DEFAULT uuidv7(),

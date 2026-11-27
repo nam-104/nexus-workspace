@@ -14,9 +14,9 @@ use Illuminate\Validation\ValidationException;
 /**
  * The members of the current workspace, one page at a time. The membership rows are this module's own (tenant scope and
  * row-level security limit them to the workspace); the name, the e-mail and the roles come from the Identity and
- * Authorization modules through their contracts, so a text search and the role filter first narrow the ids of the
- * members, and only then is the page read. A workspace has people in the hundreds or thousands, which keeps the id lists
- * small; if that changes, this is the place to look.
+ * Authorization modules through their contracts: a text search and the role filter are conditions those modules add to
+ * this query (an EXISTS over their own tables), so the database narrows, counts and pages the members in one statement
+ * and no list of ids travels between the modules.
  */
 class MemberQuery
 {
@@ -50,13 +50,12 @@ class MemberQuery
             if (! is_string($roleId) || ! Str::isUuid($roleId)) {
                 throw ValidationException::withMessages(['filter.role_id' => 'The role must be a role id.']);
             }
-            $query->whereIn('user_id', $this->roles->holders($roleId));
+            $this->roles->narrowToHolders($query->getQuery(), 'tenant_users.tenant_id', 'tenant_users.user_id', $roleId);
         }
 
         $search = $this->search($input['search'] ?? null);
         if ($search !== null) {
-            $everyone = array_values(TenantUser::query()->pluck('user_id')->map(fn ($id) => (string) $id)->all());
-            $query->whereIn('user_id', $this->profiles->matching($everyone, $search));
+            $this->profiles->narrowToMatching($query->getQuery(), 'tenant_users.user_id', $search);
         }
 
         $page = $list->paginate($query, $input);

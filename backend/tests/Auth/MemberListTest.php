@@ -167,6 +167,43 @@ it('searches names and e-mail addresses, whatever the case, and treats the text 
         ->and($search('binh', '&filter[role_id]='.memberListRole($tenant, 'admin')))->toBe(['admin@acme.test']);
 })->group('auth', 'tenant');
 
+it('never finds a person of another workspace, even with the same name and e-mail text', function () {
+    $tenant = memberListWorkspace();
+    $other = memberListWorkspace();
+    [, $viewer] = memberListPerson($tenant, ['member'], user: ['full_name' => 'Viewer Person', 'email' => 'viewer@acme.test']);
+    memberListPerson($tenant, ['admin'], user: ['full_name' => 'Dana Here', 'email' => 'dana.here@acme.test']);
+    memberListPerson($other, ['admin'], user: ['full_name' => 'Dana There', 'email' => 'dana.there@other.test']);
+    $admin = memberListRole($tenant, 'admin');
+
+    expect(memberListEmails(memberListGet($viewer, $tenant, MEMBERS.'?search=dana')))->toBe(['dana.here@acme.test'])
+        ->and(memberListEmails(memberListGet($viewer, $tenant, MEMBERS.'?search=other.test')))->toBe([])
+        ->and(memberListEmails(memberListGet($viewer, $tenant, MEMBERS.'?search=dana&filter[role_id]='.$admin)))->toBe(['dana.here@acme.test'])
+        ->and(memberListGet($viewer, $tenant, MEMBERS.'?search=dana')->json('meta.total'))->toBe(1);
+})->group('auth', 'tenant', 'sec');
+
+it('searches with one or two characters, which no trigram index can serve, and finds the same people', function () {
+    $tenant = memberListWorkspace();
+    [, $viewer] = memberListPerson($tenant, ['member'], user: ['full_name' => 'Viewer Person', 'email' => 'viewer@acme.test']);
+    memberListPerson($tenant, user: ['full_name' => 'Zed Quill', 'email' => 'zq@acme.test']);
+
+    expect(memberListEmails(memberListGet($viewer, $tenant, MEMBERS.'?sort=created_at&search=z')))->toBe(['zq@acme.test'])
+        ->and(memberListEmails(memberListGet($viewer, $tenant, MEMBERS.'?sort=created_at&search=zq')))->toBe(['zq@acme.test'])
+        ->and(memberListEmails(memberListGet($viewer, $tenant, MEMBERS.'?sort=created_at&search=ZQ@')))->toBe(['zq@acme.test']);
+})->group('auth', 'tenant');
+
+it('lets the application role search names and e-mail addresses through the trigram indexes', function () {
+    $plans = DB::transaction(function () {
+        // A few rows would send the planner to a sequential scan whatever indexes exist: ask for the index plan.
+        DB::statement('set local enable_seqscan = off');
+        $plan = fn (string $column) => implode("\n", array_map(fn ($row) => (string) ((array) $row)['QUERY PLAN'], DB::select("explain select id from users where {$column} ilike '%abcd%'")));
+
+        return [$plan('full_name'), $plan('email')];
+    });
+
+    expect($plans[0])->toContain('idx_users_full_name_trgm')
+        ->and($plans[1])->toContain('idx_users_email_trgm');
+})->group('auth', 'db');
+
 it('pages the list, 20 by default and at most 100, newest first unless asked otherwise', function () {
     $tenant = memberListWorkspace();
     [, $viewer] = memberListPerson($tenant, ['member']);

@@ -4,6 +4,7 @@ namespace App\Modules\Identity\Infrastructure\Services;
 
 use App\Modules\Identity\Infrastructure\Persistence\Models\User;
 use App\Shared\Contracts\MemberProfiles;
+use Illuminate\Database\Query\Builder;
 
 class EloquentMemberProfiles implements MemberProfiles
 {
@@ -23,23 +24,18 @@ class EloquentMemberProfiles implements MemberProfiles
         return $found;
     }
 
-    public function matching(array $userIds, string $text): array
+    public function narrowToMatching(Builder $query, string $userIdColumn, string $text): void
     {
         // The text is a plain piece of a name or an address: the wildcards of LIKE have no meaning in it.
         $like = '%'.str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], trim($text)).'%';
-        $matching = [];
+        $users = (new User)->getTable();
 
-        foreach (array_chunk($userIds, self::CHUNK) as $chunk) {
-            $ids = User::query()
-                ->whereIn('id', $chunk)
-                ->where(fn ($query) => $query->where('full_name', 'ilike', $like)->orWhere('email', 'ilike', $like))
-                ->pluck('id');
-
-            foreach ($ids as $id) {
-                $matching[] = (string) $id;
-            }
-        }
-
-        return $matching;
+        // EXISTS lets the planner walk the caller's (already narrowed) rows and probe users by primary key, or use the
+        // trigram indexes when the text is rare. users is global and has no tenant column: this only removes rows.
+        $query->whereExists(fn (Builder $accounts) => $accounts
+            ->selectRaw('1')
+            ->from($users)
+            ->whereColumn("{$users}.id", $userIdColumn)
+            ->where(fn (Builder $name) => $name->where("{$users}.full_name", 'ilike', $like)->orWhere("{$users}.email", 'ilike', $like)));
     }
 }
