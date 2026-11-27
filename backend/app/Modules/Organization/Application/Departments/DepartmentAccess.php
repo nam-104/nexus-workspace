@@ -23,16 +23,7 @@ final class DepartmentAccess
      */
     public function forCreate(Request $request, ?string $parentId): void
     {
-        if ($parentId === null) {
-            $this->require($this->scope->coversTenant($request, 'department.create'));
-
-            return;
-        }
-
-        $parent = Department::query()->find($parentId)
-            ?? throw new BusinessException('department_parent_not_found', 'The parent department does not exist.', 422);
-
-        $this->require($this->scope->covers($request, 'department.create', $parent));
+        $this->forParent($request, 'department.create', $parentId);
     }
 
     /**
@@ -42,6 +33,30 @@ final class DepartmentAccess
     public function forNode(Request $request, string $permission, Department $department): void
     {
         $this->require($this->scope->covers($request, $permission, $department));
+    }
+
+    /**
+     * May the caller move this department under $parentId (a root when null)? Both ends must lie in the scope of
+     * department.update: what leaves it and where it lands.
+     */
+    public function forMove(Request $request, Department $department, ?string $parentId): void
+    {
+        $this->forNode($request, 'department.update', $department);
+        $this->forParent($request, 'department.update', $parentId);
+    }
+
+    private function forParent(Request $request, string $permission, ?string $parentId): void
+    {
+        if ($parentId === null) {
+            $this->require($this->scope->coversTenant($request, $permission));
+
+            return;
+        }
+
+        $parent = Department::query()->find($parentId)
+            ?? throw new BusinessException('department_parent_not_found', 'The parent department does not exist.', 422);
+
+        $this->require($this->scope->covers($request, $permission, $parent));
     }
 
     private function require(bool $allowed): void

@@ -10,4 +10,5 @@ Route::middleware(['auth:sanctum', 'human', 'tenant'])->prefix('departments')->g
     Route::get('/', [DepartmentController::class, 'index'])->middleware('permission:department.view');
     Route::post('/', [DepartmentController::class, 'store'])->middleware('permission:department.create');
     Route::patch('{department}', [DepartmentController::class, 'update'])->middleware('permission:department.update')->whereUuid('department');
+    Route::post('{department}/move', [DepartmentController::class, 'move'])->middleware('permission:department.update')->whereUuid('department');
 });

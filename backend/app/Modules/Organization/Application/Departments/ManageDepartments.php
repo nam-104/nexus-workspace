@@ -4,6 +4,7 @@ namespace App\Modules\Organization\Application\Departments;
 
 use App\Modules\Organization\Infrastructure\Persistence\Models\Department;
 use App\Shared\Contracts\AuditLogger;
+use App\Shared\Contracts\DepartmentTree;
 use App\Shared\Exceptions\BusinessException;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
@@ -15,7 +16,10 @@ use Illuminate\Support\Facades\DB;
  */
 final class ManageDepartments
 {
-    public function __construct(private readonly AuditLogger $audit) {}
+    public function __construct(
+        private readonly AuditLogger $audit,
+        private readonly DepartmentTree $tree,
+    ) {}
 
     /**
      * A new department, a root when $parentId is null.
@@ -74,6 +78,38 @@ final class ManageDepartments
             }
 
             $this->audit->record('department.updated', 'department', $department->id, $old, $new);
+
+            return $department;
+        });
+    }
+
+    /**
+     * Puts the department, with everything below it, under another parent (null: a root). A parent that is the
+     * department itself or lies below it would close a cycle. Nothing is written when the parent does not change.
+     */
+    public function move(Department $department, ?string $parentId): Department
+    {
+        return DB::transaction(function () use ($department, $parentId): Department {
+            $this->lockTree();
+
+            // Read again under the lock: it may have been moved or deleted while this request waited for it.
+            $department = Department::query()->findOrFail($department->id);
+            if ($department->parent_id === $parentId) {
+                return $department;
+            }
+
+            if ($parentId !== null) {
+                if (Department::query()->whereKey($parentId)->doesntExist()) {
+                    throw self::parentNotFound();
+                }
+                if (in_array($parentId, $this->tree->subtreeIds($department->id), true)) {
+                    throw new BusinessException('department_cycle', 'A department cannot be moved under itself or one of its own sub-departments.', 422);
+                }
+            }
+
+            $old = $department->parent_id;
+            $department->update(['parent_id' => $parentId]);
+            $this->audit->record('department.moved', 'department', $department->id, ['parent_id' => $old], ['parent_id' => $parentId]);
 
             return $department;
         });

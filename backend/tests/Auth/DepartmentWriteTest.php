@@ -235,3 +235,140 @@ it('does not let PATCH move a department or change what is not its to change', f
         ->and($row->tenant_id)->toBe($world['tenant'])
         ->and($row->deleted_at)->toBeNull();
 })->group('auth', 'tenant', 'sec');
+
+/**
+ * The parent of a department, straight from the table.
+ */
+function parentOf(string $id): ?string
+{
+    $parent = Fx::db()->table('departments')->where('id', $id)->value('parent_id');
+
+    return $parent === null ? null : (string) $parent;
+}
+
+it('moves a department under a new parent, and its descendants go with it', function () {
+    $world = ScopeFixtures::world();
+    $d = $world['dept'];
+    $token = departmentWriter($world, 'E-hq', 'TENANT');
+
+    $response = departmentCall($token, $world['tenant'], 'POST', DEPARTMENT_WRITE_URI.'/'.$d['NORTH'].'/move', ['parent_id' => $d['SUPPORT']])->assertOk();
+
+    expect($response->json('data'))->toMatchArray(['id' => $d['NORTH'], 'parent_id' => $d['SUPPORT']])
+        ->and(parentOf($d['FIELD']))->toBe($d['NORTH']);
+    $audit = Fx::db()->table('audit_logs')->where('action', 'department.moved')->firstOrFail();
+    expect($audit->resource_id)->toBe($d['NORTH'])
+        ->and(json_decode($audit->old_values, true))->toEqual(['parent_id' => $d['SALES']])
+        ->and(json_decode($audit->new_values, true))->toEqual(['parent_id' => $d['SUPPORT']]);
+})->group('auth', 'tenant');
+
+it('moves a department to the root at TENANT', function () {
+    $world = ScopeFixtures::world();
+    $token = departmentWriter($world, 'E-hq', 'TENANT');
+
+    departmentCall($token, $world['tenant'], 'POST', DEPARTMENT_WRITE_URI.'/'.$world['dept']['SUPPORT'].'/move', ['parent_id' => null])
+        ->assertOk()->assertJsonPath('data.parent_id', null);
+
+    expect(parentOf($world['dept']['SUPPORT']))->toBeNull();
+})->group('auth', 'tenant');
+
+it('answers 200 and writes no audit entry when the parent does not change', function () {
+    $world = ScopeFixtures::world();
+    $token = departmentWriter($world, 'E-hq', 'TENANT');
+
+    departmentCall($token, $world['tenant'], 'POST', DEPARTMENT_WRITE_URI.'/'.$world['dept']['SUPPORT'].'/move', ['parent_id' => $world['dept']['HQ']])
+        ->assertOk()->assertJsonPath('data.parent_id', $world['dept']['HQ']);
+    departmentCall($token, $world['tenant'], 'POST', DEPARTMENT_WRITE_URI.'/'.$world['dept']['HQ'].'/move', ['parent_id' => null])->assertOk();
+
+    expect(Fx::db()->table('audit_logs')->where('action', 'department.moved')->count())->toBe(0);
+})->group('auth', 'tenant');
+
+it('refuses to move a department under itself or any descendant', function (string $node, string $target) {
+    $world = ScopeFixtures::world();
+    $d = $world['dept'];
+    $token = departmentWriter($world, 'E-hq', 'TENANT');
+    $before = Fx::db()->table('departments')->orderBy('code')->pluck('parent_id', 'code')->all();
+
+    departmentCall($token, $world['tenant'], 'POST', DEPARTMENT_WRITE_URI.'/'.$d[$node].'/move', ['parent_id' => $d[$target]])
+        ->assertStatus(422)->assertJsonPath('error.code', 'department_cycle');
+
+    expect(Fx::db()->table('departments')->orderBy('code')->pluck('parent_id', 'code')->all())->toBe($before)
+        ->and(Fx::db()->table('audit_logs')->where('action', 'department.moved')->count())->toBe(0);
+})->with([
+    'under itself' => ['SALES', 'SALES'],
+    'under its child' => ['SALES', 'NORTH'],
+    'under a grandchild, three levels down' => ['SALES', 'FIELD'],
+    'the root under a leaf' => ['HQ', 'FIELD'],
+])->group('auth', 'tenant', 'sec');
+
+it('answers 422 for a soft-deleted, missing or foreign new parent', function () {
+    $world = ScopeFixtures::world();
+    $token = departmentWriter($world, 'E-hq', 'TENANT');
+    $gone = Fx::department($world['tenant'], 'GONE', $world['dept']['HQ']);
+    Fx::db()->table('departments')->where('id', $gone)->update(['deleted_at' => now()]);
+    $foreign = Fx::department(Fx::tenant(), 'THEIRS');
+
+    foreach ([(string) Str::uuid(), $gone, $foreign] as $parent) {
+        departmentCall($token, $world['tenant'], 'POST', DEPARTMENT_WRITE_URI.'/'.$world['dept']['SUPPORT'].'/move', ['parent_id' => $parent])
+            ->assertStatus(422)->assertJsonPath('error.code', 'department_parent_not_found');
+    }
+    expect(parentOf($world['dept']['SUPPORT']))->toBe($world['dept']['HQ']);
+})->group('auth', 'tenant');
+
+it('answers 422 when parent_id is missing from the body, and never reads that as "to the root"', function (array $body) {
+    $world = ScopeFixtures::world();
+    $token = departmentWriter($world, 'E-hq', 'TENANT');
+
+    departmentCall($token, $world['tenant'], 'POST', DEPARTMENT_WRITE_URI.'/'.$world['dept']['SUPPORT'].'/move', $body)
+        ->assertStatus(422)->assertJsonPath('error.code', 'validation_failed');
+
+    expect(parentOf($world['dept']['SUPPORT']))->toBe($world['dept']['HQ']);
+})->with([
+    'empty body' => [[]],
+    'another field' => [['name' => 'X']],
+    'not a uuid' => [['parent_id' => 'abc']],
+    'an array' => [['parent_id' => ['x']]],
+])->group('auth', 'tenant', 'sec');
+
+it('answers 404 for an unknown, soft-deleted or foreign department, before anything else', function () {
+    $world = ScopeFixtures::world();
+    $token = departmentWriter($world, 'E-hq', 'TENANT');
+    $gone = Fx::department($world['tenant'], 'GONE', $world['dept']['HQ']);
+    Fx::db()->table('departments')->where('id', $gone)->update(['deleted_at' => now()]);
+    $foreign = Fx::department(Fx::tenant(), 'THEIRS');
+
+    foreach ([(string) Str::uuid(), $gone, $foreign] as $id) {
+        departmentCall($token, $world['tenant'], 'POST', DEPARTMENT_WRITE_URI.'/'.$id.'/move', ['parent_id' => $world['dept']['HQ']])->assertNotFound();
+    }
+    departmentCall($token, $world['tenant'], 'POST', DEPARTMENT_WRITE_URI.'/'.$foreign.'/move', [])->assertNotFound();
+})->group('auth', 'tenant');
+
+it('needs both the department and the new parent inside the DEPARTMENT scope', function () {
+    $world = ScopeFixtures::world();
+    $d = $world['dept'];
+    $token = departmentWriter($world, 'E-sales1', 'DEPARTMENT'); // reaches SALES, NORTH, FIELD
+    $move = fn (string $node, ?string $parent) => departmentCall($token, $world['tenant'], 'POST', DEPARTMENT_WRITE_URI.'/'.$d[$node].'/move', ['parent_id' => $parent === null ? null : $d[$parent]]);
+
+    $move('FIELD', 'SUPPORT')->assertForbidden()->assertJsonPath('error.code', 'forbidden'); // target outside
+    $move('SUPPORT', 'NORTH')->assertForbidden(); // source outside
+    $move('NORTH', null)->assertForbidden(); // a root needs the whole workspace
+    expect(parentOf($d['FIELD']))->toBe($d['NORTH'])
+        ->and(parentOf($d['SUPPORT']))->toBe($d['HQ'])
+        ->and(parentOf($d['NORTH']))->toBe($d['SALES']);
+
+    $move('FIELD', 'SALES')->assertOk();
+    expect(parentOf($d['FIELD']))->toBe($d['SALES']);
+})->group('auth', 'tenant');
+
+it('changes what a narrower scope sees once a department is moved out of it (P1-11)', function () {
+    $world = ScopeFixtures::world();
+    $d = $world['dept'];
+    $tenantWide = departmentWriter($world, 'E-hq', 'TENANT');
+    $narrow = departmentWriter($world, 'E-sales1', 'DEPARTMENT');
+    $list = fn () => departmentCall($narrow, $world['tenant'], 'GET', DEPARTMENT_WRITE_URI.'?per_page=100')->assertOk()->json('data.*.code');
+
+    expect($list())->toBe(['FIELD', 'NORTH', 'SALES']);
+
+    departmentCall($tenantWide, $world['tenant'], 'POST', DEPARTMENT_WRITE_URI.'/'.$d['NORTH'].'/move', ['parent_id' => $d['SUPPORT']])->assertOk();
+
+    expect($list())->toBe(['SALES']);
+})->group('auth', 'tenant', 'scope');

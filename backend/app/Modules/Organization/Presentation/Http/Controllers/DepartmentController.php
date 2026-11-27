@@ -5,6 +5,7 @@ namespace App\Modules\Organization\Presentation\Http\Controllers;
 use App\Modules\Organization\Application\Departments\DepartmentAccess;
 use App\Modules\Organization\Application\Departments\ManageDepartments;
 use App\Modules\Organization\Infrastructure\Persistence\Models\Department;
+use App\Modules\Organization\Presentation\Http\Requests\MoveDepartmentRequest;
 use App\Modules\Organization\Presentation\Http\Requests\StoreDepartmentRequest;
 use App\Modules\Organization\Presentation\Http\Requests\UpdateDepartmentRequest;
 use App\Modules\Organization\Presentation\Http\Resources\DepartmentResource;
@@ -110,5 +111,32 @@ class DepartmentController
         $department = $departments->rename($department, $name === null ? null : (string) $name, $code === null ? null : (string) $code);
 
         return (new DepartmentResource($department))->response();
+    }
+
+    /**
+     * Move a department
+     *
+     * Puts the department, with everything below it, under `parent_id` (null for a root department). `parent_id` must
+     * be sent: leaving it out is an error, not a move to the root. Both the department and the new parent must lie in
+     * the scope of the person's `department.update`, and a root needs the whole workspace. Moving to the current parent
+     * changes nothing and still answers 200.
+     *
+     * @urlParam department string required The department id. Example: 0198a1c2-0000-7000-8000-000000000021
+     *
+     * @response 200 {"data": {"id": "0198a1c2-0000-7000-8000-000000000021", "parent_id": "0198a1c2-0000-7000-8000-000000000022", "name": "Sales", "code": "SALES", "created_at": "2026-11-04T00:00:00+00:00"}}
+     * @response 401 {"error": {"code": "unauthenticated", "message": "Authentication is required."}}
+     * @response 403 {"error": {"code": "forbidden", "message": "This action is not permitted."}}
+     * @response 404 {"error": {"code": "not_found", "message": "The resource was not found."}}
+     * @response 422 {"error": {"code": "department_cycle", "message": "A department cannot be moved under itself or one of its own sub-departments."}}
+     * @response 422 {"error": {"code": "department_parent_not_found", "message": "The parent department does not exist."}}
+     */
+    public function move(MoveDepartmentRequest $request, Department $department, DepartmentAccess $access, ManageDepartments $departments): JsonResponse
+    {
+        $parentId = $request->validated('parent_id');
+        $parentId = $parentId === null ? null : (string) $parentId;
+
+        $access->forMove($request, $department, $parentId);
+
+        return (new DepartmentResource($departments->move($department, $parentId)))->response();
     }
 }

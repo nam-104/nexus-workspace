@@ -12,7 +12,7 @@ use Tests\Support\ScopeFixtures;
 // so a new route with a resource parameter fails here until it is given a case.
 
 /** Tables holding a workspace's data that these routes can touch. */
-const SWEEP_TABLES = ['roles', 'role_permissions', 'user_roles', 'tenant_users', 'personal_access_tokens'];
+const SWEEP_TABLES = ['roles', 'role_permissions', 'user_roles', 'tenant_users', 'personal_access_tokens', 'departments'];
 
 /**
  * Two workspaces: the caller owns the first, and the second has one of everything a route can name.
@@ -37,6 +37,7 @@ function sweepWorld(): array
         'other' => $other,
         'ids' => [
             'role' => $role,
+            'department' => Fx::department($other, 'SWEEP'),
             'user' => (string) $member->id,
             'integration-token' => Fx::integrationToken($other),
             'device-token' => explode('|', $device)[0],
@@ -58,6 +59,8 @@ function sweepCases(array $ids): array
         'PATCH api/v1/roles/{role}' => ["/api/v1/roles/{$ids['role']}", ['name' => 'Renamed']],
         'DELETE api/v1/roles/{role}' => ["/api/v1/roles/{$ids['role']}", []],
         'PUT api/v1/roles/{role}/permissions' => ["/api/v1/roles/{$ids['role']}/permissions", ['permissions' => []]],
+        'PATCH api/v1/departments/{department}' => ["/api/v1/departments/{$ids['department']}", ['name' => 'Renamed']],
+        'POST api/v1/departments/{department}/move' => ["/api/v1/departments/{$ids['department']}/move", ['parent_id' => null]],
         'GET api/v1/members/{user}/roles' => ["/api/v1/members/{$ids['user']}/roles", []],
         'PUT api/v1/members/{user}/roles' => ["/api/v1/members/{$ids['user']}/roles", ['roles' => []]],
         'DELETE api/v1/integration-tokens/{token}' => ["/api/v1/integration-tokens/{$ids['integration-token']}", []],
@@ -101,7 +104,7 @@ function sweepSnapshot(string $tenant): array
 }
 
 it('has a case for every route that names a resource, and no case for a route that is gone', function () {
-    $cases = array_keys(sweepCases(['role' => 'x', 'user' => 'x', 'integration-token' => 'x', 'device-token' => 'x']));
+    $cases = array_keys(sweepCases(['role' => 'x', 'department' => 'x', 'user' => 'x', 'integration-token' => 'x', 'device-token' => 'x']));
     sort($cases);
 
     // Routes an operator reaches by platform role only are checked by their own tests (PlatformAdminTest).
@@ -122,4 +125,4 @@ it('answers 404 to a resource of another workspace and changes nothing there', f
     $response->assertNotFound();
     expect(json_encode($response->json()))->not->toContain('sweep-role');
     expect(sweepSnapshot($world['other']))->toBe($before);
-})->with(array_keys(sweepCases(array_fill_keys(['role', 'user', 'integration-token', 'device-token'], 'x'))))->group('sec', 'tenant');
+})->with(array_keys(sweepCases(array_fill_keys(['role', 'department', 'user', 'integration-token', 'device-token'], 'x'))))->group('sec', 'tenant');
