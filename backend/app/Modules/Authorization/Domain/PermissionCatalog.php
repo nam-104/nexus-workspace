@@ -48,6 +48,12 @@ final class PermissionCatalog
             self::data('department.update', 'Change departments'),
             self::data('department.delete', 'Delete departments'),
 
+            // Positions (P2-02): job titles belong to no department, so these are on/off, not scoped
+            self::onOff('position.view', 'View positions', member: true),
+            self::onOff('position.create', 'Create positions'),
+            self::onOff('position.update', 'Change positions'),
+            self::onOff('position.delete', 'Delete positions'),
+
             // Employees (Phase 2); salary, contract and personal data are sensitive and granted separately
             self::data('employee.view', 'View employee records', member: DataScope::Own),
             self::data('employee.create', 'Create employee records'),

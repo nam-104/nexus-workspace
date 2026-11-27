@@ -275,6 +275,7 @@
     "role": "Vai trò và quyền",
     "integration_token": "Tích hợp",
     "department": "Phòng ban",
+    "position": "Vị trí",
     "employee": "Nhân viên",
     "audit": "Nhật ký hoạt động"
   },
@@ -295,6 +296,10 @@
     "department_create": "Tạo phòng ban",
     "department_update": "Sửa phòng ban",
     "department_delete": "Xoá phòng ban",
+    "position_view": "Xem vị trí",
+    "position_create": "Tạo vị trí",
+    "position_update": "Sửa vị trí",
+    "position_delete": "Xoá vị trí",
     "employee_view": "Xem hồ sơ nhân viên",
     "employee_create": "Tạo hồ sơ nhân viên",
     "employee_update": "Sửa hồ sơ nhân viên",
