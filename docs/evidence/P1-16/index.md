@@ -205,3 +205,21 @@ Thứ tự đã chốt: A seeder dữ liệu lớn, B `EXPLAIN ANALYZE`, D (`fai
 2. **Route `storage/{path}`:** `config/filesystems.php` đặt `'serve' => (bool) env('FILESYSTEM_LOCAL_SERVE', false)` (trước đó `true`), `.env.example` ghi biến và lời cảnh báo; hai test mới ở `tests/Feature/Storage/LocalDiskServingTest.php` (nhóm `sec`): mặc định không có route `storage.local` và `storage.local.upload`, và GET, PUT tới `/storage/...` (có hoặc không có chữ ký giả) trả 404. Làm hỏng có chủ đích: bật `FILESYSTEM_LOCAL_SERVE=true` thì cả ba ca đỏ. Khi Phase 2 cần phục vụ file, phải thiết kế kiểm workspace cho URL ký trước khi bật cờ.
 
 **Số cục bộ sau khi đóng hai khoảng trống:** backend **1035 đạt** (1030 + 2 ca hợp đồng + 3 ca `LocalDiskServingTest`; 4959 assertion); `composer lint` (Pint, PHPStan, Deptrac) sạch.
+
+### 16.5-F Giảm số phút CI (27/11/2026, xong cục bộ, chưa commit; chưa kiểm được trên CI)
+
+- **Số phút thật (đọc bằng `gh run view`):** một lần push của `ci.yml` cũ tốn khoảng 20 phút (Backend 5, Frontend 2, Frontend e2e 11 đến 12, Docker Compose 0 đến 1, mỗi job làm tròn lên). Infection: phân quyền 67 phút, `app/Shared` 52 phút (khoảng 119 phút cho cả hai). Nguyên nhân chính làm cạn 2.000 phút miễn phí là hai job Infection chạy hàng đêm từ 11/11 (đã bỏ lịch ở 16.5-A); hai job e2e mới của 16.5 thêm khoảng 25 đến 35 phút mỗi push khi `frontend/` hoặc `backend/` đổi (ước lượng, chưa có số đo).
+- **Việc làm:** job `changes` (không có `services`, nên một job bị tắt không khởi động container nào) tính xem cần chạy gì từ `git diff` giữa commit trước và commit này (push: `github.event.before`; PR: `base.sha`; không xác định được nền, hoặc chạy tay bằng `workflow_dispatch` mới thêm: chạy tất cả). Mỗi job `needs: changes` và có `if` theo bộ lọc của nó:
+
+  | Job | Chạy khi đổi |
+  | :--- | :--- |
+  | Backend | `backend/`, `docs/database/`, `frontend/src/types/`, `scripts/`, `docker/`, `ci.yml` |
+  | Frontend, Frontend e2e, Frontend Firefox/WebKit | `frontend/`, `ci.yml` |
+  | Frontend e2e (real backend) | `frontend/`, `backend/`, `scripts/`, `docker/`, `ci.yml` |
+  | Docker Compose config | `docker-compose.yml`, `.env.example`, `ci.yml` |
+
+  Hai job nặng không còn tự kiểm `git diff` và không còn `fetch-depth: 0`.
+- **Vì sao không dùng `paths-ignore: docs/**`:** test backend đọc hai file ngoài `backend/`: `docs/database/schema_core_identity.sql` (`SchemaMatchesReferenceTest`) và `frontend/src/types/auth.ts` (`ApiContractTest`, so trường của kiểu giao diện với tài liệu OpenAPI). Đổi một trong hai mà bỏ qua backend thì mất hai kiểm tra đó; bộ lọc theo job ở trên giữ chúng và vẫn cho 0 phút khi chỉ đổi `docs/plan`, `docs/evidence`, `docs/architecture`. Repo riêng tư gói Free không bật được branch protection hay ruleset (API trả "Upgrade to GitHub Pro"), nên không có lo ngại "required check bị kẹt".
+- **Kiểm cục bộ:** cấu trúc `ci.yml` đã parse bằng `js-yaml` (7 job, `needs` và `if` đúng); chạy lại đúng đoạn lệnh của bước "Which parts changed?" trên các khoảng commit thật (nền bằng `HEAD`: tất cả `false`; nền toàn số 0 và `workflow_dispatch`: tất cả `true`; khoảng có file `backend/`: backend và real `true`, frontend `false`) và với danh sách file giả (`docs/plan/x.md` và `docs/evidence/...`: không job nào; `docs/database/schema_core_identity.sql`: chỉ backend; `frontend/src/types/auth.ts`: backend, frontend, real; `docker-compose.yml`: chỉ compose; `ci.yml`: tất cả). Chưa chạy trên GitHub.
+- **Lưu ý khi chạy lại:** "Re-run all jobs" luôn dùng file workflow của commit đã chạy (`2dd1ff4`, bản cũ), không phải bản này. Muốn kiểm bản mới cần một lần push; commit đó (không phải `2dd1ff4`) là mốc để cập nhật số CI và gắn tag.
+- **Ước tính sau khi sửa (chưa đo):** chỉ đổi tài liệu: khoảng 1 phút; đổi `backend/`: Backend và e2e thật (khoảng 17 phút); đổi `frontend/`: Frontend, e2e giả lập, hai trình duyệt, e2e thật và Backend nếu động tới `frontend/src/types/`.

@@ -4,14 +4,57 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
 
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
+  # Decides which jobs are worth their minutes. It has no services, so a job it switches off never starts a container.
+  # Each filter lists what the job really reads: the backend tests also read frontend/src/types and docs/database, and
+  # every job reruns when this file changes. When the base commit is unknown (first push, forced push) or the run is
+  # started by hand, everything runs.
+  changes:
+    name: What changed
+    runs-on: ubuntu-latest
+    outputs:
+      backend: ${{ steps.diff.outputs.backend }}
+      frontend: ${{ steps.diff.outputs.frontend }}
+      real: ${{ steps.diff.outputs.real }}
+      compose: ${{ steps.diff.outputs.compose }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      - name: Which parts changed?
+        id: diff
+        env:
+          EVENT: ${{ github.event_name }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PUSH_BASE: ${{ github.event.before }}
+        run: |
+          all=true
+          files=""
+          if [ "$EVENT" = "pull_request" ]; then base="$PR_BASE"; range="$PR_BASE...HEAD"; else base="$PUSH_BASE"; range="$PUSH_BASE HEAD"; fi
+          if [ "$EVENT" != "workflow_dispatch" ] && [ -n "$base" ] && ! echo "$base" | grep -Eq '^0+$' && git cat-file -e "$base^{commit}" 2>/dev/null; then
+            files="$(git diff --name-only $range)"
+            all=false
+          fi
+          echo "$files"
+          match() { [ "$all" = true ] || echo "$files" | grep -Eq "$1"; }
+          workflow='\.github/workflows/ci\.yml$'
+          echo "backend=$(match "^(backend/|docs/database/|frontend/src/types/|scripts/|docker/|$workflow)" && echo true || echo false)" >> "$GITHUB_OUTPUT"
+          echo "frontend=$(match "^(frontend/|$workflow)" && echo true || echo false)" >> "$GITHUB_OUTPUT"
+          echo "real=$(match "^(frontend/|backend/|scripts/|docker/|$workflow)" && echo true || echo false)" >> "$GITHUB_OUTPUT"
+          echo "compose=$(match "^(docker-compose\.yml|\.env\.example|$workflow)" && echo true || echo false)" >> "$GITHUB_OUTPUT"
+          cat "$GITHUB_OUTPUT"
+
   backend:
     name: Backend
+    needs: changes
+    if: needs.changes.outputs.backend == 'true'
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -135,6 +178,8 @@ jobs:
 
   frontend:
     name: Frontend
+    needs: changes
+    if: needs.changes.outputs.frontend == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -166,6 +211,8 @@ jobs:
 
   frontend-e2e:
     name: Frontend e2e
+    needs: changes
+    if: needs.changes.outputs.frontend == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -218,10 +265,12 @@ jobs:
           retention-days: 7
 
   # The same browser specs in Firefox and WebKit (P1-16, step 16.5). Pictures and axe stay Chromium-only (the specs gate
-  # them by browserName); here the behaviour of each engine is checked on the desktop and phone viewports. Skipped when
-  # nothing in frontend/ or this file changed, to save minutes.
+  # them by browserName); here the behaviour of each engine is checked on the desktop and phone viewports. Switched
+  # off by the "changes" job when nothing in frontend/ or this file changed.
   frontend-browsers:
     name: Frontend ${{ matrix.browser }}
+    needs: changes
+    if: needs.changes.outputs.frontend == 'true'
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -229,39 +278,23 @@ jobs:
         browser: [firefox, webkit]
     steps:
       - uses: actions/checkout@v5
-        with:
-          fetch-depth: 0
-
-      - name: Did the frontend or this workflow change?
-        id: changed
-        run: |
-          base="${{ github.event.pull_request.base.sha || github.event.before }}"
-          run=true
-          if [ -n "$base" ] && ! echo "$base" | grep -Eq '^0+$' && git cat-file -e "$base^{commit}" 2>/dev/null; then
-            if ! git diff --name-only "$base" HEAD | grep -Eq '^(frontend/|\.github/workflows/ci\.yml$)'; then run=false; fi
-          fi
-          echo "run=$run" >> "$GITHUB_OUTPUT"
 
       - uses: actions/setup-node@v5
-        if: steps.changed.outputs.run == 'true'
         with:
           node-version: 24
           cache: npm
           cache-dependency-path: frontend/package-lock.json
 
       - name: Install dependencies
-        if: steps.changed.outputs.run == 'true'
         working-directory: frontend
         run: npm ci
 
       - name: Resolve Playwright version
-        if: steps.changed.outputs.run == 'true'
         id: playwright
         working-directory: frontend
         run: echo "version=$(node -p "require('@playwright/test/package.json').version")" >> "$GITHUB_OUTPUT"
 
       - name: Cache Playwright browsers
-        if: steps.changed.outputs.run == 'true'
         id: browsers
         uses: actions/cache@v5
         with:
@@ -269,7 +302,6 @@ jobs:
           key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}-${{ matrix.browser }}
 
       - name: Install ${{ matrix.browser }}
-        if: steps.changed.outputs.run == 'true'
         working-directory: frontend
         run: |
           if [ "${{ steps.browsers.outputs.cache-hit }}" = "true" ]; then
@@ -279,7 +311,6 @@ jobs:
           fi
 
       - name: Browser tests in ${{ matrix.browser }} (desktop and phone)
-        if: steps.changed.outputs.run == 'true'
         working-directory: frontend
         env:
           E2E_BROWSER: ${{ matrix.browser }}
@@ -295,9 +326,11 @@ jobs:
           if-no-files-found: ignore
 
   # The browser specs of tests/e2e-real against the real stack (P1-16, step 16.5): PostgreSQL, Redis, Mailpit, the Laravel
-  # server and Vite, with nothing answered by the tests. Skipped when nothing in frontend/, backend/ or scripts/ changed.
+  # server and Vite, with nothing answered by the tests. Switched off by the "changes" job when nothing in frontend/, backend/, scripts/ or docker/ changed.
   frontend-e2e-real:
     name: Frontend e2e (real backend)
+    needs: changes
+    if: needs.changes.outputs.real == 'true'
     runs-on: ubuntu-latest
 
     # Throwaway services for this job only (not real secrets).
@@ -350,21 +383,8 @@ jobs:
 
     steps:
       - uses: actions/checkout@v5
-        with:
-          fetch-depth: 0
-
-      - name: Did the frontend, backend or scripts change?
-        id: changed
-        run: |
-          base="${{ github.event.pull_request.base.sha || github.event.before }}"
-          run=true
-          if [ -n "$base" ] && ! echo "$base" | grep -Eq '^0+$' && git cat-file -e "$base^{commit}" 2>/dev/null; then
-            if ! git diff --name-only "$base" HEAD | grep -Eq '^(frontend/|backend/|scripts/|docker/|\.github/workflows/ci\.yml$)'; then run=false; fi
-          fi
-          echo "run=$run" >> "$GITHUB_OUTPUT"
 
       - uses: shivammathur/setup-php@v2
-        if: steps.changed.outputs.run == 'true'
         with:
           php-version: '8.5'
           extensions: pdo_pgsql, pgsql, mbstring, intl, sodium, zip, curl, fileinfo, gd
@@ -372,7 +392,6 @@ jobs:
           tools: composer:v2
 
       - name: Cache Composer packages
-        if: steps.changed.outputs.run == 'true'
         uses: actions/cache@v5
         with:
           path: ~/.composer/cache
@@ -380,19 +399,16 @@ jobs:
           restore-keys: composer-
 
       - name: Install backend dependencies
-        if: steps.changed.outputs.run == 'true'
         working-directory: backend
         run: composer install --no-interaction --prefer-dist --no-progress
 
       - name: Prepare backend environment
-        if: steps.changed.outputs.run == 'true'
         working-directory: backend
         run: |
           cp .env.example .env
           php artisan key:generate
 
       - name: Provision database roles and migrate
-        if: steps.changed.outputs.run == 'true'
         env:
           PGHOST: 127.0.0.1
           PGPORT: 5432
@@ -413,7 +429,6 @@ jobs:
       # PHP's own server rather than "artisan serve": that command hands the child only a short list of variables and
       # reads the rest from .env, which holds no passwords here. Four workers, so a slow request does not hold up the rest.
       - name: Start the backend
-        if: steps.changed.outputs.run == 'true'
         working-directory: backend/public
         env:
           PASSWORD_RESET_PER_IP: 1000
@@ -430,7 +445,6 @@ jobs:
           exit 1
 
       - name: Wait for Mailpit
-        if: steps.changed.outputs.run == 'true'
         run: |
           for i in $(seq 1 30); do
             curl -fsS http://127.0.0.1:8025/api/v1/info > /dev/null && exit 0
@@ -439,25 +453,21 @@ jobs:
           exit 1
 
       - uses: actions/setup-node@v5
-        if: steps.changed.outputs.run == 'true'
         with:
           node-version: 24
           cache: npm
           cache-dependency-path: frontend/package-lock.json
 
       - name: Install frontend dependencies
-        if: steps.changed.outputs.run == 'true'
         working-directory: frontend
         run: npm ci
 
       - name: Resolve Playwright version
-        if: steps.changed.outputs.run == 'true'
         id: playwright
         working-directory: frontend
         run: echo "version=$(node -p "require('@playwright/test/package.json').version")" >> "$GITHUB_OUTPUT"
 
       - name: Cache Playwright browsers
-        if: steps.changed.outputs.run == 'true'
         id: browsers
         uses: actions/cache@v5
         with:
@@ -465,7 +475,6 @@ jobs:
           key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}-chromium
 
       - name: Install Chromium
-        if: steps.changed.outputs.run == 'true'
         working-directory: frontend
         run: |
           if [ "${{ steps.browsers.outputs.cache-hit }}" = "true" ]; then
@@ -476,7 +485,6 @@ jobs:
 
       # The tests choose the password of the test accounts through the reset mail; this one is only for this run.
       - name: Browser tests against the real backend
-        if: steps.changed.outputs.run == 'true'
         working-directory: frontend
         env:
           E2E_USER_PASSWORD: ci-e2e-${{ github.run_id }}-${{ github.run_attempt }}
@@ -496,6 +504,8 @@ jobs:
 
   compose:
     name: Docker Compose config
+    needs: changes
+    if: needs.changes.outputs.compose == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
