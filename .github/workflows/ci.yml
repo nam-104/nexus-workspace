@@ -119,6 +119,11 @@ jobs:
       DB_ADMIN_PASSWORD: ci-admin-password
       NEXUS_REQUIRE_POOL: 1
       NEXUS_REQUIRE_REDIS: 1
+      # Throwaway data keys for this job (not real secrets); phpunit.xml sets the same ones for the suite.
+      DATA_KEY_V1: dGVzdC1vbmx5LWRhdGEta2V5LXYxISEhISEhISEhISE=
+      DATA_KEY_CURRENT: 1
+      BLIND_INDEX_KEY_V1: dGVzdC1vbmx5LWluZGV4LWtleS12MSEhISEhISEhISE=
+      BLIND_INDEX_KEY_CURRENT: 1
       REDIS_HOST: 127.0.0.1
       REDIS_PORT: 6379
 
@@ -380,6 +385,11 @@ jobs:
       REDIS_PORT: 6379
       MAIL_HOST: 127.0.0.1
       MAIL_PORT: 1025
+      # Throwaway data keys for this job (not real secrets): the real backend of the e2e run encrypts confidential columns.
+      DATA_KEY_V1: dGVzdC1vbmx5LWRhdGEta2V5LXYxISEhISEhISEhISE=
+      DATA_KEY_CURRENT: 1
+      BLIND_INDEX_KEY_V1: dGVzdC1vbmx5LWluZGV4LWtleS12MSEhISEhISEhISE=
+      BLIND_INDEX_KEY_CURRENT: 1
 
     steps:
       - uses: actions/checkout@v5

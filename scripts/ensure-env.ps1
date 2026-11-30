@@ -45,4 +45,15 @@ $map = [ordered]@{
 }
 foreach ($k in $map.Keys) { Set-EnvValue $backendEnv $k $map[$k] }
 
+# 3. Khoá dữ liệu nhạy cảm của backend (config/security.php): base64 của 32 byte ngẫu nhiên, chỉ sinh khi còn trống
+# (sinh lại sẽ làm dữ liệu đã mã hoá không đọc được nữa), không in ra màn hình.
+function New-DataKey { $b = New-Object byte[] 32; [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($b); [Convert]::ToBase64String($b) }
+$backendCfg = Read-EnvFile $backendEnv
+foreach ($key in 'DATA_KEY_V1', 'BLIND_INDEX_KEY_V1') {
+  if (-not $backendCfg.Contains($key) -or -not $backendCfg[$key]) { Set-EnvValue $backendEnv $key (New-DataKey); $generated += $key }
+}
+foreach ($key in 'DATA_KEY_CURRENT', 'BLIND_INDEX_KEY_CURRENT') {
+  if (-not $backendCfg.Contains($key) -or -not $backendCfg[$key]) { Set-EnvValue $backendEnv $key '1' }
+}
+
 if ($generated.Count) { Write-Host ("Đã tạo/ghi: " + ($generated -join ', ')) } else { Write-Host "Môi trường đã đủ, không đổi gì" }

@@ -47,6 +47,12 @@
         <env name="MAIL_MAILER" value="array"/>
         <env name="QUEUE_CONNECTION" value="sync"/>
         <env name="SESSION_DRIVER" value="array"/>
+        <!-- Throwaway keys for the suite (not real secrets): the base64 of "test-only-..." padded to 32 bytes. -->
+        <env name="DATA_KEY_V1" value="dGVzdC1vbmx5LWRhdGEta2V5LXYxISEhISEhISEhISE="/>
+        <env name="DATA_KEY_V2" value="dGVzdC1vbmx5LWRhdGEta2V5LXYyISEhISEhISEhISE="/>
+        <env name="DATA_KEY_CURRENT" value="1"/>
+        <env name="BLIND_INDEX_KEY_V1" value="dGVzdC1vbmx5LWluZGV4LWtleS12MSEhISEhISEhISE="/>
+        <env name="BLIND_INDEX_KEY_CURRENT" value="1"/>
         <env name="PULSE_ENABLED" value="false"/>
         <env name="TELESCOPE_ENABLED" value="false"/>
         <env name="NIGHTWATCH_ENABLED" value="false"/>
