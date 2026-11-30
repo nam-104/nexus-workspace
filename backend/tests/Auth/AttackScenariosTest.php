@@ -174,6 +174,8 @@ it('treats SQL in list parameters as plain text: no 5xx, no extra rows, nothing 
         $uris[] = "/api/v1/members?filter[membership_status]={$p}&filter[role_id]={$p}";
         $uris[] = "/api/v1/departments?filter[code]={$p}&filter[parent_id]={$p}&sort={$p}";
         $uris[] = "/api/v1/employees?filter[status]={$p}&filter[department_id]={$p}&sort={$p}";
+        $uris[] = "/api/v1/employees?filter[q]={$p}&filter[position_id]={$p}";
+        $uris[] = "/api/v1/employees?filter[national_id]={$p}";
         $uris[] = "/api/v1/audit-logs?filter[action]={$p}&filter[resource_id]={$p}&filter[actor_id]={$p}";
         $uris[] = "/api/v1/audit-logs?from={$p}&to={$p}";
     }
@@ -209,9 +211,21 @@ it('finds nothing, not everything, for a filter made of SQL', function (string $
     'members by status' => ['/api/v1/members?filter[membership_status]=|/api/v1/members'],
     'departments by code' => ['/api/v1/departments?filter[code]=|/api/v1/departments'],
     'employees by status' => ['/api/v1/employees?filter[status]=|/api/v1/employees'],
+    'employees by search' => ['/api/v1/employees?filter[q]=|/api/v1/employees'],
     'audit trail by action' => ['/api/v1/audit-logs?filter[action]=|/api/v1/audit-logs'],
     'audit trail by resource id' => ['/api/v1/audit-logs?filter[resource_id]=|/api/v1/audit-logs'],
 ])->group('sec');
+
+it('treats SQL in the fields of an employee as plain text', function () {
+    $world = attackWorld();
+    $before = Fx::db()->table('employees')->count();
+    $body = ['employee_code' => 'E-SQL', 'full_name' => "Robert'); DROP TABLE employees;--", 'email' => 'sql@example.test', 'address' => "'; DELETE FROM employees;--", 'phone' => "' OR '1'='1"];
+
+    $created = attack('POST', '/api/v1/employees', $world['headers'], $body)->assertCreated();
+
+    expect(Fx::db()->table('employees')->count())->toBe($before + 1)
+        ->and(Fx::db()->table('employees')->where('id', $created->json('data.id'))->value('full_name'))->toBe("Robert'); DROP TABLE employees;--");
+})->group('sec');
 
 it('treats SQL in the name, code and parent of a department as plain text', function (array $body, int $status) {
     $world = attackWorld();

@@ -4,6 +4,7 @@ namespace App\Modules\HRM\Presentation\Http\Controllers;
 
 use App\Modules\HRM\Application\Employees\ConfidentialReadAudit;
 use App\Modules\HRM\Application\Employees\EmployeeAccess;
+use App\Modules\HRM\Application\Employees\EmployeeSearch;
 use App\Modules\HRM\Application\Employees\ManageEmployees;
 use App\Modules\HRM\Infrastructure\Persistence\Models\Employee;
 use App\Modules\HRM\Presentation\Http\Requests\ChangeEmployeeStatusRequest;
@@ -40,13 +41,19 @@ class EmployeeController
     /**
      * List the employees
      *
-     * Only the employees the person's `employee.view` scope reaches. Filter with `filter[department_id]` or
-     * `filter[status]` (exact match; a filter only narrows, it never reaches beyond the scope), sort with `sort`
+     * Only the employees the person's `employee.view` scope reaches. Filter with `filter[department_id]`,
+     * `filter[position_id]` or `filter[status]` (exact match), search with `filter[q]` (a part of the name, the code or the
+     * email, whatever the case; `%` and `_` are plain characters), or look up one national id with `filter[national_id]`
+     * (any way of writing it; needs `employee.personal_data.view`, 403 without it, and only finds the employees both that
+     * permission and `employee.view` reach). A filter only narrows, it never reaches beyond the scope. Sort with `sort`
      * (`full_name`, `employee_code`, `joined_date`, `created_at`, `-` in front for descending; default `full_name`), page
      * with `page` and `per_page` (20 by default, at most 100).
      *
      * @queryParam filter[department_id] string Only the employees of this department itself, not of the departments below it (a UUID). Example: 0198a1c2-0000-7000-8000-000000000021
+     * @queryParam filter[position_id] string Only the employees with this position (a UUID). Example: 0198a1c2-0000-7000-8000-000000000030
      * @queryParam filter[status] string Only the employees with this status. Example: ACTIVE
+     * @queryParam filter[q] string A part of the name, the code or the email, at most 100 characters. Example: nguyen
+     * @queryParam filter[national_id] string Exactly this national id (9 or 12 digits; spaces, dots and dashes are ignored). Needs `employee.personal_data.view`. Example: 079201003456
      * @queryParam sort string Fields to sort by. Example: -joined_date
      * @queryParam page integer Page number. Example: 1
      * @queryParam per_page integer Employees per page, at most 100. Example: 20
@@ -57,20 +64,22 @@ class EmployeeController
      * @response 422 {"error": {"code": "validation_failed", "message": "The given data was invalid.", "details": {"fields": {"filter.department_id": ["The filter.department_id field must be a valid UUID."]}}}}
      * @response 422 {"error": {"code": "validation_failed", "message": "The given data was invalid.", "details": {"fields": {"sort": ["Sorting by [email] is not allowed. Allowed: full_name, employee_code, joined_date, created_at."]}}}}
      */
-    public function index(Request $request, DataScopeFilter $scope, ConfidentialReadAudit $audit): JsonResponse
+    public function index(Request $request, DataScopeFilter $scope, EmployeeSearch $search, ConfidentialReadAudit $audit): JsonResponse
     {
         Validator::make($request->query(), ['filter.department_id' => ['uuid']])->validate();
 
         $list = new ListQuery(
             sortable: ['full_name' => 'full_name', 'employee_code' => 'employee_code', 'joined_date' => 'joined_date', 'created_at' => 'created_at'],
-            filterable: ['department_id' => 'department_id', 'status' => 'status'],
+            filterable: ['department_id' => 'department_id', 'position_id' => 'position_id', 'status' => 'status'],
             defaultSort: 'full_name',
         );
 
         $query = Employee::query();
         $scope->apply($query, $request, 'employee.view', ScopeColumns::employees());
 
-        $body = ListResponse::of($list->paginate($query, $request->query()), EmployeeResource::class);
+        $input = $search->apply($query, $request);
+
+        $body = ListResponse::of($list->paginate($query, $input), EmployeeResource::class);
         $audit->flush($request);
 
         return response()->json($body);
@@ -109,6 +118,7 @@ class EmployeeController
      *
      * @response 201 {"data": {"id": "0198a1c2-0000-7000-8000-000000000030", "employee_code": "E-0001", "full_name": "Jane Doe", "email": "jane@example.test", "phone": null, "status": "ACTIVE", "department_id": null, "position_id": null, "joined_date": null, "created_at": "2026-11-04T00:00:00+00:00"}}
      * @response 401 {"error": {"code": "unauthenticated", "message": "Authentication is required."}}
+     * @response 403 {"error": {"code": "forbidden", "message": "This action is not permitted."}}
      * @response 403 {"error": {"code": "forbidden", "message": "This action is not permitted.", "details": {"fields": ["salary"]}}}
      * @response 409 {"error": {"code": "employee_code_taken", "message": "Another employee already uses this employee code."}}
      * @response 422 {"error": {"code": "validation_failed", "message": "The given data was invalid.", "details": {"fields": {"email": ["The email field must be a valid email address."]}}}}
@@ -137,6 +147,7 @@ class EmployeeController
      *
      * @response 200 {"data": {"id": "0198a1c2-0000-7000-8000-000000000030", "employee_code": "E-0001", "full_name": "Jane Smith", "email": "jane@example.test", "phone": null, "status": "ACTIVE", "department_id": null, "position_id": null, "joined_date": null, "created_at": "2026-11-04T00:00:00+00:00"}}
      * @response 401 {"error": {"code": "unauthenticated", "message": "Authentication is required."}}
+     * @response 403 {"error": {"code": "forbidden", "message": "This action is not permitted."}}
      * @response 403 {"error": {"code": "forbidden", "message": "This action is not permitted.", "details": {"fields": ["salary"]}}}
      * @response 404 {"error": {"code": "not_found", "message": "The resource was not found."}}
      * @response 409 {"error": {"code": "employee_email_taken", "message": "Another employee already uses this email."}}

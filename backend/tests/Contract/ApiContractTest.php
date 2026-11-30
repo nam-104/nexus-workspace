@@ -8,6 +8,7 @@ use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use Symfony\Component\HttpFoundation\Response;
 use Tests\Support\AuthFlow;
+use Tests\Support\Employees;
 use Tests\Support\Http;
 use Tests\Support\Mailbox;
 use Tests\Support\OpenApiSpec;
@@ -549,6 +550,80 @@ it('answers the position endpoints as documented', function () {
     $held = Fx::position($tenant, 'HELD');
     Fx::employee($tenant, 'E-held', null, $held);
     expectDocumented('DELETE', $one, Http::send('DELETE', "{$base}/{$held}", $writer));
+    expectDocumented('DELETE', $one, Http::send('DELETE', "{$base}/{$id}", $writer));
+})->group('contract');
+
+it('answers the employee write endpoints as documented', function () {
+    $world = ScopeFixtures::world();
+    $tenant = $world['tenant'];
+    $headers = fn (array $grants, ?string $own = null) => ['Authorization' => 'Bearer '.ScopeFixtures::token(ScopeFixtures::person($tenant, $own, $grants)), 'X-Tenant-ID' => $tenant];
+    $views = ['employee.salary.view', 'employee.contract.view', 'employee.personal_data.view'];
+    // The writer may change every group but may not read it back, so the answers carry the plain fields only; the
+    // viewer reads everything.
+    $writer = $headers(array_diff_key(Employees::ALL_GRANTS, array_flip($views)));
+    $viewer = $headers(Employees::ALL_GRANTS);
+    $creatorOnly = $headers(['employee.create' => 'TENANT', 'employee.update' => 'TENANT']);
+    $narrow = $headers(['employee.view' => 'DEPARTMENT', 'employee.update' => 'DEPARTMENT', 'employee.delete' => 'DEPARTMENT'], $world['emp']['E-sales1']);
+    $stranger = $headers([]);
+    $anonymous = ['X-Tenant-ID' => $tenant];
+    $missing = '0198a1c2-0000-7000-8000-0000000000ff';
+    $base = '/api/v1/employees';
+    $one = '/api/v1/employees/{employee_id}';
+    $status = '/api/v1/employees/{employee_id}/status';
+    $body = [...Employees::BODY, 'employee_code' => 'E-900'];
+
+    // POST /employees
+    $created = Http::send('POST', $base, $writer, $body);
+    expectDocumented('POST', $base, $created);
+    expect(itemFields($created->json('data')))->toBe(OpenApiSpec::dataFields('POST', $base, 201));
+    expectDocumented('POST', $base, Http::send('POST', $base, $anonymous, $body));
+    expectDocumented('POST', $base, Http::send('POST', $base, $stranger, $body));
+    expectDocumented('POST', $base, Http::send('POST', $base, $creatorOnly, $body));
+    expectDocumented('POST', $base, Http::send('POST', $base, $writer, $body));
+    expectDocumented('POST', $base, Http::send('POST', $base, $writer, [...$body, 'employee_code' => 'E-903', 'email' => 'not an email']));
+    expectDocumented('POST', $base, Http::send('POST', $base, $writer, [...$body, 'employee_code' => 'E-901', 'email' => 'other@example.test', 'national_id' => '222222222', 'department_id' => $missing]));
+    $id = (string) $created->json('data.id');
+
+    // GET /employees/{employee}
+    $shown = Http::send('GET', "{$base}/{$id}", $viewer);
+    expectDocumented('GET', $one, $shown);
+    expect(itemFields($shown->json('data')))->toBe(OpenApiSpec::dataFields('GET', $one, 200));
+    expectDocumented('GET', $one, Http::send('GET', "{$base}/{$id}", $anonymous));
+    expectDocumented('GET', $one, Http::send('GET', "{$base}/{$id}", $stranger));
+    expectDocumented('GET', $one, Http::send('GET', "{$base}/{$missing}", $viewer));
+    expectDocumented('GET', $one, Http::send('GET', "{$base}/{$world['emp']['E-support']}", $narrow));
+
+    // PATCH /employees/{employee}
+    $changed = Http::send('PATCH', "{$base}/{$id}", $writer, ['full_name' => 'Jane Smith']);
+    expectDocumented('PATCH', $one, $changed);
+    expect(itemFields($changed->json('data')))->toBe(OpenApiSpec::dataFields('PATCH', $one, 200));
+    expectDocumented('PATCH', $one, Http::send('PATCH', "{$base}/{$id}", $anonymous, ['full_name' => 'X']));
+    expectDocumented('PATCH', $one, Http::send('PATCH', "{$base}/{$id}", $stranger, ['full_name' => 'X']));
+    expectDocumented('PATCH', $one, Http::send('PATCH', "{$base}/{$missing}", $writer, ['full_name' => 'X']));
+    expectDocumented('PATCH', $one, Http::send('PATCH', "{$base}/{$world['emp']['E-support']}", $narrow, ['full_name' => 'X']));
+    expectDocumented('PATCH', $one, Http::send('PATCH', "{$base}/{$id}", $headers(['employee.update' => 'TENANT']), ['salary' => null]));
+    Fx::employee($tenant, 'E-other', null, null);
+    $other = (string) Http::send('POST', $base, $writer, [...$body, 'employee_code' => 'E-902', 'email' => 'second@example.test', 'national_id' => '111111111'])->json('data.id');
+    expectDocumented('PATCH', $one, Http::send('PATCH', "{$base}/{$id}", $writer, ['email' => 'second@example.test']));
+    expectDocumented('PATCH', $one, Http::send('PATCH', "{$base}/{$id}", $writer, ['full_name' => '']));
+    expectDocumented('PATCH', $one, Http::send('PATCH', "{$base}/{$id}", $writer, ['position_id' => $missing]));
+
+    // POST /employees/{employee}/status
+    $moved = Http::send('POST', "{$base}/{$id}/status", $writer, ['status' => 'LEAVE', 'reason' => 'Leave']);
+    expectDocumented('POST', $status, $moved);
+    expect(itemFields($moved->json('data')))->toBe(OpenApiSpec::dataFields('POST', $status, 200));
+    expectDocumented('POST', $status, Http::send('POST', "{$base}/{$id}/status", $anonymous, ['status' => 'LEAVE']));
+    expectDocumented('POST', $status, Http::send('POST', "{$base}/{$id}/status", $stranger, ['status' => 'LEAVE']));
+    expectDocumented('POST', $status, Http::send('POST', "{$base}/{$missing}/status", $writer, ['status' => 'LEAVE']));
+    expectDocumented('POST', $status, Http::send('POST', "{$base}/{$id}/status", $writer, ['status' => 'RETIRED']));
+
+    // DELETE /employees/{employee}
+    expectDocumented('DELETE', $one, Http::send('DELETE', "{$base}/{$id}", $anonymous));
+    expectDocumented('DELETE', $one, Http::send('DELETE', "{$base}/{$id}", $stranger));
+    expectDocumented('DELETE', $one, Http::send('DELETE', "{$base}/{$missing}", $writer));
+    expectDocumented('DELETE', $one, Http::send('DELETE', "{$base}/{$world['emp']['E-support']}", $narrow));
+    Fx::membership($tenant, Fx::user(), 'ACTIVE', $other);
+    expectDocumented('DELETE', $one, Http::send('DELETE', "{$base}/{$other}", $writer));
     expectDocumented('DELETE', $one, Http::send('DELETE', "{$base}/{$id}", $writer));
 })->group('contract');
 

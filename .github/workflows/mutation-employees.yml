@@ -1,0 +1,162 @@
+name: Mutation tests (employees)
+
+# Infection on the confidential-data code of P2-03: app/Shared/Security (keyring, cast, blind index) and the HRM
+# code that guards the fields (app/Modules/HRM/Application/Employees, app/Modules/HRM/Domain). Like the other two
+# mutation jobs it is slow, so not on every push: by hand and once when this file or its config changes, and apart from
+# mutation.yml so that running it does not run the authorization job again. MIN_MSI is the floor of the mutation score:
+# 70 (docs/plan/00-nguyen-tac-va-kiem-thu.md); the first measured score goes to docs/evidence/P2-03/index.md.
+
+on:
+  workflow_dispatch:
+    inputs:
+      min_msi:
+        description: Minimum mutation score (percent); the run fails below it
+        required: false
+        default: '70'
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/mutation-employees.yml
+      - backend/infection.employees.json5
+      - backend/infection/**
+
+concurrency:
+  group: mutation-employees-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  mutation:
+    name: Infection (employees)
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    defaults:
+      run:
+        working-directory: backend
+
+    # Throwaway database for this job only (not a real secret).
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: nexus_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+      # Same image as docker-compose.yml: cache and queue tests run on a real Redis, never on a stand-in.
+      redis:
+        image: redis:8
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+
+      # Same pooler as docker-compose.yml; it only authenticates the three application roles (docs/database/provisioning.md).
+      pgbouncer:
+        image: edoburu/pgbouncer
+        env:
+          DB_HOST: postgres
+          DB_PORT: 5432
+          DB_USER: pgbouncer_auth
+          DB_PASSWORD: ci-pgbouncer-auth-password
+          AUTH_USER: pgbouncer_auth
+          AUTH_QUERY: SELECT usename, passwd FROM pgbouncer.get_auth($1)
+          ADMIN_USERS: pgbouncer_auth
+          POOL_MODE: transaction
+          AUTH_TYPE: scram-sha-256
+          LISTEN_PORT: 6432
+          MAX_PREPARED_STATEMENTS: 100
+        ports:
+          - 6432:6432
+
+    # Throwaway credentials for this job's own database; the three application roles are created by
+    # scripts/provision-db.sh below.
+    env:
+      DB_HOST: 127.0.0.1
+      DB_PORT: 5432
+      DB_POOL_PORT: 6432
+      DB_USERNAME: nexus_app
+      DB_PASSWORD: ci-app-password
+      DB_MIGRATE_USERNAME: nexus_owner
+      DB_MIGRATE_PASSWORD: ci-owner-password
+      DB_ADMIN_USERNAME: nexus_rls_bypass
+      DB_ADMIN_PASSWORD: ci-admin-password
+      NEXUS_REQUIRE_POOL: 1
+      NEXUS_REQUIRE_REDIS: 1
+      REDIS_HOST: 127.0.0.1
+      REDIS_PORT: 6379
+      # Throwaway data keys for this job (not real secrets): without them the encryption code under test has no key.
+      DATA_KEY_V1: dGVzdC1vbmx5LWRhdGEta2V5LXYxISEhISEhISEhISE=
+      DATA_KEY_CURRENT: 1
+      BLIND_INDEX_KEY_V1: dGVzdC1vbmx5LWluZGV4LWtleS12MSEhISEhISEhISE=
+      BLIND_INDEX_KEY_CURRENT: 1
+
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.5'
+          extensions: pdo_pgsql, pgsql, mbstring, intl, sodium, zip, curl, fileinfo, gd
+          coverage: pcov
+          tools: composer:v2
+
+      - name: Cache Composer packages
+        uses: actions/cache@v5
+        with:
+          path: ~/.composer/cache
+          key: composer-${{ hashFiles('backend/composer.lock') }}
+          restore-keys: composer-
+
+      - name: Install dependencies
+        run: composer install --no-interaction --prefer-dist --no-progress
+
+      - name: Prepare environment
+        run: |
+          cp .env.example .env
+          php artisan key:generate
+
+      - name: Provision database roles
+        working-directory: .
+        env:
+          PGHOST: 127.0.0.1
+          PGPORT: 5432
+          PGUSER: postgres
+          PGPASSWORD: postgres
+          NEXUS_DATABASES: nexus_test
+          NEXUS_OWNER_PASSWORD: ${{ env.DB_MIGRATE_PASSWORD }}
+          NEXUS_APP_PASSWORD: ${{ env.DB_PASSWORD }}
+          NEXUS_ADMIN_PASSWORD: ${{ env.DB_ADMIN_PASSWORD }}
+          PGBOUNCER_AUTH_PASSWORD: ci-pgbouncer-auth-password
+        run: bash scripts/provision-db.sh
+
+      - name: Infection (employees, report)
+        env:
+          MIN_MSI: ${{ inputs.min_msi || '70' }}
+        run: >
+          vendor/bin/infection
+          --configuration=infection.employees.json5
+          --threads=1
+          --show-mutations
+          --min-msi=${MIN_MSI}
+          --min-covered-msi=${MIN_MSI}
+          --no-progress
+          --log-verbosity=all
+          --debug
+
+      - name: Upload the mutation log
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: infection-employees
+          path: backend/storage/logs/infection-employees*.log
+          if-no-files-found: ignore

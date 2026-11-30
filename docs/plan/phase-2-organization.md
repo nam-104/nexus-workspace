@@ -8,7 +8,7 @@ Mục tiêu: cây phòng ban, vị trí, hồ sơ nhân viên, team (mở khoá 
 | :-: | :--- | :--- | :-: | :--- |
 | P2-01 | API phòng ban (cây) | Gate P1 | Xong local, chờ CI | [bằng chứng](../evidence/P2-01/index.md) (nhánh `feature/p2-01-departments`, chưa push) |
 | P2-02 | Vị trí (positions) | P2-01 | Xong local, chờ CI | [bằng chứng](../evidence/P2-02/index.md) (nhánh `feature/p2-02-positions`, nối từ P2-01, chưa push) |
-| P2-03 | API nhân viên | P2-01, P2-02 | Chưa làm | |
+| P2-03 | API nhân viên | P2-01, P2-02 | Xong local, chờ CI (Infection chưa chạy) | [bằng chứng](../evidence/P2-03/index.md) (nhánh `feature/p2-03-employees`, nối từ P2-02, chưa push) |
 | P2-04 | Team và scope `TEAM` | P2-03 | Chưa làm | |
 | P2-05 | Mời và chấp nhận thành viên | P2-03 | Chưa làm | |
 | P2-06 | Liên kết User - Employee | P2-05 | Chưa làm | |
@@ -35,7 +35,7 @@ Mục tiêu: cây phòng ban, vị trí, hồ sơ nhân viên, team (mở khoá 
 - **Kiểm tra chéo:** migration mới không làm hỏng `employees` và factory (P1-04); `db`, `rls`.
 - **Xong khi:** danh sách bắt buộc mục 6 đạt cho bảng mới.
 
-### P2-03 · API nhân viên — `Chưa làm`
+### P2-03 · API nhân viên — `Xong local, chờ CI`
 - **Phụ thuộc:** P2-01, P2-02.
 - **Từ P2-02:** khi gán `position_id` cho nhân viên phải kiểm vị trí chưa xoá mềm; vị trí chỉ xoá được khi không còn nhân viên giữ (`PositionOccupancy::isHeld`). Cột `employees.position_id` đã có (nullable, composite FK), chưa có API gán.
 - **Từ P2-01:** khi gán nhân viên vào phòng ban phải kiểm phòng ban chưa xoá mềm (khoá ngoại không tự chặn); phòng ban đã xoá mềm chỉ khi không còn nhân viên chưa xoá (`DepartmentOccupancy::hasEmployees`).
@@ -43,6 +43,7 @@ Mục tiêu: cây phòng ban, vị trí, hồ sơ nhân viên, team (mở khoá 
 - **Kiểm tra task:** CRUD; mỗi scope trả đúng tập nhân viên; cột nhạy cảm lưu dạng mã hoá trong DB (đọc thẳng DB không thấy bản rõ) và chỉ role có quyền mới thấy bản rõ qua API; email trùng trong tenant xử lý đúng; phân trang và `COUNT()` đúng theo scope.
 - **Kiểm tra chéo:** `scope`, `rbac` (role mặc định ở P1-12 cần có quyền `employee.*` hợp lý), `rls`, `tenant`; API tạo tenant (P1-12) không bị hỏng.
 - **Xong khi:** Infection cho phần mã hoá và phân quyền trường ≥ 70%.
+- **Tình trạng (30/11/2026):** mọi bước làm xong và đạt trên máy local (backend 1352 test qua; 43 phép làm hỏng có chủ đích đều bị bắt); **chưa có điểm Infection** vì chỉ chạy được ở CI (`mutation-employees.yml`, Run workflow). Chi tiết, các điểm lệch so với thiết kế (đặc biệt: quyền mặc định của Admin và Member **đã đổi**) và đo `filter[q]` ở [bằng chứng](../evidence/P2-03/index.md).
 
 ### P2-04 · Team và scope `TEAM` — `Chưa làm`
 - **Phụ thuộc:** P2-03.

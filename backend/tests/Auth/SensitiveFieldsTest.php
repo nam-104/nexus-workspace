@@ -25,6 +25,9 @@ use Tests\Support\TenantRun;
 
 const SENSITIVE = ['salary', 'contract_number', 'national_id'];
 
+/** Someone who may see all three groups, in a role of the workspace's own: no built-in role but Owner has them (P2-03). */
+const SENSITIVE_GRANTS = ['employee.salary.view' => 'TENANT', 'employee.contract.view' => 'TENANT', 'employee.personal_data.view' => 'TENANT'];
+
 /**
  * @return array<string, mixed>
  */
@@ -118,7 +121,9 @@ it('shows each sensitive field only to whoever holds its permission for the whol
     expect(sensitiveShown($response))->toBe($shown);
 })->with([
     'owner' => ['', [], true, SENSITIVE],
-    'admin' => ['admin', [], false, SENSITIVE],
+    // Admin holds no confidential permission by default since P2-03; with a role that grants them it sees all three.
+    'admin' => ['admin', [], false, []],
+    'admin, plus a role that grants all three groups' => ['admin', SENSITIVE_GRANTS, false, SENSITIVE],
     // The built-in Member role sees its own salary only (OWN). These records are arrays that cannot say whose they are,
     // so a narrow scope hides the field; real employee rows are in ScopedSensitiveFieldsTest (P1-11).
     'member' => ['member', [], false, []],
@@ -135,7 +140,7 @@ it('shows each sensitive field only to whoever holds its permission for the whol
 it('leaves the field out, not null, and keeps a null the caller may see', function () {
     $tenant = sensitiveWorkspace();
     [, $member] = sensitiveViewer($tenant, ['member']);
-    [, $admin] = sensitiveViewer($tenant, ['admin']);
+    [, $admin] = sensitiveViewer($tenant, ['admin'], SENSITIVE_GRANTS);
 
     sensitiveGet($member, $tenant, '/api/test/sensitive/one')->assertOk()->assertJsonMissingPath('data.salary');
     sensitiveGet($admin, $tenant, '/api/test/sensitive/no-salary')->assertOk()->assertJsonPath('data.salary', null);
@@ -147,7 +152,7 @@ it('leaves the field out, not null, and keeps a null the caller may see', functi
 it('drops the fields from every row of a collection and of a paged list', function (string $uri) {
     $tenant = sensitiveWorkspace();
     [, $member] = sensitiveViewer($tenant, ['member']);
-    [, $admin] = sensitiveViewer($tenant, ['admin']);
+    [, $admin] = sensitiveViewer($tenant, ['admin'], SENSITIVE_GRANTS);
 
     $hidden = sensitiveGet($member, $tenant, "{$uri}?rows=3")->assertOk()->assertJsonCount(3, 'data');
     $shown = sensitiveGet($admin, $tenant, "{$uri}?rows=3")->assertOk()->assertJsonCount(3, 'data');
@@ -211,7 +216,7 @@ it('shows nothing sensitive without a workspace or a signed-in person', function
 
 it('checks the cookie session of the web app the same way', function () {
     $tenant = sensitiveWorkspace();
-    [$admin] = sensitiveViewer($tenant, ['admin']);
+    [$admin] = sensitiveViewer($tenant, ['admin'], SENSITIVE_GRANTS);
     [$member] = sensitiveViewer($tenant, ['member']);
 
     AuthFlow::reset();
@@ -228,18 +233,22 @@ it('follows a change of roles on the very next request', function () {
     [$user, $token] = sensitiveViewer($tenant, ['member']);
     expect(sensitiveShown(sensitiveGet($token, $tenant, '/api/test/sensitive/one')))->toBe([]);
 
-    $admin = (string) Fx::db()->table('roles')->where('tenant_id', $tenant)->where('code', 'admin')->value('id');
-    TenantRun::as($tenant, fn () => UserRole::query()->create(['user_id' => $user->id, 'role_id' => $admin]));
+    // A role of the workspace's own that grants the three groups: no built-in role but Owner does since P2-03.
+    $granting = Fx::role($tenant, 'granting');
+    foreach (SENSITIVE_GRANTS as $permission => $scope) {
+        Fx::db()->table('role_permissions')->insert(['tenant_id' => $tenant, 'role_id' => $granting, 'data_scope' => $scope, 'permission_id' => Fx::db()->table('permissions')->where('action', $permission)->value('id')]);
+    }
+    TenantRun::as($tenant, fn () => UserRole::query()->create(['user_id' => $user->id, 'role_id' => $granting]));
     expect(sensitiveShown(sensitiveGet($token, $tenant, '/api/test/sensitive/one')))->toBe(SENSITIVE);
 
-    TenantRun::as($tenant, fn () => UserRole::query()->where('user_id', $user->id)->where('role_id', $admin)->get()->each->delete());
+    TenantRun::as($tenant, fn () => UserRole::query()->where('user_id', $user->id)->where('role_id', $granting)->get()->each->delete());
     expect(sensitiveShown(sensitiveGet($token, $tenant, '/api/test/sensitive/one')))->toBe([]);
 })->group('auth', 'rbac', 'sec');
 
 it('uses the permissions of the workspace named by the request', function () {
     $tenant = sensitiveWorkspace();
     $other = sensitiveWorkspace();
-    [$user, $token] = sensitiveViewer($tenant, ['admin']);
+    [$user, $token] = sensitiveViewer($tenant, ['admin'], SENSITIVE_GRANTS);
     Fx::membership($other, $user->id);
     Fx::db()->table('user_roles')->insert(['tenant_id' => $other, 'user_id' => $user->id, 'role_id' => Fx::db()->table('roles')->where('tenant_id', $other)->where('code', 'member')->value('id')]);
 
@@ -259,7 +268,7 @@ it('refuses a resource that guards a field it does not have, or with a permissio
 it('does not carry one workspace or person over to another within the same request', function () {
     $tenant = sensitiveWorkspace();
     $other = sensitiveWorkspace();
-    [$admin, $token] = sensitiveViewer($tenant, ['admin']);
+    [$admin, $token] = sensitiveViewer($tenant, ['admin'], SENSITIVE_GRANTS);
     Fx::membership($other, $admin->id);
     [$member] = sensitiveViewer($tenant, ['member']);
     // No tenant middleware: a route about several workspaces runs in each of them in turn.

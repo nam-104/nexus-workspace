@@ -108,13 +108,14 @@ it('follows the roles of a member: admin, member, and the union of several, the 
     customRole($tenant, 'hr', ['employee.view' => 'DEPARTMENT', 'employee.salary.view' => 'DEPARTMENT']);
     $both = memberWithRoles($tenant, ['member', 'hr']);
 
-    expect(scopeIn($tenant, $admin, 'employee.salary.update'))->toBe(DataScope::Tenant)
+    expect(scopeIn($tenant, $admin, 'employee.update'))->toBe(DataScope::Tenant)
+        ->and(scopeIn($tenant, $admin, 'employee.salary.update'))->toBeNull()
         ->and(scopeIn($tenant, $member, 'employee.view'))->toBe(DataScope::Own)
         ->and(scopeIn($tenant, $member, 'employee.update'))->toBeNull()
         ->and(scopeIn($tenant, $member, 'role.view'))->toBeNull()
         ->and(scopeIn($tenant, $both, 'employee.view'))->toBe(DataScope::Department)
         ->and(scopeIn($tenant, $both, 'employee.salary.view'))->toBe(DataScope::Department)
-        ->and(scopeIn($tenant, $both, 'employee.contract.view'))->toBe(DataScope::Own)
+        ->and(scopeIn($tenant, $both, 'employee.contract.view'))->toBeNull()
         ->and(scopeIn($tenant, $both, 'workspace.view'))->toBe(DataScope::Tenant)
         ->and(TenantRun::as($tenant, fn () => app(PermissionChecker::class)->allows($both, 'employee.update')))->toBeFalse()
         ->and(TenantRun::as($tenant, fn () => app(PermissionChecker::class)->allows($both, 'employee.view')))->toBeTrue();

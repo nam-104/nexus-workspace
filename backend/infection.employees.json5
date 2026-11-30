@@ -1,0 +1,29 @@
+{
+    "$schema": "vendor/infection/infection/resources/schema.json",
+    // The confidential-data code of P2-03, for the mutation job (.github/workflows/mutation-employees.yml): the keyring,
+    // the cast and the blind index (app/Shared/Security), and what guards the fields of an employee (the use cases, the
+    // 403 guard, the scope checks, the search and the read audit). No --group option: Infection picks the tests by coverage.
+    "source": {
+        "directories": [
+            "app/Shared/Security",
+            "app/Shared/Support/Normalizers",
+            "app/Modules/HRM/Application/Employees",
+            "app/Modules/HRM/Domain"
+        ]
+    },
+    "logs": {
+        "text": "storage/logs/infection-employees.log",
+        "summary": "storage/logs/infection-employees-summary.log"
+    },
+    // The tests are Pest tests: Infection starts them through a small script (see its comment), not plain phpunit.
+    "phpUnit": {
+        "customPath": "infection/phpunit-through-pest.php"
+    },
+    // The tests use a real PostgreSQL, so many take long; a mutant whose tests exceed this is skipped and not counted
+    // as missed (see infection.authorization.json5).
+    "timeout": 120,
+    "threads": 1,
+    "mutators": {
+        "@default": true
+    }
+}

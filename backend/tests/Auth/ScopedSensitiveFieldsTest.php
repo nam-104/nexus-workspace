@@ -84,7 +84,7 @@ it('decides each field by its own permission and scope', function () {
         ->and(scopedRowsShowing($response, 'national_id'))->toHaveCount(7);
 })->group('auth', 'scope', 'rbac', 'sec');
 
-it('gives the built-in Member role its own salary, contract and personal data, and nobody else\'s', function () {
+it('gives the built-in Member role no salary, contract or personal data at all (P2-03)', function () {
     $world = ScopeFixtures::world();
     $person = ScopeFixtures::person($world['tenant'], $world['emp']['E-north'], []);
     TenantRun::as($world['tenant'], fn () => app(ProvisionSystemRoles::class)());
@@ -94,7 +94,7 @@ it('gives the built-in Member role its own salary, contract and personal data, a
     $response = Http::send('GET', '/api/test/scoped-sensitive', ['Authorization' => 'Bearer '.ScopeFixtures::token($person), 'X-Tenant-ID' => $world['tenant']])->assertOk();
 
     foreach (['salary', 'contract_number', 'national_id'] as $field) {
-        expect(scopedRowsShowing($response, $field))->toBe(['E-north'], $field);
+        expect(scopedRowsShowing($response, $field))->toBe([], $field);
     }
 })->group('auth', 'scope', 'rbac', 'sec');
 

@@ -37,12 +37,30 @@ it('gives a data scope only to business data permissions', function () {
     }
 })->group('rbac');
 
-it('gives Admin every permission for the whole workspace and never lists the owner', function () {
+/** Held by no built-in role but Owner (P2-03): a workspace gives them out by hand, in a role of its own. */
+const CONFIDENTIAL_EMPLOYEE_PERMISSIONS = [
+    'employee.salary.view', 'employee.salary.update',
+    'employee.contract.view', 'employee.contract.update',
+    'employee.personal_data.view', 'employee.personal_data.update',
+];
+
+it('gives Admin every permission for the whole workspace but the confidential ones, and never lists the owner', function () {
     foreach (PermissionCatalog::all() as $definition) {
-        expect($definition->defaultFor(SystemRole::Admin))->toBe(DataScope::Tenant, $definition->code)
+        $expected = in_array($definition->code, CONFIDENTIAL_EMPLOYEE_PERMISSIONS, true) ? null : DataScope::Tenant;
+
+        expect($definition->defaultFor(SystemRole::Admin))->toBe($expected, $definition->code)
             ->and($definition->defaultFor(SystemRole::Owner))->toBeNull();
     }
 })->group('rbac');
+
+it('gives no built-in role the salary, contract and personal data of employees', function () {
+    foreach (CONFIDENTIAL_EMPLOYEE_PERMISSIONS as $code) {
+        $definition = PermissionCatalog::find($code);
+
+        expect($definition)->not->toBeNull()
+            ->and($definition?->defaults)->toBe([], $code);
+    }
+})->group('rbac', 'sec');
 
 it('gives Member only viewing permissions, data ones about its own records', function () {
     $member = [];
@@ -58,9 +76,6 @@ it('gives Member only viewing permissions, data ones about its own records', fun
         'department.view' => DataScope::Own,
         'position.view' => DataScope::Tenant,
         'employee.view' => DataScope::Own,
-        'employee.salary.view' => DataScope::Own,
-        'employee.contract.view' => DataScope::Own,
-        'employee.personal_data.view' => DataScope::Own,
     ]);
 })->group('rbac');
 

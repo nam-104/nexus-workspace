@@ -29,10 +29,19 @@ const MATRIX_PERMISSIONS = [
     'audit.view',
 ];
 
+/**
+ * What no built-in role but Owner holds (P2-03): salary, contract and personal data of employees. A workspace hands them
+ * out by hand, in a role of its own, and only someone who holds them can.
+ */
+const MATRIX_OWNER_ONLY = [
+    'employee.salary.view', 'employee.salary.update',
+    'employee.contract.view', 'employee.contract.update',
+    'employee.personal_data.view', 'employee.personal_data.update',
+];
+
 /** What the built-in Member role may do (its scope, OWN or TENANT, does not matter to a route: holding it does). */
 const MATRIX_MEMBER_ALLOWED = [
     'workspace.view', 'member.view', 'department.view', 'position.view', 'employee.view',
-    'employee.salary.view', 'employee.contract.view', 'employee.personal_data.view',
 ];
 
 /** A workspace's own role, with narrower scopes on purpose: a route asks whether the permission is held, not how far. */
@@ -110,7 +119,8 @@ it('lets each kind of person through exactly the routes of the permissions they 
         default => matrixPerson($tenant), // no role
     };
     $allowed = match ($who) {
-        'owner', 'admin' => MATRIX_PERMISSIONS,
+        'owner' => MATRIX_PERMISSIONS,
+        'admin' => array_values(array_diff(MATRIX_PERMISSIONS, MATRIX_OWNER_ONLY)),
         'member' => MATRIX_MEMBER_ALLOWED,
         'custom role' => array_keys(MATRIX_CUSTOM_GRANTS),
         default => [], // no role
@@ -134,9 +144,11 @@ it('lets each kind of person through exactly the routes of the permissions they 
     expect($wrong)->toBe([]);
 })->with(['owner', 'admin', 'member', 'custom role', 'no role'])->group('auth', 'rbac', 'sec');
 
-it('counts the matrix: 31 for the owner and admin, 8 for a member, 4 for the custom role', function () {
+it('counts the matrix: 31 for the owner, 25 for an admin, 5 for a member, 4 for the custom role', function () {
     expect(count(MATRIX_PERMISSIONS))->toBe(31)
-        ->and(count(MATRIX_MEMBER_ALLOWED))->toBe(8)
+        ->and(count(MATRIX_OWNER_ONLY))->toBe(6)
+        ->and(count(array_diff(MATRIX_PERMISSIONS, MATRIX_OWNER_ONLY)))->toBe(25)
+        ->and(count(MATRIX_MEMBER_ALLOWED))->toBe(5)
         ->and(count(MATRIX_CUSTOM_GRANTS))->toBe(4)
         ->and(array_diff(MATRIX_MEMBER_ALLOWED, MATRIX_PERMISSIONS))->toBe([])
         ->and(array_diff(array_keys(MATRIX_CUSTOM_GRANTS), MATRIX_PERMISSIONS))->toBe([]);
