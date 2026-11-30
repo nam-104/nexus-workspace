@@ -3,6 +3,7 @@
 namespace App\Modules\Tenant\Infrastructure\Providers;
 
 use App\Modules\Tenant\Infrastructure\Persistence\Models\Tenant;
+use App\Modules\Tenant\Infrastructure\Services\EloquentEmployeeMembership;
 use App\Modules\Tenant\Infrastructure\Services\EloquentMemberEmployee;
 use App\Modules\Tenant\Infrastructure\Services\EloquentMembershipVerifier;
 use App\Modules\Tenant\Infrastructure\Services\EloquentTenantLister;
@@ -12,6 +13,7 @@ use App\Modules\Tenant\Presentation\Console\E2eSeedCommand;
 use App\Modules\Tenant\Presentation\Console\GrantPlatformAdminCommand;
 use App\Modules\Tenant\Presentation\Console\PerfSeedCommand;
 use App\Modules\Tenant\Presentation\Console\RevokePlatformAdminCommand;
+use App\Shared\Contracts\EmployeeMembership;
 use App\Shared\Contracts\MemberEmployee;
 use App\Shared\Contracts\MembershipVerifier;
 use App\Shared\Contracts\TenantLister;
@@ -31,6 +33,7 @@ class ModuleServiceProvider extends ServiceProvider
         $this->app->bind(MembershipVerifier::class, EloquentMembershipVerifier::class);
         $this->app->bind(TenantLister::class, EloquentTenantLister::class);
         $this->app->bind(MemberEmployee::class, EloquentMemberEmployee::class);
+        $this->app->bind(EmployeeMembership::class, EloquentEmployeeMembership::class);
     }
 
     public function boot(): void

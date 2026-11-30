@@ -143,7 +143,7 @@ final class ManageDepartments
     /** One structural change at a time per workspace. */
     private function lockTree(): void
     {
-        DB::statement('SELECT pg_advisory_xact_lock(hashtext(?))', ['departments:'.app('current_tenant_id')]);
+        DepartmentTreeLock::acquire();
     }
 
     private static function parentNotFound(): BusinessException

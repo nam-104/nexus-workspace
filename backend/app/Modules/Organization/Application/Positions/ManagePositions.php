@@ -76,17 +76,25 @@ final class ManagePositions
     }
 
     /**
-     * Soft-deletes a position nobody holds. Its code is free again afterwards.
+     * Soft-deletes a position nobody holds. Its code is free again afterwards. The row is locked for update before
+     * anyone is counted: giving an employee this position takes the same row for share (PositionRegistry), so a delete
+     * and a gift are one after the other and an employee is never left holding a deleted position. A position that was
+     * deleted in the meantime is left alone.
      */
     public function delete(Position $position): void
     {
         DB::transaction(function () use ($position): void {
-            if ($this->occupancy->isHeld($position->id)) {
+            $locked = Position::query()->whereKey($position->id)->lockForUpdate()->first();
+            if ($locked === null) {
+                return;
+            }
+
+            if ($this->occupancy->isHeld($locked->id)) {
                 throw new BusinessException('position_in_use', 'People still hold this position. Give them another position first.', 409);
             }
 
-            $position->delete();
-            $this->audit->record('position.deleted', 'position', $position->id, ['name' => $position->name, 'code' => $position->code, 'level' => $position->level]);
+            $locked->delete();
+            $this->audit->record('position.deleted', 'position', $locked->id, ['name' => $locked->name, 'code' => $locked->code, 'level' => $locked->level]);
         });
     }
 
