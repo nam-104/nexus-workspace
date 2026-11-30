@@ -81,6 +81,14 @@ CREATE TABLE employees (
     phone VARCHAR(50),
     status VARCHAR(50) NOT NULL DEFAULT 'ACTIVE' CHECK (status IN ('ACTIVE', 'LEAVE', 'TERMINATED')),
     joined_date DATE,
+    -- Confidential (P2-03): ciphertext written by the application (v<key version>:<base64>), never a plain value.
+    salary TEXT,
+    contract TEXT,
+    national_id TEXT,
+    national_id_index VARCHAR(80), -- blind index (HMAC) of the national id, exact lookup and uniqueness only
+    date_of_birth TEXT,
+    address TEXT,
+    bank_account TEXT,
     created_at TIMESTAMP(6) WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP(6) WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
     deleted_at TIMESTAMP(6) WITH TIME ZONE,
@@ -89,6 +97,8 @@ CREATE TABLE employees (
     CONSTRAINT fk_employees_position FOREIGN KEY (tenant_id, position_id) REFERENCES positions(tenant_id, id)
 );
 CREATE UNIQUE INDEX uq_employees_code ON employees (tenant_id, employee_code) WHERE deleted_at IS NULL;
+CREATE UNIQUE INDEX uq_employees_email ON employees (tenant_id, lower(email)) WHERE deleted_at IS NULL;
+CREATE UNIQUE INDEX uq_employees_national_id ON employees (tenant_id, national_id_index) WHERE deleted_at IS NULL AND national_id_index IS NOT NULL;
 CREATE INDEX idx_employees_tenant_department ON employees (tenant_id, department_id);
 CREATE INDEX idx_employees_tenant_position ON employees (tenant_id, position_id);
 CREATE INDEX idx_employees_user ON employees (user_id);

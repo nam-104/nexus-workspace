@@ -26,8 +26,11 @@ Quy tắc: dữ liệu Confidential và Sensitive **không** được bảo vệ
 | `users.email` | Internal | Giữ rõ (là định danh đăng nhập), unique |
 | `users.password_hash` | Sensitive | Argon2id (mục 4), không bao giờ vào response/log |
 | `tenants.*`, `departments.*` | Internal | Cách ly tenant |
-| `employees.email`, `employees.phone` | Internal | Giữ rõ, có index theo tenant |
-| `employees` cột lương, CCCD, hợp đồng, tài khoản ngân hàng (thêm ở Phase 2 và 6) | Confidential | Mã hoá ứng dụng, permission riêng, blind index nếu cần tìm chính xác |
+| `employees.email`, `employees.phone` | Internal | Giữ rõ; `email` duy nhất trong workspace (không phân biệt hoa thường) |
+| `employees.salary` | Confidential | Mã hoá ứng dụng (JSON `{amount, currency}`), quyền `employee.salary.view/update`, audit đọc và ghi (P2-03) |
+| `employees.contract` | Confidential | Mã hoá ứng dụng (JSON), quyền `employee.contract.view/update`, audit đọc và ghi (P2-03) |
+| `employees.national_id` | Confidential | Mã hoá ứng dụng, quyền `employee.personal_data.view/update`; **blind index** `national_id_index` (HMAC gắn `tenant_id`, khoá riêng) để tìm đúng giá trị và giữ duy nhất trong workspace (P2-03) |
+| `employees.date_of_birth`, `employees.address`, `employees.bank_account` | Confidential | Mã hoá ứng dụng, quyền `employee.personal_data.view/update`, audit đọc và ghi (P2-03) |
 | `personal_access_tokens.token` | Sensitive | Sanctum lưu hash; hiện token đúng một lần lúc tạo |
 | Secret webhook, khoá cổng thanh toán (Phase 5) | Sensitive | Mã hoá có thể giải mã, che khi hiển thị |
 
@@ -58,7 +61,7 @@ employee.personal_data.view / update
 Quy ước đặt tên: `<đối tượng>.<hành động>` hoặc `<đối tượng>.<nhóm dữ liệu>.<hành động>`. Mỗi permission nhạy cảm cũng có `data_scope`, và API trả về **không có** trường nhạy cảm (không phải trả rỗng) khi thiếu permission tương ứng.
 
 - **Đọc:** API Resource có trường nhạy cảm kế thừa `App\Shared\Http\Resources\GuardedResource` và khai báo từng trường cần quyền nào; trường bị bỏ khỏi response khi người gọi không được xem. Test kiến trúc bắt Resource trả về trường có tên nhạy cảm (lương, hợp đồng, CCCD, ngân hàng, ngày sinh...) mà không khai báo. Token tích hợp không bao giờ thấy trường nhạy cảm. Quyền ở scope hẹp (`OWN`, `DEPARTMENT`) hiện trường trên đúng các bản ghi scope đó với tới (`DataScopeFilter::covers`, P1-11); bản ghi không cho biết là của ai (không phải `ScopedRecord`) chỉ hiện với scope `TENANT`: thà ẩn nhầm còn hơn lộ nhầm.
-- **Ghi:** body gửi trường nhạy cảm mà thiếu quyền `.update` tương ứng thì trả 403 `forbidden`, không lặng lẽ bỏ qua (làm cùng API nhân viên, P2-03).
+- **Ghi:** body gửi trường nhạy cảm mà thiếu quyền `.update` tương ứng thì trả 403 `forbidden`, không lặng lẽ bỏ qua (làm cùng API nhân viên, P2-03). Quyết định theo **khoá có mặt trong body** (kể cả `null`, rỗng, sai kiểu), không theo giá trị, và chạy **trước** kiểm tra dữ liệu (422): người không có quyền không nhận được 422 mô tả định dạng của trường họ không được chạm. Thứ tự đầy đủ ở [p2-03-employees-ke-hoach.md](../plan/p2-03-employees-ke-hoach.md), mục 4.4.
 - **Chưa phủ:** xuất file, log, ví dụ trong tài liệu OpenAPI, thông báo lỗi; mỗi tính năng tương ứng tự kiểm khi làm.
 
 Xác thực: Sanctum, mô hình theo [00-nguyen-tac-va-kiem-thu.md](../plan/00-nguyen-tac-va-kiem-thu.md) mục 2. Header `X-Tenant-ID` chỉ là yêu cầu chọn tenant, không phải bằng chứng quyền.
