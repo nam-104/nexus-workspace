@@ -67,7 +67,7 @@ it('shows only the fields of the resource, never the account behind an employee'
     $employee = listAs($token, $world['tenant'], EMPLOYEES_URI.'?filter[department_id]='.$world['dept']['HQ'])->assertOk()->json('data.0');
     $department = listAs($token, $world['tenant'], DEPARTMENTS_URI.'?filter[code]=HQ')->assertOk()->json('data.0');
 
-    expect(array_keys($employee))->toBe(['id', 'employee_code', 'full_name', 'email', 'phone', 'status', 'department_id', 'joined_date', 'created_at'])
+    expect(array_keys($employee))->toBe(['id', 'employee_code', 'full_name', 'email', 'phone', 'status', 'department_id', 'position_id', 'joined_date', 'created_at'])
         ->and(array_keys($department))->toBe(['id', 'parent_id', 'name', 'code', 'created_at'])
         ->and($employee['department_id'])->toBe($world['dept']['HQ'])
         ->and($department['parent_id'])->toBeNull();

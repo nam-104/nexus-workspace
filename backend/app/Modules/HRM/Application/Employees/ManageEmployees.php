@@ -48,7 +48,7 @@ final class ManageEmployees
             $this->assertFree($data['employee_code'], $data['email'], null);
 
             try {
-                $employee = Employee::query()->create(self::attributes($data));
+                $employee = Employee::query()->create(self::attributes($data))->refresh();
             } catch (QueryException $e) {
                 throw self::conflict($e) ?? $e;
             }

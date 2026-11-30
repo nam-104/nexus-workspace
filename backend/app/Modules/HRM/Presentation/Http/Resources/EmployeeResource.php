@@ -7,11 +7,11 @@ use App\Shared\Http\Resources\GuardedResource;
 use Illuminate\Http\Request;
 
 /**
- * An employee. The columns of today (code, name, work email and phone, status, department, joined date) are not
- * sensitive: which rows a caller sees is decided by the data scope of the list. Salary, contract and personal data come
- * with Phase 2 and 6; each is added to fields() and named in guardedFields() with its permission
- * (employee.salary.view, employee.contract.view, employee.personal_data.view), and the architecture test fails the
- * resource until it is. user_id (the back-reference to the account) is never shown.
+ * An employee. Code, name, work email and phone, status, department, position and joined date are not sensitive: which
+ * rows a caller sees is decided by the data scope of the list. Salary, contract and personal data are confidential and
+ * guarded by employee.salary.view, employee.contract.view and employee.personal_data.view; a caller who may not see one
+ * gets a response without that field at all, and the response that does show one is audited by ConfidentialReadAudit.
+ * user_id (the back-reference to the account) and national_id_index are never shown.
  *
  * @property Employee $resource
  */
@@ -19,7 +19,14 @@ class EmployeeResource extends GuardedResource
 {
     protected function guardedFields(): array
     {
-        return [];
+        return [
+            'salary' => 'employee.salary.view',
+            'contract' => 'employee.contract.view',
+            'national_id' => 'employee.personal_data.view',
+            'date_of_birth' => 'employee.personal_data.view',
+            'address' => 'employee.personal_data.view',
+            'bank_account' => 'employee.personal_data.view',
+        ];
     }
 
     protected function fields(Request $request): array
@@ -34,7 +41,14 @@ class EmployeeResource extends GuardedResource
             'phone' => $employee->phone,
             'status' => $employee->status,
             'department_id' => $employee->department_id,
+            'position_id' => $employee->position_id,
             'joined_date' => $employee->joined_date?->toDateString(),
+            'salary' => $employee->salary,
+            'contract' => $employee->contract,
+            'national_id' => $employee->national_id,
+            'date_of_birth' => $employee->date_of_birth,
+            'address' => $employee->address,
+            'bank_account' => $employee->bank_account,
             'created_at' => $employee->created_at->toIso8601String(),
         ];
     }
