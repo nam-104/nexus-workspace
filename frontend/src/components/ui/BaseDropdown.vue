@@ -10,7 +10,9 @@ export interface DropdownItem {
   disabled?: boolean
 }
 
-// A menu of actions opened from the trigger in the default slot (a button that carries its own accessible name).
+// A menu of actions opened from the trigger in the default slot (a button that carries its own accessible name). It is not modal:
+// a modal menu hides the rest of the page from assistive technology while the trigger, which is part of that page, keeps the focus
+// (axe: aria-hidden-focus), and it leaves the page unlocked when a dialog is opened from one of its items.
 defineProps<{
   items: DropdownItem[]
   align?: 'start' | 'center' | 'end'
@@ -20,7 +22,7 @@ const emit = defineEmits<{ select: [value: string] }>()
 </script>
 
 <template>
-  <DropdownMenuRoot>
+  <DropdownMenuRoot :modal="false">
     <DropdownMenuTrigger as-child>
       <slot />
     </DropdownMenuTrigger>

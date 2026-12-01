@@ -116,7 +116,7 @@ Slot có tên theo `value` của từng tab (nội dung panel). Sự kiện: `up
 | `items` | `{ value, label, icon?, danger?, disabled? }[]` | |
 | `align` | `start` \| `center` \| `end` | |
 
-Slot mặc định: nút mở (phần tử kích hoạt). Sự kiện: `select(value)`. Mục `danger` hiển thị màu nguy hiểm kèm nhãn. Menu có thể mở bằng Enter/Space/mũi tên xuống.
+Slot mặc định: nút mở (phần tử kích hoạt). Sự kiện: `select(value)`. Mục `danger` hiển thị màu nguy hiểm kèm nhãn. Menu có thể mở bằng Enter/Space/mũi tên xuống. Menu **không modal** (P2-09): menu modal ẩn cả trang khỏi công nghệ hỗ trợ trong khi nút kích hoạt, nằm trong trang, vẫn giữ focus (axe `aria-hidden-focus`), và khoá trang khi mở hộp thoại từ một mục. Menu vẫn đóng bằng Escape, bấm ra ngoài và bàn phím. Khi mở hộp thoại từ một mục, nút kích hoạt bị gỡ cùng menu nên hộp thoại không trả được focus: trang tự trả focus về chỗ cũ (xem `DepartmentsPage`).
 
 ### BaseTooltip
 
