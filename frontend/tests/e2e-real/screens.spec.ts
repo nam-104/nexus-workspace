@@ -35,7 +35,14 @@ const SCREENS: Screen[] = [
     name: 'login-locked',
     open: async (page) => {
       const email = `locked-${unique()}@e2e.test`
-      for (let attempt = 0; attempt < 6; attempt++) await signIn(page, email, 'a wrong password')
+      // Each failure is waited for before the next attempt, as in auth.spec.ts. The server answers with several workers
+      // (CI), and an attempt sent while the one before it is still being counted passes the limit check: the sixth would
+      // then be a fifth-and-a-half failure, not the 429 this picture is of.
+      for (let attempt = 0; attempt < 5; attempt++) {
+        await signIn(page, email, 'a wrong password')
+        await expect(page.getByRole('alert').first()).toHaveText('Email hoặc mật khẩu không chính xác.')
+      }
+      await signIn(page, email, 'a wrong password')
     },
     ready: async (page) => {
       await expect(page.getByRole('status')).toContainText('giây')
