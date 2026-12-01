@@ -219,14 +219,14 @@ P1-00 ─┬─ P1-01 ─┬─ P1-03 ── P1-04 ── P1-05 ─┬─ P1-06
 - **Kiểm tra chéo:** E2E chạy trên backend thật (không mock) nên đồng thời kiểm lại `auth` và `tenant`; hợp đồng OpenAPI khớp với dữ liệu FE dùng.
 - **Xong khi:** mình đã xem toàn bộ ảnh và đối chiếu checklist; `docs/evidence/P1-14/` đầy đủ.
 
-### P1-15 · Màn hình vai trò, thành viên, cài đặt, token, trang lỗi — `Đang làm` (kế hoạch chi tiết: [p1-15-roles-members-settings-ke-hoach.md](p1-15-roles-members-settings-ke-hoach.md))
+### P1-15 · Màn hình vai trò, thành viên, cài đặt, token, trang lỗi — `Xong` (kế hoạch chi tiết: [p1-15-roles-members-settings-ke-hoach.md](p1-15-roles-members-settings-ke-hoach.md))
 - **Phụ thuộc:** P1-09, P1-10, P1-12, P1-14.
 - **Việc làm:** màn Vai trò và quyền (danh sách role, ma trận permission x data scope, gán role), Thành viên (danh sách, phân trang, tìm kiếm), Cài đặt workspace, Token tích hợp (tạo, hiện một lần, thu hồi), trang lỗi 403/404/500/mất mạng.
 - **Kiểm tra task:** ảnh đủ trạng thái (nhiều dữ liệu, rỗng, 403, lỗi lưu, validation, tạo token hiển thị một lần) ở 4 khung; E2E cho từng thao tác chính; không hiện nút khi thiếu permission; Vitest cho logic ẩn/hiện theo quyền.
 - **Kiểm tra chéo:** quyền hiển thị trên UI khớp quyền ở backend (thử từng role: Owner, Admin, Member); thao tác UI tạo/thu hồi token khớp test `auth` (P1-09); danh sách thành viên chỉ hiện tenant hiện tại.
 - **Xong khi:** ảnh được xem và đạt checklist; không lỗi a11y nghiêm trọng; `docs/evidence/P1-15/` đầy đủ; viết `interaction-patterns.md`, `responsive-guidelines.md`, `accessibility.md` từ các mẫu đã dùng thật (search, filter, phân trang, xoá, thông báo).
 
-### P1-16 · Gate Phase 1 — `Chưa làm`
+### P1-16 · Gate Phase 1 — `Xong` (đóng 01/12/2026, tag `v0.1.0`; CI xanh run 46571034543, bằng chứng [docs/evidence/P1-16](../evidence/P1-16/index.md))
 - **Phụ thuộc:** tất cả task trên.
 - **Việc làm:** chạy toàn bộ test trên matrix trình duyệt (Chromium, Firefox, WebKit); Infection cho `app/Shared` và lớp phân quyền; **route sweep truy cập chéo tenant** (mọi route có tham số resource, mục tiêu 100% bị chặn, thẻ `sec`); đo đường cơ sở hiệu năng (k6, `EXPLAIN ANALYZE` trên bộ dữ liệu lớn chuẩn ở [performance-guidelines.md](../architecture/performance-guidelines.md), ghi số đo vào bằng chứng); kịch bản tấn công thủ công (giả mạo tenant, IDOR, SQL injection qua header, mass assignment, token chéo tenant, brute force); k6 tải cơ bản nhiều tenant song song; rà tài liệu (kiến trúc, schema, OpenAPI, README) khớp code; cập nhật `architecture_review.md` và bảng tiến độ.
 - **Kiểm tra task:** MSI ≥ 70% ở phần đã nêu; không lẫn dữ liệu tenant dưới tải; mọi mục ở mục 6 của tài liệu nguyên tắc đạt cho mọi bảng, endpoint, màn hình của phase.

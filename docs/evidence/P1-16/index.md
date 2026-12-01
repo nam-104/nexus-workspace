@@ -140,31 +140,31 @@ Thứ tự đã chốt: A seeder dữ liệu lớn, B `EXPLAIN ANALYZE`, D (`fai
 - **Không dùng `php artisan serve`:** `ServeCommand` chỉ chuyển cho tiến trình con một danh sách biến ngắn (`$passthroughVariables`) và đọc phần còn lại từ `.env`, trong khi `.env` của job không có mật khẩu CSDL (chúng nằm ở biến môi trường của job). Dùng `php -S` với `server.php` của Laravel, `PHP_CLI_SERVER_WORKERS=4`.
 - **Kiểm cục bộ trước khi đưa lên CI:** mô phỏng các bước của job trên máy dev, với CSDL tạm `nexus_e2e` (đã tạo, migrate, rồi xoá): backend bằng `php -S` đúng lệnh trên, Mailpit của dev, `npm run test:e2e:real`: **268 đạt, 114 bỏ qua** trong 5,0 phút, một worker. Chưa kiểm được ở máy dev: dịch vụ container của GitHub, `provision-db.sh` (Bash), `PHP_CLI_SERVER_WORKERS` (chỉ Linux) và `apt` cài trình duyệt; đó là phần cần lần chạy đầu tiên trên CI.
 
-## Checklist đóng Gate P1-16 (26/11/2026; chờ CI xanh, chưa đóng, chưa gắn tag)
+## Checklist đóng Gate P1-16 (lập 26/11/2026, đóng 01/12/2026)
 
-Đối chiếu từng điều kiện của [P1-16 trong phase-1-core.md](../../plan/phase-1-core.md). "Local" là đã chạy ở máy dev; "CI" là cần lần chạy GitHub Actions, chưa có số vì lỗi Billing từ commit `ad04cfa`.
+Đối chiếu từng điều kiện của [P1-16 trong phase-1-core.md](../../plan/phase-1-core.md). "Local" là đã chạy ở máy dev; "CI" là lần chạy GitHub Actions. Cột CI được điền lại ngày 01/12/2026 sau khi GitHub Actions có phút trở lại (hết lỗi Billing từ `ad04cfa`): run đóng Gate là **46571034543** (xem mục "Đóng Gate" ở cuối).
 
 | Điều kiện | Kết quả | Bằng chứng | CI |
 | :--- | :--- | :--- | :--- |
-| Matrix trình duyệt Chromium, Firefox, WebKit | Chromium 571 đạt; Firefox 71; WebKit 70 | 16.5-B | Job `frontend-browsers` viết, chưa chạy |
+| Matrix trình duyệt Chromium, Firefox, WebKit | Chromium 571 đạt; Firefox 71; WebKit 70 | 16.5-B | **CI xanh run 46571034543** (Chromium 571 đạt, 409 bỏ qua; Firefox 71; WebKit 70) |
 | Infection `app/Shared` và lớp phân quyền, MSI ≥ 70% | 83% và 77% | 16.3 | Đã đo ở CI trước khi Billing lỗi |
 | Route sweep chéo tenant, mọi route có tham số tài nguyên, thẻ `sec` | Tất cả route đều 404 và dữ liệu bên kia không đổi; test hoàn chỉnh so danh sách route thật với bảng ca | 16.1 | CI xanh run 45572924824 |
 | Đường cơ sở hiệu năng: `EXPLAIN ANALYZE` trên dữ liệu lớn | Danh sách 7 đến 47 ms kể cả trang sâu; tìm kiếm và lọc vai trò của `/members` chậm (100 đến 630 ms), nguyên nhân và quyết định ghi lại | 16.4-A, 16.4-B | Không cần |
-| Kịch bản tấn công: giả mạo tenant, IDOR, SQL injection qua header, mass assignment | 63 ca qua HTTP | 16.2 (`AttackScenariosTest`) | CI xanh run 45575268976 (lúc 43 ca; 63 ca ở 16.4-B chưa có CI) |
+| Kịch bản tấn công: giả mạo tenant, IDOR, SQL injection qua header, mass assignment | 63 ca qua HTTP | 16.2 (`AttackScenariosTest`) | CI xanh run 45575268976 (lúc 43 ca); 63 ca nằm trong backend 1035 của run 46571034543 |
 | Token chéo tenant | Token của workspace khác coi như không tồn tại; từ chối ở mọi workspace khác | `IntegrationTokenTest` (P1-09) và route sweep | Có từ P1-09 |
-| Brute force | Giới hạn đăng nhập theo tài khoản và IP (P1-08); mới thêm giới hạn token sai theo IP, 429 khi vượt | `CookieLoginTest`, `TokenGuessingThrottleTest` (16.4-D) | Chưa có CI cho 16.4-D |
+| Brute force | Giới hạn đăng nhập theo tài khoản và IP (P1-08); mới thêm giới hạn token sai theo IP, 429 khi vượt | `CookieLoginTest`, `TokenGuessingThrottleTest` (16.4-D) | **CI xanh run 46571034543** (backend 1035, gồm `TokenGuessingThrottleTest`) |
 | k6 tải nhiều workspace song song, không lẫn dữ liệu | 20 workspace, 1,13 triệu dòng đối chiếu, 0 lẫn, request giả workspace luôn bị từ chối | 16.4-C | Không cần (chạy local qua PgBouncer) |
 | Rà tài liệu (kiến trúc, schema, OpenAPI, README) khớp mã; cập nhật `architecture_review.md` và bảng tiến độ | `architecture_review.md` cập nhật; schema có test so khớp; OpenAPI có contract test; README đã chạy lại từ máy sạch | 16.5-D, 16.5-E | Test schema và contract chạy trong job backend |
-| Kiểm tra chéo từ máy sạch (volume trắng, migrate, test) | Backend 1030, Vitest 1025, e2e 571, lint sạch; tìm ra và sửa một test phụ thuộc thứ tự | 16.5-D | Job backend của CI cũng chạy từ CSDL trắng |
+| Kiểm tra chéo từ máy sạch (volume trắng, migrate, test) | Backend 1030, Vitest 1025, e2e 571, lint sạch; tìm ra và sửa một test phụ thuộc thứ tự | 16.5-D | Job backend của CI chạy từ CSDL trắng: 1035 đạt ở run 46571034543 |
 | Mỗi nhóm test `smoke`, `arch`, `db`, `rls`, `tenant`, `sec`, `auth`, `rbac`, `scope`, `contract` có ít nhất một test | Các script `test:*` không còn cờ cho phép nhóm rỗng; `PhpunitConfigTest` giữ điều đó | 16.1 | CI xanh run 45572924824 |
 | Mục 6 của tài liệu nguyên tắc cho mọi bảng, endpoint, màn hình của phase | Mỗi task P1-03 đến P1-15 tự kiểm và ghi vào bằng chứng của nó; phần máy kiểm được: `RowLevelSecurityTest`, `ForeignKeyIndexTest`, `SensitiveFieldRulesTest`, route sweep, `ModuleBoundariesTest`, axe cho màn hình | Evidence P1-03 đến P1-15 | Đã rà ở mức Gate, xem mục "Rà mục 6" bên dưới: đạt, kèm hai khoảng trống nhỏ |
 | Báo cáo `docs/evidence/P1-16/` đầy đủ | Tệp này, đủ 16.1 đến 16.5 | cả tệp | Không cần |
-| Tag `v0.1.0` | **Chưa gắn**, chờ CI xanh và user cho phép | | |
+| Tag `v0.1.0` | **Gắn 01/12/2026** (user cho phép) trên commit đóng Gate | Mục "Đóng Gate" bên dưới | CI xanh run 46571034543 trên `dd1fa25` (code); commit đóng Gate chỉ đổi tài liệu |
 
-**Còn mở trước khi đóng:**
-1. CI chạy lại và xanh cho tất cả commit từ `ad04cfa` (chờ Billing): đặc biệt hai job mới `frontend-browsers` và `frontend-e2e-real`, và việc nâng action lên Node 24.
+**Còn mở trước khi đóng (trạng thái lúc đóng, 01/12/2026):**
+1. CI chạy lại cho tất cả commit từ `ad04cfa`: **xong**. Run 46550355400 (`workflow_dispatch`, 6/8 job xanh) tìm ra hai lỗi, đã sửa; run 46571034543 (push `dd1fa25`) xanh toàn bộ, gồm hai job mới `frontend-browsers` (Firefox, WebKit) và `frontend-e2e-real` và việc nâng action lên Node 24.
 2. Hai khoảng trống của bản rà mục 6 đã đóng (hợp đồng phản hồi cho `/audit-logs` và `/admin/tenants`; route `storage/{path}` đặt sau cờ). Việc mới sinh ra: các ca hợp đồng danh sách có sẵn chưa so trường của từng dòng (backlog).
-3. `/members` tìm kiếm và lọc vai trò chậm: task riêng sau Gate (user chốt 26/11), không chặn việc đóng.
+3. `/members` tìm kiếm và lọc vai trò chậm: task riêng sau Gate (user chốt 26/11), không chặn việc đóng; nhánh `feature/members-search` đã làm, chờ rebase và merge.
 4. 88 mutant còn sống của `app/Shared` chưa xem (tuỳ chọn).
 
 ## Rà mục 6 của tài liệu nguyên tắc ở mức Gate (26/11/2026)
@@ -223,3 +223,36 @@ Thứ tự đã chốt: A seeder dữ liệu lớn, B `EXPLAIN ANALYZE`, D (`fai
 - **Kiểm cục bộ:** cấu trúc `ci.yml` đã parse bằng `js-yaml` (7 job, `needs` và `if` đúng); chạy lại đúng đoạn lệnh của bước "Which parts changed?" trên các khoảng commit thật (nền bằng `HEAD`: tất cả `false`; nền toàn số 0 và `workflow_dispatch`: tất cả `true`; khoảng có file `backend/`: backend và real `true`, frontend `false`) và với danh sách file giả (`docs/plan/x.md` và `docs/evidence/...`: không job nào; `docs/database/schema_core_identity.sql`: chỉ backend; `frontend/src/types/auth.ts`: backend, frontend, real; `docker-compose.yml`: chỉ compose; `ci.yml`: tất cả). Chưa chạy trên GitHub.
 - **Lưu ý khi chạy lại:** "Re-run all jobs" luôn dùng file workflow của commit đã chạy (`2dd1ff4`, bản cũ), không phải bản này. Muốn kiểm bản mới cần một lần push; commit đó (không phải `2dd1ff4`) là mốc để cập nhật số CI và gắn tag.
 - **Ước tính sau khi sửa (chưa đo):** chỉ đổi tài liệu: khoảng 1 phút; đổi `backend/`: Backend và e2e thật (khoảng 17 phút); đổi `frontend/`: Frontend, e2e giả lập, hai trình duyệt, e2e thật và Backend nếu động tới `frontend/src/types/`.
+
+## Đóng Gate (01/12/2026)
+
+Hai lần chạy CI đầy đủ trên `main` sau khi GitHub Actions có phút trở lại (hạn mức 2.000 phút đặt lại 01/12). Cả hai là lần đầu tiên các job `Frontend firefox`, `Frontend webkit` và `Frontend e2e (real backend)` chạy trên CI.
+
+### Run 46550355400 (`workflow_dispatch`, `bdb77fb`): 6/8 job xanh, hai lỗi tìm ra
+
+1. **`Backend`, bước `Security audit (Composer advisories)`:** 5 advisory Symfony công bố 25/11/2026 cho `symfony/http-kernel`, `symfony/mailer`, `symfony/routing` (CVE-2026-133743, 133746, 133751, 133754, 133755: tiêu đề liên quan tiêu đề `X-Forwarded-*` làm đổi URL sinh ra, `UrlGenerator` sinh URL sang máy khác, mailer `require_tls` bị vượt qua). Cách vá đã chọn (user duyệt 01/12): chỉ nâng bản vá trong nhánh 8.1 (`http-kernel` 8.1.13, `mailer` 8.1.12, `routing` 8.1.12, `dependency-injection` 8.1.13, `http-foundation` 8.1.13, `mime` 8.1.12, `var-dumper` 8.1.12, `email-validator` 4.0.5, `polyfill-php85` 1.44.0), `composer.json` không đổi. Hai cách nâng mặc định bị bỏ vì đi quá nhu cầu: `http-kernel` 8.1.12 xung đột với `dependency-injection` dưới 8.1.12 nên Composer tự lùi `http-kernel` về 7.4.25; thêm `dependency-injection` thì Composer kéo `http-foundation`, `error-handler`, `mime`, `var-exporter` lên 8.2.0 (minor mới). Giữ chúng ở 8.1 bằng `--with symfony/...:~8.1.0`. Commit `5494896`. Kiểm local: `composer audit --locked` sạch, Pint, PHPStan, Deptrac sạch, backend 1035 đạt.
+2. **`Frontend e2e (real backend)`:** 2 ca đỏ, cả hai ở màn `login-locked` (`screens.spec.ts`, bản sáng, desktop: axe và ảnh), `getByRole('status')` chứa "giây" quá 5 giây. Ảnh chụp trạng thái lúc lỗi cho thấy sau 6 lần thử vẫn hiện "Email hoặc mật khẩu không chính xác" chứ không hiện bộ đếm khoá. **Nguyên nhân (suy ra từ log artifact `e2e-real-failure`, chưa dựng lại được:** `PHP_CLI_SERVER_WORKERS` không chạy trên Windows và WSL không có PHP): bước `open` của màn này gửi 6 lần đăng nhập sai liên tiếp mà không chờ phản hồi (`signIn` gọi `page.goto('/login')` mỗi vòng); CI chạy `php -S` 4 worker nên lần thứ 6 có thể qua bước kiểm tra giới hạn khi lần thứ 5 chưa được đếm. Bằng chứng gián tiếp: `auth.spec.ts` "five wrong passwords in a row lock the form" cùng luồng nhưng chờ thông báo lỗi sau mỗi lần, và đạt trong cùng run; log máy chủ có đủ 6 POST mỗi lần nhưng chỉ một số lần chạm tới `AuthenticateUser` (chỉ những lần đó bị đếm); hai ca đỏ là hai ca đầu tiên chạy, các bản tối và điện thoại đạt. Sửa (user duyệt 01/12): chờ alert sau 5 lần đầu như `auth.spec.ts`, rồi mới gửi lần thứ sáu. Commit `dd1fa25`. Local 7/7 (`login-locked` sáng và tối, axe và ảnh, cùng `auth.spec.ts`).
+
+### Run 46571034543 (push `dd1fa25`, 01/12/2026): xanh toàn bộ
+
+| Job | Kết quả | Thời gian |
+| :--- | :--- | :--- |
+| What changed | xanh | 7 s |
+| Backend | **1035 đạt (4959 assertion)**, 275 s; Security audit sạch; Pint 306 tệp; PHPStan level 8 "No errors"; Deptrac 0 vi phạm; smoke 10, kiến trúc 54; **độ phủ `app/Shared` 97,6%** (45 tệp, ngưỡng 90% đang chặn, tệp thấp nhất 85,7%: `RequireHumanUser`) | 5 phút 56 |
+| Frontend | lint, Stylelint, `vue-tsc` sạch; **1025 Vitest đạt (54 tệp)**, 83 s | 2 phút 53 |
+| Frontend e2e | **571 đạt, 409 bỏ qua theo thiết kế** (980 khai báo, 4 khung, sáng và tối, axe) | 9 phút 48 |
+| Frontend firefox | **71 đạt**, 419 bỏ qua (desktop và điện thoại) | 4 phút 8 |
+| Frontend webkit | **70 đạt**, 420 bỏ qua (desktop và điện thoại) | 3 phút 18 |
+| Frontend e2e (real backend) | **268 đạt, 114 bỏ qua theo thiết kế** (382 khai báo), 0 lỗi, **gồm cả bốn ca `login-locked` ở desktop**; Postgres, PgBouncer, Redis, Mailpit, `php -S` 4 worker, Vite, Playwright | 6 phút 37 |
+| Docker Compose config | bỏ qua theo bộ lọc `changes` (không có tệp liên quan đổi); xanh ở run 46550355400 | 0 s |
+
+Số CI khớp máy local: backend 1035 (cả `main` local sau khi nâng Symfony), Vitest 1025, e2e giả lập 571, Firefox 71, WebKit 70, e2e thật 268.
+
+### Khoảng cách còn lại, ghi nhận khi đóng
+
+- **Infection:** hai số đo 83% (`app/Shared`) và 77% (lớp phân quyền) là của lần đo ở 16.3; không chạy lại ở lần đóng. 88 mutant còn sống của `app/Shared` chưa xem (tuỳ chọn); P1-10 còn 126 mutant lọt (đã ghi ở bằng chứng P1-10).
+- **Nguyên nhân `login-locked` chưa dựng lại được** (xem trên). Nếu ca này đỏ lại, việc đầu tiên là ghi lại mã trạng thái HTTP từng lần đăng nhập ở phía trình duyệt.
+- **Chưa kiểm:** điện thoại thật (iOS, Android); thuộc việc làm sau Gate.
+- **Hàng đợi sau Gate:** sáu nhánh chưa về `main` (`contract-list-fields`, `members-search`, `p2-01-departments`, `p2-02-positions`, `p2-03-employees`, `p2-09-org-ui`), rebase và merge theo thứ tự user chốt; `mutation-employees.yml` cho P2-03 chạy tay sau khi P2-03 vào `main`.
+
+**Gate P1-16 đóng ngày 01/12/2026. Tag `v0.1.0`.** Phase 1 (Core) hoàn tất; Phase 2 được phép về `main`.
