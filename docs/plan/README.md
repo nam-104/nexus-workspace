@@ -17,7 +17,7 @@ Trạng thái: `Chưa làm` / `Đang làm` / `Chờ kiểm tra` / `Xong` / `Bị
 | Phase | Nội dung | Số task | File | Trạng thái |
 | :-: | :--- | :-: | :--- | :-: |
 | 1 | Core: môi trường, DB + RLS, tenant kernel, xác thực, RBAC, Data Scope, SaaSAdmin tối thiểu, nền giao diện và màn hình lõi | 17 | [phase-1-core.md](phase-1-core.md) | Xong (Gate P1-16 đóng 01/12/2026, tag `v0.1.0`) |
-| 2 | Organization: phòng ban, vị trí, nhân viên, team, vòng đời thành viên | 12 | [phase-2-organization.md](phase-2-organization.md) | Chưa làm |
+| 2 | Organization: phòng ban, vị trí, nhân viên, team, vòng đời thành viên | 12 | [phase-2-organization.md](phase-2-organization.md) | Đang làm |
 | 3 | Work Management (MVP): workspace, project, task, Kanban, sprint, thảo luận, realtime | 15 | [phase-3-work-management.md](phase-3-work-management.md) | Chưa làm |
 | 4 | Attendance: ca làm, chấm công, nghỉ phép, phê duyệt | 10 | [phase-4-attendance.md](phase-4-attendance.md) | Chưa làm |
 | 5 | Subscriptions & Billing: gói, giới hạn, feature flag, thanh toán, console super-admin | 10 | [phase-5-billing.md](phase-5-billing.md) | Chưa làm |
