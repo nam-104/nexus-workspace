@@ -14,7 +14,7 @@ Mục tiêu: cây phòng ban, vị trí, hồ sơ nhân viên, team (mở khoá 
 | P2-06 | Liên kết User - Employee | P2-05 | Chưa làm | |
 | P2-07 | Offboarding tự động | P2-06 | Chưa làm | |
 | P2-08 | Import / export nhân viên (CSV) | P2-03 | Chưa làm | |
-| P2-09 | Giao diện phòng ban và sơ đồ tổ chức | P2-01, P2-02 | Chưa làm | |
+| P2-09 | Giao diện phòng ban và sơ đồ tổ chức | P2-01, P2-02 | Xong local, chờ CI | [bằng chứng](../evidence/P2-09/index.md) (nhánh `feature/p2-09-org-ui`, nối từ P2-02, chưa push) |
 | P2-10 | Giao diện nhân viên và team | P2-03, P2-04, P2-08 | Chưa làm | |
 | P2-11 | Giao diện mời và quản lý thành viên | P2-05, P2-06, P2-07 | Chưa làm | |
 | P2-12 | Gate Phase 2 | tất cả | Chưa làm | |
@@ -80,7 +80,7 @@ Mục tiêu: cây phòng ban, vị trí, hồ sơ nhân viên, team (mở khoá 
 - **Kiểm tra chéo:** `scope`, `rbac`, `tenant` (job), hiệu năng (đếm query khi import lớn).
 - **Xong khi:** import 10.000 dòng chạy ổn định trong ngưỡng đã đặt.
 
-### P2-09 · Giao diện phòng ban và sơ đồ tổ chức — `Chưa làm`
+### P2-09 · Giao diện phòng ban và sơ đồ tổ chức — `Xong local, chờ CI`
 - **Phụ thuộc:** P2-01, P2-02.
 - **Việc làm:** màn cây phòng ban (mở/đóng, tìm kiếm), tạo/sửa/chuyển/xoá, sơ đồ tổ chức, quản lý vị trí; ẩn nút theo permission.
 - **Kiểm tra task:** ảnh đủ trạng thái (cây sâu, rỗng, lỗi chuyển vòng, 403) ở 4 khung; E2E tạo, chuyển, xoá; thao tác bàn phím trên cây; axe.
