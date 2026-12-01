@@ -63,6 +63,11 @@ Read `docs/security/security-policy.md`, `docs/security/tenant-isolation.md`, `d
 - Shared components never import from modules.
 - Do not add UI libraries without approval.
 
+### Sources of truth and external skills
+- The docs in `docs/ui-ux/*` (`design-system.md`, `component-catalog.md`, `interaction-patterns.md`, `responsive-guidelines.md`, `accessibility.md`) and the existing base components always win over any external UI skill; never change a token, layout or pattern that is already agreed.
+- External UI skills (`web-design-guidelines`, `impeccable`) are for supplementary review only (accessibility, spacing, visual hierarchy). Never apply React or Next.js skills or patterns (such as `vercel-composition-patterns`) to this Vue 3 codebase.
+- A screen that calls a new API maps every business error (409, 422, 403) and the data scope as the OpenAPI describes them, and is checked against the real API, not only against mocks.
+
 ### Icons & actions
 - Use Lucide icons only. Never emoji or characters as icons.
 - Icon-only buttons for common table actions (View `eye`, Edit `pencil`, Delete `trash-2`, More `ellipsis`, Copy `copy`, Download `download`).
