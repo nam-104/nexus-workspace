@@ -16,6 +16,18 @@ const routes: RouteRecordRaw[] = [
     meta: { layout: 'app', permission: 'member.view', titleKey: 'members.title' },
   },
   {
+    path: '/organization/departments',
+    name: 'departments',
+    component: () => import('@/modules/organization/pages/DepartmentsPage.vue'),
+    meta: { layout: 'app', permission: 'department.view', titleKey: 'organization.departmentsTitle', breadcrumb: [{ labelKey: 'menu.organization' }] },
+  },
+  {
+    path: '/organization/positions',
+    name: 'positions',
+    component: () => import('@/modules/organization/pages/PositionsPage.vue'),
+    meta: { layout: 'app', permission: 'position.view', titleKey: 'organization.positionsTitle', breadcrumb: [{ labelKey: 'menu.organization' }] },
+  },
+  {
     path: '/integration-tokens',
     name: 'integration-tokens',
     component: () => import('@/modules/integrations/pages/IntegrationTokensPage.vue'),
