@@ -51,6 +51,19 @@ final class SchemaFixtures
         return $id;
     }
 
+    public static function team(string $tenantId, string $departmentId, string $name = 'Alpha'): string
+    {
+        $id = (string) Str::uuid();
+        self::db()->table('teams')->insert(['id' => $id, 'tenant_id' => $tenantId, 'department_id' => $departmentId, 'name' => $name]);
+
+        return $id;
+    }
+
+    public static function teamMember(string $tenantId, string $teamId, string $employeeId): void
+    {
+        self::db()->table('team_members')->insert(['tenant_id' => $tenantId, 'team_id' => $teamId, 'employee_id' => $employeeId]);
+    }
+
     public static function employee(string $tenantId, string $code = 'E-1', ?string $departmentId = null, ?string $positionId = null): string
     {
         $id = (string) Str::uuid();

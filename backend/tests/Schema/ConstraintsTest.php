@@ -35,6 +35,21 @@ it('rejects a reference to another tenant on every composite foreign key', funct
         fn (string $a, string $b) => Fx::employee($b, 'E-1', null, Fx::position($a)),
         fn (string $a) => Fx::employee($a, 'E-1', null, Fx::position($a)),
     ],
+    'teams.department_id' => [
+        'teams.department_id',
+        fn (string $a, string $b) => Fx::team($b, Fx::department($a)),
+        fn (string $a) => Fx::team($a, Fx::department($a)),
+    ],
+    'team_members.team_id' => [
+        'team_members.team_id',
+        fn (string $a, string $b) => Fx::teamMember($b, Fx::team($a, Fx::department($a)), Fx::employee($b)),
+        fn (string $a) => Fx::teamMember($a, Fx::team($a, Fx::department($a)), Fx::employee($a)),
+    ],
+    'team_members.employee_id' => [
+        'team_members.employee_id',
+        fn (string $a, string $b) => Fx::teamMember($b, Fx::team($b, Fx::department($b)), Fx::employee($a)),
+        fn (string $a) => Fx::teamMember($a, Fx::team($a, Fx::department($a)), Fx::employee($a)),
+    ],
     'tenant_users.employee_id' => [
         'tenant_users.employee_id',
         fn (string $a, string $b) => Fx::membership($b, Fx::user(), 'ACTIVE', Fx::employee($a)),
@@ -72,6 +87,30 @@ it('keeps a business key unique among live rows only (soft delete frees the key)
     'employees.employee_code' => ['employees', fn (string $tenant, string $key) => Fx::employee($tenant, $key)],
     'positions.code' => ['positions', fn (string $tenant, string $key) => Fx::position($tenant, $key)],
 ])->group('db');
+
+it('keeps a team name unique per department among live teams, ignoring case, and a member listed once', function () {
+    $tenant = Fx::tenant();
+    $eng = Fx::department($tenant, 'ENG');
+    $ops = Fx::department($tenant, 'OPS');
+
+    $first = Fx::team($tenant, $eng, 'Alpha');
+    expect(Fx::sqlState(fn () => Fx::team($tenant, $eng, 'ALPHA')))->toBe(UNIQUE_VIOLATION)
+        ->and(Fx::sqlState(fn () => Fx::team($tenant, $ops, 'Alpha')))->toBeNull();
+
+    // A soft-deleted team frees its name.
+    Fx::db()->table('teams')->where('id', $first)->update(['deleted_at' => now()]);
+    expect(Fx::sqlState(fn () => Fx::team($tenant, $eng, 'alpha')))->toBeNull();
+
+    $team = Fx::team($tenant, $ops, 'Beta');
+    $employee = Fx::employee($tenant, 'E-1', $eng);
+    Fx::teamMember($tenant, $team, $employee);
+    // Across departments is allowed (the employee is in ENG, the team in OPS), twice in one team is not.
+    expect(Fx::sqlState(fn () => Fx::teamMember($tenant, $team, $employee)))->toBe(UNIQUE_VIOLATION);
+})->group('db');
+
+it('refuses a team without a department', function () {
+    expect(Fx::sqlState(fn () => Fx::db()->table('teams')->insert(['id' => (string) Str::uuid(), 'tenant_id' => Fx::tenant(), 'department_id' => null, 'name' => 'x'])))->toBe('23502');
+})->group('db');
 
 it('keeps the level of a position between 1 and 99, and lets an employee have none', function () {
     $tenant = Fx::tenant();
@@ -139,12 +178,13 @@ it('rejects values outside the allowed status and scope lists', function (string
 it('removes a tenant together with everything it owns', function () {
     $tenant = Fx::tenant();
     $department = Fx::department($tenant);
-    Fx::employee($tenant, 'E-1', $department, Fx::position($tenant));
+    $employee = Fx::employee($tenant, 'E-1', $department, Fx::position($tenant));
+    Fx::teamMember($tenant, Fx::team($tenant, $department), $employee);
     Fx::role($tenant);
 
     Fx::db()->table('tenants')->where('id', $tenant)->delete();
 
-    foreach (['departments', 'positions', 'employees', 'roles'] as $table) {
+    foreach (['departments', 'positions', 'employees', 'teams', 'team_members', 'roles'] as $table) {
         expect(Fx::db()->table($table)->where('tenant_id', $tenant)->count())->toBe(0, $table);
     }
 })->group('db');

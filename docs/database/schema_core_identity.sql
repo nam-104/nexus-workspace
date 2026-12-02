@@ -103,6 +103,32 @@ CREATE INDEX idx_employees_tenant_department ON employees (tenant_id, department
 CREATE INDEX idx_employees_tenant_position ON employees (tenant_id, position_id);
 CREATE INDEX idx_employees_user ON employees (user_id);
 
+-- 4a. TEAMS TABLES (P2-04: a team belongs to one department; an employee can be in many teams, of any department)
+CREATE TABLE teams (
+    id UUID PRIMARY KEY DEFAULT uuidv7(),
+    tenant_id UUID NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+    department_id UUID NOT NULL,
+    name VARCHAR(255) NOT NULL,
+    created_at TIMESTAMP(6) WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP(6) WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    deleted_at TIMESTAMP(6) WITH TIME ZONE,
+    CONSTRAINT uq_teams_tenant_id_id UNIQUE (tenant_id, id),
+    CONSTRAINT fk_teams_department FOREIGN KEY (tenant_id, department_id) REFERENCES departments(tenant_id, id)
+);
+CREATE UNIQUE INDEX uq_teams_name ON teams (tenant_id, department_id, lower(name)) WHERE deleted_at IS NULL;
+CREATE INDEX idx_teams_tenant_department ON teams (tenant_id, department_id);
+
+CREATE TABLE team_members (
+    tenant_id UUID NOT NULL,
+    team_id UUID NOT NULL,
+    employee_id UUID NOT NULL,
+    created_at TIMESTAMP(6) WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (tenant_id, team_id, employee_id),
+    CONSTRAINT fk_team_members_team FOREIGN KEY (tenant_id, team_id) REFERENCES teams(tenant_id, id) ON DELETE CASCADE,
+    CONSTRAINT fk_team_members_employee FOREIGN KEY (tenant_id, employee_id) REFERENCES employees(tenant_id, id) ON DELETE CASCADE
+);
+CREATE INDEX idx_team_members_tenant_employee ON team_members (tenant_id, employee_id);
+
 -- 4b. PLATFORM_ADMINS TABLE (who may use /admin/*; rows are added and removed by artisan as the super-admin role only)
 CREATE TABLE platform_admins (
     user_id UUID PRIMARY KEY REFERENCES users (id) ON DELETE CASCADE,
@@ -201,6 +227,12 @@ ALTER TABLE positions FORCE ROW LEVEL SECURITY;
 ALTER TABLE employees ENABLE ROW LEVEL SECURITY;
 ALTER TABLE employees FORCE ROW LEVEL SECURITY;
 
+ALTER TABLE teams ENABLE ROW LEVEL SECURITY;
+ALTER TABLE teams FORCE ROW LEVEL SECURITY;
+
+ALTER TABLE team_members ENABLE ROW LEVEL SECURITY;
+ALTER TABLE team_members FORCE ROW LEVEL SECURITY;
+
 ALTER TABLE tenant_users ENABLE ROW LEVEL SECURITY;
 ALTER TABLE tenant_users FORCE ROW LEVEL SECURITY;
 
@@ -221,6 +253,12 @@ CREATE POLICY tenant_isolation_positions ON positions
     USING (tenant_id = NULLIF(current_setting('app.current_tenant_id', true), '')::uuid);
 
 CREATE POLICY tenant_isolation_employees ON employees
+    USING (tenant_id = NULLIF(current_setting('app.current_tenant_id', true), '')::uuid);
+
+CREATE POLICY tenant_isolation_teams ON teams
+    USING (tenant_id = NULLIF(current_setting('app.current_tenant_id', true), '')::uuid);
+
+CREATE POLICY tenant_isolation_team_members ON team_members
     USING (tenant_id = NULLIF(current_setting('app.current_tenant_id', true), '')::uuid);
 
 CREATE POLICY tenant_isolation_tenant_users ON tenant_users
