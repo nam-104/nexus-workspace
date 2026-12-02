@@ -69,7 +69,7 @@ it('refuses a tenant header of a workspace the caller is not a member of, on eve
 
     $response->assertForbidden()->assertJsonPath('error.code', 'not_a_member');
     expect(json_encode($response->json()))->not->toContain(ATTACK_SECRET);
-})->with(['/api/v1/members', '/api/v1/roles', '/api/v1/audit-logs', '/api/v1/integration-tokens', '/api/v1/me/permissions', '/api/v1/departments', '/api/v1/employees'])->group('sec', 'tenant');
+})->with(['/api/v1/members', '/api/v1/roles', '/api/v1/audit-logs', '/api/v1/integration-tokens', '/api/v1/me/permissions', '/api/v1/departments', '/api/v1/teams', '/api/v1/employees'])->group('sec', 'tenant');
 
 it('refuses a forged tenant header for a write too, and writes nothing', function () {
     $world = attackWorld();
@@ -173,6 +173,7 @@ it('treats SQL in list parameters as plain text: no 5xx, no extra rows, nothing 
         $uris[] = "/api/v1/members?page={$p}&per_page={$p}";
         $uris[] = "/api/v1/members?filter[membership_status]={$p}&filter[role_id]={$p}";
         $uris[] = "/api/v1/departments?filter[code]={$p}&filter[parent_id]={$p}&sort={$p}";
+        $uris[] = "/api/v1/teams?filter[name]={$p}&filter[department_id]={$p}&sort={$p}";
         $uris[] = "/api/v1/employees?filter[status]={$p}&filter[department_id]={$p}&sort={$p}";
         $uris[] = "/api/v1/employees?filter[q]={$p}&filter[position_id]={$p}";
         $uris[] = "/api/v1/employees?filter[national_id]={$p}";
@@ -195,6 +196,7 @@ it('finds nothing, not everything, for a filter made of SQL', function (string $
     $world = attackWorld();
     $department = Fx::department($world['a'], 'ATK');
     Fx::employee($world['a'], 'E-ATK', $department);
+    Fx::team($world['a'], $department, 'ATK team');
     Fx::db()->table('audit_logs')->insert(['tenant_id' => $world['a'], 'action' => 'role.created', 'resource_type' => 'role', 'resource_id' => 'x']);
     [$list, $unfiltered] = explode('|', $path);
 
@@ -210,6 +212,7 @@ it('finds nothing, not everything, for a filter made of SQL', function (string $
 })->with([
     'members by status' => ['/api/v1/members?filter[membership_status]=|/api/v1/members'],
     'departments by code' => ['/api/v1/departments?filter[code]=|/api/v1/departments'],
+    'teams by name' => ['/api/v1/teams?filter[name]=|/api/v1/teams'],
     'employees by status' => ['/api/v1/employees?filter[status]=|/api/v1/employees'],
     'employees by search' => ['/api/v1/employees?filter[q]=|/api/v1/employees'],
     'audit trail by action' => ['/api/v1/audit-logs?filter[action]=|/api/v1/audit-logs'],
@@ -270,4 +273,85 @@ it('does not let a client set the workspace, the id or the deletion of a departm
         ->and($row->id)->not->toBe($id)
         ->and($row->deleted_at)->toBeNull()
         ->and(Fx::db()->table('departments')->where('tenant_id', $world['b'])->count())->toBe(0);
+})->group('sec', 'tenant');
+
+it('treats SQL in the name and the department of a team as plain text', function (array $body, int $status) {
+    $world = attackWorld();
+    $before = Fx::db()->table('teams')->count();
+    $department = Fx::department($world['a'], 'ATKT');
+
+    $response = attack('POST', '/api/v1/teams', $world['headers'], $body + ['department_id' => $department]);
+
+    expect($response->status())->toBe($status);
+    // Counting the rows afterwards also shows the table is still there.
+    expect(Fx::db()->table('teams')->count())->toBe($status === 201 ? $before + 1 : $before);
+})->with([
+    'in the name' => [['name' => "x'); DROP TABLE teams; --"], 201],
+    'in the department' => [['name' => 'X', 'department_id' => "' OR '1'='1"], 422],
+])->group('sec', 'tenant');
+
+it('treats SQL in the employee given to a team as plain text', function () {
+    $world = attackWorld();
+    $team = Fx::team($world['a'], Fx::department($world['a'], 'ATKM'), 'ATK members');
+
+    attack('POST', "/api/v1/teams/{$team}/members", $world['headers'], ['employee_id' => "' OR '1'='1"])->assertUnprocessable();
+    attack('DELETE', "/api/v1/teams/{$team}/members/".urlencode("' OR '1'='1"), $world['headers'])->assertNotFound();
+
+    expect(Fx::db()->table('team_members')->count())->toBe(0);
+})->group('sec', 'tenant');
+
+it('does not let a forged tenant header reach a team of another workspace, for a write', function () {
+    $world = attackWorld();
+    $department = Fx::department($world['a'], 'MINE-T');
+    $mine = Fx::team($world['a'], $department, 'Mine');
+    $employee = Fx::employee($world['a'], 'E-MINE');
+    $forged = ['Authorization' => $world['headers']['Authorization'], 'X-Tenant-ID' => $world['b']];
+
+    attack('PATCH', "/api/v1/teams/{$mine}", $forged, ['name' => 'Hijacked'])->assertForbidden();
+    attack('DELETE', "/api/v1/teams/{$mine}", $forged)->assertForbidden();
+    attack('POST', "/api/v1/teams/{$mine}/members", $forged, ['employee_id' => $employee])->assertForbidden();
+    attack('POST', '/api/v1/teams', $forged, ['name' => 'Planted', 'department_id' => $department])->assertForbidden();
+
+    $row = Fx::db()->table('teams')->where('id', $mine)->sole();
+    expect($row->name)->toBe('Mine')->and($row->deleted_at)->toBeNull()
+        ->and(Fx::db()->table('teams')->where('name', 'Planted')->exists())->toBeFalse()
+        ->and(Fx::db()->table('team_members')->count())->toBe(0);
+})->group('sec', 'tenant');
+
+it('does not let a client set the workspace, the id, the department or the deletion of what it changes in a team', function () {
+    $world = attackWorld();
+    $department = Fx::department($world['a'], 'SNEAK-T');
+    $other = Fx::department($world['a'], 'SNEAK-O');
+    $id = (string) Str::uuid();
+
+    $created = attack('POST', '/api/v1/teams', $world['headers'], [
+        'name' => 'Sneaky', 'department_id' => $department, 'id' => $id, 'tenant_id' => $world['b'], 'deleted_at' => now()->toIso8601String(),
+    ])->assertCreated();
+
+    $row = Fx::db()->table('teams')->where('name', 'Sneaky')->sole();
+    expect($row->tenant_id)->toBe($world['a'])
+        ->and($row->id)->not->toBe($id)
+        ->and($row->deleted_at)->toBeNull()
+        ->and(Fx::db()->table('teams')->where('tenant_id', $world['b'])->count())->toBe(0);
+
+    // A rename carries nothing but the name, whatever else the body says.
+    attack('PATCH', '/api/v1/teams/'.$created->json('data.id'), $world['headers'], ['name' => 'Renamed', 'department_id' => $other, 'tenant_id' => $world['b']])->assertOk();
+    $renamed = Fx::db()->table('teams')->where('id', $created->json('data.id'))->sole();
+    expect($renamed->department_id)->toBe($department)->and($renamed->tenant_id)->toBe($world['a']);
+
+    // The workspace and the team of a member row come from the caller and the address, never from the body.
+    $employee = Fx::employee($world['a'], 'E-SNEAK');
+    attack('POST', '/api/v1/teams/'.$created->json('data.id').'/members', $world['headers'], ['employee_id' => $employee, 'tenant_id' => $world['b'], 'team_id' => $id])->assertCreated();
+    expect(Fx::db()->table('team_members')->sole()->tenant_id)->toBe($world['a'])
+        ->and(Fx::db()->table('team_members')->sole()->team_id)->toBe($created->json('data.id'));
+})->group('sec', 'tenant');
+
+it('does not put an employee of another workspace in a team', function () {
+    $world = attackWorld();
+    $team = Fx::team($world['a'], Fx::department($world['a'], 'XT'), 'Cross');
+    $foreign = Fx::employee($world['b'], 'E-FOREIGN');
+
+    attack('POST', "/api/v1/teams/{$team}/members", $world['headers'], ['employee_id' => $foreign])
+        ->assertUnprocessable()->assertJsonPath('error.code', 'team_employee_not_found');
+    expect(Fx::db()->table('team_members')->count())->toBe(0);
 })->group('sec', 'tenant');

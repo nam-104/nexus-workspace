@@ -46,7 +46,8 @@ describe('permission labels', () => {
     expect(permissionLabelKey('role.view')).toBe('role_view')
   })
 
-  it('names the five reaches a permission can have, including none', () => {
-    expect(Object.keys(vi.scopes).sort()).toEqual(['DEPARTMENT', 'OWN', 'TENANT', 'none'])
+  it('names the reaches a permission can have today, including none', () => {
+    // PARTICIPANT has none yet: no permission offers it until Phase 3.
+    expect(Object.keys(vi.scopes).sort()).toEqual(['DEPARTMENT', 'OWN', 'TEAM', 'TENANT', 'none'])
   })
 })

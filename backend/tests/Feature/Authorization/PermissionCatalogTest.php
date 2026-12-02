@@ -21,6 +21,7 @@ it('lists the permissions agreed in the plan, including the three sensitive pair
         'integration_token.manage',
         'department.view', 'department.create', 'department.update', 'department.delete',
         'position.view', 'position.create', 'position.update', 'position.delete',
+        'team.view', 'team.create', 'team.update', 'team.delete', 'team.manage_members',
         'employee.view', 'employee.create', 'employee.update', 'employee.delete',
         'employee.salary.view', 'employee.salary.update', 'employee.contract.view', 'employee.contract.update',
         'employee.personal_data.view', 'employee.personal_data.update',
@@ -30,12 +31,16 @@ it('lists the permissions agreed in the plan, including the three sensitive pair
 
 it('gives a data scope only to business data permissions', function () {
     foreach (PermissionCatalog::all() as $definition) {
-        $business = in_array($definition->module(), ['department', 'employee'], true);
+        $business = in_array($definition->module(), ['department', 'team', 'employee'], true);
 
         expect($definition->scoped)->toBe($business, $definition->code)
             ->and($definition->allowedScopes())->toBe(match ($definition->module()) {
                 'employee' => [DataScope::Own, DataScope::Team, DataScope::Department, DataScope::Tenant], // the people of my teams
                 'department' => [DataScope::Own, DataScope::Department, DataScope::Tenant],
+                'team' => match ($definition->code) {
+                    'team.create', 'team.delete' => [DataScope::Department, DataScope::Tenant], // a team to make is not there yet
+                    default => [DataScope::Team, DataScope::Department, DataScope::Tenant], // never OWN: a team has no owner
+                },
                 default => [DataScope::Tenant],
             });
     }
@@ -79,6 +84,7 @@ it('gives Member only viewing permissions, data ones about its own records', fun
         'member.view' => DataScope::Tenant,
         'department.view' => DataScope::Own,
         'position.view' => DataScope::Tenant,
+        'team.view' => DataScope::Team,
         'employee.view' => DataScope::Own,
     ]);
 })->group('rbac');

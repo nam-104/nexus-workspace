@@ -764,3 +764,111 @@ it('answers the member list and the permission catalog as documented', function 
     expectDocumented('GET', '/api/v1/permissions', Http::send('GET', '/api/v1/permissions', $member));
     expectDocumented('GET', '/api/v1/permissions', Http::send('GET', '/api/v1/permissions', $anonymous));
 })->group('contract', 'auth');
+
+it('answers the team endpoints as documented', function () {
+    $world = ScopeFixtures::world();
+    $tenant = $world['tenant'];
+    $d = $world['dept'];
+    $headers = fn ($user) => ['Authorization' => 'Bearer '.ScopeFixtures::token($user), 'X-Tenant-ID' => $tenant];
+    $writer = $headers(ScopeFixtures::person($tenant, $world['emp']['E-hq'], array_fill_keys(['team.view', 'team.create', 'team.update', 'team.delete', 'team.manage_members'], 'TENANT')));
+    $narrow = $headers(ScopeFixtures::person($tenant, $world['emp']['E-sales1'], [
+        'team.view' => 'DEPARTMENT', 'team.create' => 'DEPARTMENT', 'team.update' => 'DEPARTMENT', 'team.delete' => 'DEPARTMENT', 'team.manage_members' => 'DEPARTMENT',
+    ]));
+    $stranger = $headers(ScopeFixtures::person($tenant, $world['emp']['E-hq'], []));
+    $anonymous = ['X-Tenant-ID' => $tenant];
+    $missing = '0198a1c2-0000-7000-8000-0000000000ff';
+    $base = '/api/v1/teams';
+    $one = '/api/v1/teams/{team_id}';
+    $members = '/api/v1/teams/{team_id}/members';
+    $member = '/api/v1/teams/{team_id}/members/{employee}';
+    $beside = Fx::team($tenant, $d['SUPPORT'], 'Beside');
+
+    // POST /teams
+    $body = ['name' => 'Backend', 'department_id' => $d['SALES']];
+    $created = Http::send('POST', $base, $writer, $body);
+    expectDocumented('POST', $base, $created);
+    expect(itemFields($created->json('data')))->toBe(OpenApiSpec::dataFields('POST', $base, 201));
+    expectDocumented('POST', $base, Http::send('POST', $base, $anonymous, $body));
+    expectDocumented('POST', $base, Http::send('POST', $base, $stranger, $body));
+    expectDocumented('POST', $base, Http::send('POST', $base, $narrow, ['name' => 'Elsewhere', 'department_id' => $d['SUPPORT']]));
+    expectDocumented('POST', $base, Http::send('POST', $base, $writer, $body));
+    expectDocumented('POST', $base, Http::send('POST', $base, $writer, ['name' => 'X', 'department_id' => $missing]));
+    expectDocumented('POST', $base, Http::send('POST', $base, $writer, ['name' => 'X']));
+    $id = (string) $created->json('data.id');
+
+    // GET /teams
+    $listed = Http::send('GET', $base, $writer);
+    expectDocumented('GET', $base, $listed);
+    // expectDocumented does not look inside a list, so the fields of a row are compared here
+    expect($listed->json('data'))->not->toBeEmpty()
+        ->and(itemFields($listed->json('data.0')))->toBe(OpenApiSpec::dataFields('GET', $base, 200));
+    expectDocumented('GET', $base, Http::send('GET', $base.'?sort=nope', $writer));
+    expectDocumented('GET', $base, Http::send('GET', $base.'?filter[department_id]=nope', $writer));
+    expectDocumented('GET', $base, Http::send('GET', $base, $stranger));
+    expectDocumented('GET', $base, Http::send('GET', $base, $anonymous));
+
+    // PATCH /teams/{team}
+    $renamed = Http::send('PATCH', "{$base}/{$id}", $writer, ['name' => 'Platform']);
+    expectDocumented('PATCH', $one, $renamed);
+    expect(itemFields($renamed->json('data')))->toBe(OpenApiSpec::dataFields('PATCH', $one, 200));
+    expectDocumented('PATCH', $one, Http::send('PATCH', "{$base}/{$id}", $anonymous, ['name' => 'X']));
+    expectDocumented('PATCH', $one, Http::send('PATCH', "{$base}/{$id}", $stranger, ['name' => 'X']));
+    expectDocumented('PATCH', $one, Http::send('PATCH', "{$base}/{$beside}", $narrow, ['name' => 'X']));
+    expectDocumented('PATCH', $one, Http::send('PATCH', "{$base}/{$missing}", $writer, ['name' => 'X']));
+    Fx::team($tenant, $d['SALES'], 'Taken');
+    expectDocumented('PATCH', $one, Http::send('PATCH', "{$base}/{$id}", $writer, ['name' => 'Taken']));
+    expectDocumented('PATCH', $one, Http::send('PATCH', "{$base}/{$id}", $writer, []));
+
+    // POST /teams/{team}/members
+    $add = ['employee_id' => $world['emp']['E-support']];
+    $added = Http::send('POST', "{$base}/{$id}/members", $writer, $add);
+    expectDocumented('POST', $members, $added);
+    expect(itemFields($added->json('data')))->toBe(OpenApiSpec::dataFields('POST', $members, 201));
+    expectDocumented('POST', $members, Http::send('POST', "{$base}/{$id}/members", $anonymous, $add));
+    expectDocumented('POST', $members, Http::send('POST', "{$base}/{$id}/members", $stranger, $add));
+    expectDocumented('POST', $members, Http::send('POST', "{$base}/{$beside}/members", $narrow, $add));
+    expectDocumented('POST', $members, Http::send('POST', "{$base}/{$missing}/members", $writer, $add));
+    expectDocumented('POST', $members, Http::send('POST', "{$base}/{$id}/members", $writer, $add));
+    expectDocumented('POST', $members, Http::send('POST', "{$base}/{$id}/members", $writer, ['employee_id' => $missing]));
+    expectDocumented('POST', $members, Http::send('POST', "{$base}/{$id}/members", $writer, []));
+
+    // GET /teams/{team}/members
+    $people = Http::send('GET', "{$base}/{$id}/members", $writer);
+    expectDocumented('GET', $members, $people);
+    expect($people->json('data'))->not->toBeEmpty()
+        ->and(itemFields($people->json('data.0')))->toBe(OpenApiSpec::dataFields('GET', $members, 200));
+    expectDocumented('GET', $members, Http::send('GET', "{$base}/{$id}/members", $anonymous));
+    expectDocumented('GET', $members, Http::send('GET', "{$base}/{$id}/members", $stranger));
+    expectDocumented('GET', $members, Http::send('GET', "{$base}/{$beside}/members", $narrow));
+    expectDocumented('GET', $members, Http::send('GET', "{$base}/{$missing}/members", $writer));
+    expectDocumented('GET', $members, Http::send('GET', "{$base}/{$id}/members?sort=nope", $writer));
+
+    // DELETE /teams/{team}/members/{employee}
+    $in = "{$base}/{$id}/members/{$world['emp']['E-support']}";
+    expectDocumented('DELETE', $member, Http::send('DELETE', $in, $anonymous));
+    expectDocumented('DELETE', $member, Http::send('DELETE', $in, $stranger));
+    expectDocumented('DELETE', $member, Http::send('DELETE', "{$base}/{$beside}/members/{$world['emp']['E-support']}", $narrow));
+    expectDocumented('DELETE', $member, Http::send('DELETE', "{$base}/{$id}/members/{$missing}", $writer));
+    expectDocumented('DELETE', $one, Http::send('DELETE', "{$base}/{$id}", $writer)); // still has a person in it
+    expectDocumented('DELETE', $member, Http::send('DELETE', $in, $writer));
+
+    // DELETE /teams/{team}
+    expectDocumented('DELETE', $one, Http::send('DELETE', "{$base}/{$id}", $anonymous));
+    expectDocumented('DELETE', $one, Http::send('DELETE', "{$base}/{$id}", $stranger));
+    expectDocumented('DELETE', $one, Http::send('DELETE', "{$base}/{$beside}", $narrow));
+    expectDocumented('DELETE', $one, Http::send('DELETE', "{$base}/{$missing}", $writer));
+    expectDocumented('DELETE', $one, Http::send('DELETE', "{$base}/{$id}", $writer));
+})->group('contract');
+
+it('documents the department that still has a team as a conflict', function () {
+    $world = ScopeFixtures::world();
+    $tenant = $world['tenant'];
+    $writer = ['Authorization' => 'Bearer '.ScopeFixtures::token(ScopeFixtures::person($tenant, $world['emp']['E-hq'], ['department.delete' => 'TENANT'])), 'X-Tenant-ID' => $tenant];
+    $empty = Fx::department($tenant, 'EMPTY-T');
+    Fx::team($tenant, $empty, 'Lonely');
+
+    $refused = Http::send('DELETE', "/api/v1/departments/{$empty}", $writer);
+
+    expect($refused->json('error.code'))->toBe('department_has_teams');
+    expectDocumented('DELETE', '/api/v1/departments/{department_id}', $refused);
+})->group('contract');

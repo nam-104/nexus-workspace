@@ -54,6 +54,14 @@ final class PermissionCatalog
             self::onOff('position.update', 'Change positions'),
             self::onOff('position.delete', 'Delete positions'),
 
+            // Teams (P2-04): a team belongs to a department; everybody sees the teams they are in, the rest is managed from
+            // the department. No OWN: a team has no owner, and OWN would fall back to every team of the department.
+            self::data('team.view', 'View teams and who is in them', member: DataScope::Team, scopes: PermissionDefinition::TEAM_SCOPES),
+            self::data('team.create', 'Create teams', scopes: PermissionDefinition::DEPARTMENT_SCOPES),
+            self::data('team.update', 'Rename teams', scopes: PermissionDefinition::TEAM_SCOPES),
+            self::data('team.delete', 'Delete teams', scopes: PermissionDefinition::DEPARTMENT_SCOPES),
+            self::data('team.manage_members', 'Put people in teams and take them out', scopes: PermissionDefinition::TEAM_SCOPES),
+
             // Employees (Phase 2). Salary, contract and personal data are confidential: no built-in role but Owner holds
             // them (P2-03). A workspace gives them out by hand, in a role of its own, and only someone who holds them can.
             self::data('employee.view', 'View employee records', member: DataScope::Own, scopes: PermissionDefinition::EMPLOYEE_SCOPES),

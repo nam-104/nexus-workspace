@@ -2,6 +2,7 @@
 
 use App\Modules\Organization\Presentation\Http\Controllers\DepartmentController;
 use App\Modules\Organization\Presentation\Http\Controllers\PositionController;
+use App\Modules\Organization\Presentation\Http\Controllers\TeamController;
 use Illuminate\Support\Facades\Route;
 
 // Routes of the Organization module, loaded under /api/v1 by App\Providers\ModulesServiceProvider.
@@ -22,4 +23,15 @@ Route::middleware(['auth:sanctum', 'human', 'tenant'])->prefix('positions')->gro
     Route::post('/', [PositionController::class, 'store'])->middleware('permission:position.create');
     Route::patch('{position}', [PositionController::class, 'update'])->middleware('permission:position.update')->whereUuid('position');
     Route::delete('{position}', [PositionController::class, 'destroy'])->middleware('permission:position.delete')->whereUuid('position');
+});
+
+// Teams of the workspace named by X-Tenant-ID: people only; the team.* scope decides which ones.
+Route::middleware(['auth:sanctum', 'human', 'tenant'])->prefix('teams')->group(function () {
+    Route::get('/', [TeamController::class, 'index'])->middleware('permission:team.view');
+    Route::post('/', [TeamController::class, 'store'])->middleware('permission:team.create');
+    Route::patch('{team}', [TeamController::class, 'update'])->middleware('permission:team.update')->whereUuid('team');
+    Route::delete('{team}', [TeamController::class, 'destroy'])->middleware('permission:team.delete')->whereUuid('team');
+    Route::get('{team}/members', [TeamController::class, 'members'])->middleware('permission:team.view')->whereUuid('team');
+    Route::post('{team}/members', [TeamController::class, 'addMember'])->middleware('permission:team.manage_members')->whereUuid('team');
+    Route::delete('{team}/members/{employee}', [TeamController::class, 'removeMember'])->middleware('permission:team.manage_members')->whereUuid(['team', 'employee']);
 });

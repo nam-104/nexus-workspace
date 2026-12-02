@@ -3,6 +3,7 @@
 namespace App\Modules\Organization\Application\Departments;
 
 use App\Modules\Organization\Infrastructure\Persistence\Models\Department;
+use App\Modules\Organization\Infrastructure\Persistence\Models\Team;
 use App\Shared\Contracts\AuditLogger;
 use App\Shared\Contracts\DepartmentOccupancy;
 use App\Shared\Contracts\DepartmentTree;
@@ -118,7 +119,7 @@ final class ManageDepartments
     }
 
     /**
-     * Soft-deletes an empty department: nothing below it and nobody working in it. Its code is free again afterwards.
+     * Soft-deletes an empty department: nothing below it, no team and nobody working in it. Its code is free again afterwards.
      */
     public function delete(Department $department): void
     {
@@ -130,6 +131,9 @@ final class ManageDepartments
 
             if ($department->children()->exists()) {
                 throw new BusinessException('department_has_children', 'This department still has sub-departments. Move or delete them first.', 409);
+            }
+            if (Team::query()->where('department_id', $department->id)->exists()) {
+                throw new BusinessException('department_has_teams', 'This department still has teams. Delete them first.', 409);
             }
             if ($this->occupancy->hasEmployees($department->id)) {
                 throw new BusinessException('department_has_employees', 'People still work in this department. Move them to another department first.', 409);

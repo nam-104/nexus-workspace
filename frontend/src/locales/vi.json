@@ -381,6 +381,7 @@
     "integration_token": "Tích hợp",
     "department": "Phòng ban",
     "position": "Vị trí",
+    "team": "Nhóm",
     "employee": "Nhân viên",
     "audit": "Nhật ký hoạt động"
   },
@@ -405,6 +406,11 @@
     "position_create": "Tạo vị trí",
     "position_update": "Sửa vị trí",
     "position_delete": "Xoá vị trí",
+    "team_view": "Xem nhóm và thành viên trong nhóm",
+    "team_create": "Tạo nhóm",
+    "team_update": "Đổi tên nhóm",
+    "team_delete": "Xoá nhóm",
+    "team_manage_members": "Thêm người vào nhóm và đưa ra khỏi nhóm",
     "employee_view": "Xem hồ sơ nhân viên",
     "employee_create": "Tạo hồ sơ nhân viên",
     "employee_update": "Sửa hồ sơ nhân viên",
@@ -420,6 +426,7 @@
   "scopes": {
     "none": "Không có",
     "OWN": "Của chính mình",
+    "TEAM": "Trong nhóm của mình",
     "DEPARTMENT": "Trong phòng ban",
     "TENANT": "Toàn không gian"
   },

@@ -181,6 +181,29 @@ it('tells which of the given ids belong to an employee who still exists in this 
         ->and($existing())->toBe([]);
 })->group('db', 'scope', 'sec');
 
+it('narrows a query to the rows of employees who still exist, and the rows can still be counted', function () {
+    $w = teamWorld();
+    Fx::db()->table('employees')->where('id', $w['bob'])->update(['deleted_at' => now()]);
+    $other = teamWorld();
+
+    $live = TenantRun::as($w['tenant'], function () use ($w) {
+        $query = DB::table('team_members')->where('team_id', $w['alpha']);
+        app(EmployeeDirectory::class)->whereExist($query, 'team_members.employee_id');
+
+        return [$query->count(), array_values($query->pluck('team_members.employee_id')->all())];
+    });
+    $foreign = TenantRun::as($w['tenant'], function () use ($other) {
+        // Members of a team of another tenant: RLS hides the rows, and the employees are not this tenant's either.
+        $query = DB::table('team_members')->where('team_id', $other['alpha']);
+        app(EmployeeDirectory::class)->whereExist($query, 'team_members.employee_id');
+
+        return $query->count();
+    });
+
+    expect($live)->toBe([1, [$w['ann']]])
+        ->and($foreign)->toBe(0);
+})->group('db', 'scope', 'sec');
+
 it('knows the three columns a table can be narrowed by', function () {
     $teams = ScopeColumns::teams();
 

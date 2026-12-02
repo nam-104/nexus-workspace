@@ -14,6 +14,12 @@ final readonly class PermissionDefinition
     /** Scopes a data permission may be granted at, unless it names its own. */
     public const DATA_SCOPES = [DataScope::Own, DataScope::Department, DataScope::Tenant];
 
+    /** Scopes of a permission over teams that is about who is in them: the teams a person is in count too. */
+    public const TEAM_SCOPES = [DataScope::Team, DataScope::Department, DataScope::Tenant];
+
+    /** Scopes of a permission that makes or removes a team: it starts from a department, a team is not there yet. */
+    public const DEPARTMENT_SCOPES = [DataScope::Department, DataScope::Tenant];
+
     /** Scopes of a permission over employees: the rows of the people who share a team count too. */
     public const EMPLOYEE_SCOPES = [DataScope::Own, DataScope::Team, DataScope::Department, DataScope::Tenant];
 
