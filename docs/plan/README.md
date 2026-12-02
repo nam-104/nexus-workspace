@@ -53,7 +53,7 @@ Bảng tiến độ các phase sau nằm ở đầu file của từng phase.
 ## Sơ đồ phụ thuộc giữa các phase
 
 ```text
-Phase 1 (Core) ──> Phase 2 (Organization) ──> Phase 3 (Work, mở khoá scope TEAM/PARTICIPANT)
+Phase 1 (Core) ──> Phase 2 (Organization) ──> Phase 3 (Work, mở khoá scope PARTICIPANT)
                          │                          │
                          └──────────┬───────────────┘
                                     v

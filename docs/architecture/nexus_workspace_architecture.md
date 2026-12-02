@@ -105,7 +105,7 @@ Permissions are atomic (e.g., `task.view`, `employee.update`) combined with **5 
 - **Phase 1 (Core)**: Tenant Resolver, Auth, RBAC + Data Scope (`PARTICIPANT` included), RLS setup, Tenant-aware Cache/Queue.
 - **Phase 2 (Org)**: Department tree, Employee profiles, TenantUser lifecycle.
 - **Phase 3 (MVP Target)**: Project, Workspace, Task, Kanban, Discussion & Activity logs.
-- **Lưu ý scope**: `TEAM` (cần bảng teams/team_members) và `PARTICIPANT` (cần project/workspace members) chưa có bảng trong schema core; bổ sung ở Phase 2/3.
+- **Lưu ý scope**: `TEAM` đã có bảng `teams`/`team_members` và đã cài ở Phase 2 (P2-04). `PARTICIPANT` (cần project/workspace members) chưa có bảng; bổ sung ở Phase 3.
 - **Phase 4 - 7**: Attendance, Subscriptions & Billing, Payroll, Deployment Optimization.
 
 ---
@@ -132,7 +132,11 @@ Lợi ích tách User / Employee / TenantUser: tạo hồ sơ HR trước khi c�
 - Thứ tự rộng dần: `OWN` < `PARTICIPANT` < `TEAM` < `DEPARTMENT` < `TENANT`; nhiều role cùng permission thì lấy hợp (rộng nhất).
 - Một team thuộc đúng một department; department là cây (có parent). User có thể thuộc nhiều team/department, scope được tính trên tất cả.
 - Chủ sở hữu bản ghi được xác định qua employee: `TEAM`/`DEPARTMENT` so team/department của chủ bản ghi với của user hiện tại.
-- Cài đặt ở P1-11 (`DataScopeFilter`, `docs/plan/p1-11-data-scope-ke-hoach.md`): người dùng là nhân viên qua `tenant_users.employee_id`; schema hiện có **một** phòng ban mỗi nhân viên (`employees.department_id`), nên "nhiều department" ở trên chưa có. Với bảng nhân viên, `OWN` là hồ sơ của chính mình; với bảng không thuộc nhân viên (phòng ban), `OWN` là phòng ban của mình. Chưa gắn nhân viên, hoặc chưa có phòng ban (với `DEPARTMENT`), thì không thấy gì. `TEAM`, `PARTICIPANT` chưa cài: gặp thì lỗi máy chủ, không trả rỗng và không mở rộng.
+- Cài đặt ở P1-11 (`DataScopeFilter`, `docs/plan/p1-11-data-scope-ke-hoach.md`): người dùng là nhân viên qua `tenant_users.employee_id`; schema hiện có **một** phòng ban mỗi nhân viên (`employees.department_id`), nên "nhiều department" ở trên chưa có. Với bảng nhân viên, `OWN` là hồ sơ của chính mình; với bảng không thuộc nhân viên (phòng ban), `OWN` là phòng ban của mình. Chưa gắn nhân viên, hoặc chưa có phòng ban (với `DEPARTMENT`), thì không thấy gì. `PARTICIPANT` chưa cài: gặp thì lỗi máy chủ, không trả rỗng và không mở rộng.
+- `TEAM` cài ở P2-04 (`docs/evidence/P2-04/index.md`): bảng `teams` (thuộc đúng một phòng ban, không đổi phòng ban sau khi tạo) và `team_members`; một nhân viên ở nhiều team, kể cả team của phòng ban khác. Với bảng nhân viên, `TEAM` là hồ sơ của chính mình **cộng** hồ sơ của mọi người cùng team với mình (không bao giờ ít hơn `OWN`, người chưa vào team nào vẫn thấy hồ sơ mình); với bảng `teams`, `TEAM` là các team mình đang ở. Team đã xoá mềm và nhân viên đã xoá mềm không tính. Đổi thành viên có hiệu lực ngay (không cache qua request). Bảng không thuộc nhân viên và không phải team (phòng ban) không lọc được theo `TEAM`: API role không cho gán, nếu dữ liệu bị sửa tay thì kết quả rỗng kèm cảnh báo trong log, không lỗi 500.
+- **Giới hạn đã chốt khi gộp nhiều role:** thứ tự rộng dần là tuyến tính (`OWN` < `PARTICIPANT` < `TEAM` < `DEPARTMENT` < `TENANT`), nên người có cùng quyền ở `TEAM` (role này) và `DEPARTMENT` (role kia) chỉ được `DEPARTMENT`. Nếu họ ở team của một phòng ban nằm ngoài cây phòng ban của mình thì **không** thấy thêm bản ghi của team đó. Gộp thật sự (hợp hai tập) cần đổi `PermissionChecker::scope` trả nhiều scope; chưa làm vì chưa có nhu cầu.
+- Quyền theo team: `team.view`, `team.update`, `team.manage_members` nhận `TEAM`, `DEPARTMENT`, `TENANT`; `team.create`, `team.delete` nhận `DEPARTMENT`, `TENANT` (tạo team dựa vào phòng ban; xoá chỉ khi team không còn ai). Không quyền nào nhận `OWN` (team không có chủ, `OWN` sẽ rơi về "mọi team của phòng ban mình" và rộng hơn `TEAM`). Với `employee.*` thêm `TEAM` vào danh sách scope cho phép. `department.*` vẫn chỉ `OWN`/`DEPARTMENT`/`TENANT`.
+- Tập "cùng team" của người gọi lấy bằng một câu lệnh và giữ trên request (`ScopeReach`), nên kiểm từng dòng của một danh sách không tốn thêm truy vấn; với team rất lớn (hàng nghìn người) tập này nằm trong bộ nhớ của request.
 - Ví dụ: Team Leader có `task.view` (TEAM) và `employee.view` (DEPARTMENT).
 
 ### SaaSAdmin
