@@ -1,6 +1,6 @@
 # Bằng chứng P2-01 · API phòng ban (cây)
 
-Trạng thái: **xong local (27/11/2026), chờ CI.** Nhánh `feature/p2-01-departments` (từ `main` ở `bdb77fb`), chưa push, chưa merge. Merge sau khi Gate P1-16 đóng và tag `v0.1.0`. Thiết kế: [p2-01-departments-ke-hoach.md](../../plan/p2-01-departments-ke-hoach.md); các bước: [p2-01-departments-trien-khai.md](../../plan/p2-01-departments-trien-khai.md).
+Trạng thái: **Xong (02/12/2026).** Làm xong local 27/11/2026; đã vào `main` ngày 01/12/2026 (nhánh `feature/p2-01-departments` đã xoá). CI `main` xanh: run 46609480446 (01/12/2026) và run 46794604579 (02/12/2026, `e04e5c7`). Thiết kế: [p2-01-departments-ke-hoach.md](../../plan/p2-01-departments-ke-hoach.md); các bước: [p2-01-departments-trien-khai.md](../../plan/p2-01-departments-trien-khai.md).
 
 ## Làm gì
 

@@ -6,36 +6,36 @@ Mục tiêu: cây phòng ban, vị trí, hồ sơ nhân viên, team (mở khoá 
 
 | Task | Tên | Phụ thuộc | Trạng thái | Bằng chứng |
 | :-: | :--- | :--- | :-: | :--- |
-| P2-01 | API phòng ban (cây) | Gate P1 | Xong local, chờ CI | [bằng chứng](../evidence/P2-01/index.md) (nhánh `feature/p2-01-departments`, chưa push) |
-| P2-02 | Vị trí (positions) | P2-01 | Xong local, chờ CI | [bằng chứng](../evidence/P2-02/index.md) (nhánh `feature/p2-02-positions`, nối từ P2-01, chưa push) |
-| P2-03 | API nhân viên | P2-01, P2-02 | Xong local, chờ CI (Infection chưa chạy) | [bằng chứng](../evidence/P2-03/index.md) (nhánh `feature/p2-03-employees`, nối từ P2-02, chưa push) |
+| P2-01 | API phòng ban (cây) | Gate P1 | Xong | [bằng chứng](../evidence/P2-01/index.md) (vào `main` 01/12/2026, CI xanh) |
+| P2-02 | Vị trí (positions) | P2-01 | Xong | [bằng chứng](../evidence/P2-02/index.md) (vào `main` 01/12/2026, CI xanh) |
+| P2-03 | API nhân viên | P2-01, P2-02 | Xong | [bằng chứng](../evidence/P2-03/index.md) (vào `main` 01/12/2026, CI xanh, Infection Covered MSI 82%) |
 | P2-04 | Team và scope `TEAM` | P2-03 | Chưa làm | |
 | P2-05 | Mời và chấp nhận thành viên | P2-03 | Chưa làm | |
 | P2-06 | Liên kết User - Employee | P2-05 | Chưa làm | |
 | P2-07 | Offboarding tự động | P2-06 | Chưa làm | |
 | P2-08 | Import / export nhân viên (CSV) | P2-03 | Chưa làm | |
-| P2-09 | Giao diện phòng ban và sơ đồ tổ chức | P2-01, P2-02 | Xong local, chờ CI | [bằng chứng](../evidence/P2-09/index.md) (nhánh `feature/p2-09-org-ui`, nối từ P2-02, chưa push) |
+| P2-09 | Giao diện phòng ban và sơ đồ tổ chức | P2-01, P2-02 | Xong | [bằng chứng](../evidence/P2-09/index.md) (vào `main` 02/12/2026, CI xanh) |
 | P2-10 | Giao diện nhân viên và team | P2-03, P2-04, P2-08 | Chưa làm | |
 | P2-11 | Giao diện mời và quản lý thành viên | P2-05, P2-06, P2-07 | Chưa làm | |
 | P2-12 | Gate Phase 2 | tất cả | Chưa làm | |
 
 ---
 
-### P2-01 · API phòng ban (cây) — `Xong local, chờ CI`
+### P2-01 · API phòng ban (cây) — `Xong`
 - **Phụ thuộc:** Gate Phase 1.
 - **Việc làm:** CRUD phòng ban; chuyển phòng ban sang cha mới (chặn tạo vòng); xoá mềm (chặn khi còn phòng ban con hoặc nhân viên, hoặc có luồng chuyển); endpoint trả cả cây; tối ưu truy vấn con cháu (recursive CTE trên `parent_id`, đã chốt ở P1-11; dùng chung hàm truy vấn con cháu với `DataScopeEvaluator`, không viết lại); permission `department.*`.
 - **Kiểm tra task:** tạo/sửa/xoá đúng; chuyển cha tạo vòng bị từ chối (kể cả chuyển vào chính con cháu); mã trùng bị chặn, mã đã xoá mềm tạo lại được; cây nhiều tầng trả đúng thứ tự; số query cố định khi cây lớn.
 - **Kiểm tra chéo:** `scope` (P1-11): scope `DEPARTMENT` vẫn đúng sau khi chuyển cây; `rls`, `tenant`, `rbac`; danh sách bắt buộc mục 6.
 - **Xong khi:** thẻ `db`, `rls`, `scope` xanh; OpenAPI đã cập nhật.
 
-### P2-02 · Vị trí (positions) — `Xong local, chờ CI`
+### P2-02 · Vị trí (positions) — `Xong`
 - **Phụ thuộc:** P2-01.
 - **Việc làm:** bảng `positions` (tenant, tên, mã, cấp bậc), CRUD, gán vị trí cho nhân viên (cột `position_id` với composite FK); permission `position.*`.
 - **Kiểm tra task:** CRUD, mã duy nhất theo tenant (partial unique), xoá chặn khi còn nhân viên dùng; composite FK từ chối vị trí của tenant khác.
 - **Kiểm tra chéo:** migration mới không làm hỏng `employees` và factory (P1-04); `db`, `rls`.
 - **Xong khi:** danh sách bắt buộc mục 6 đạt cho bảng mới.
 
-### P2-03 · API nhân viên — `Xong local, chờ CI`
+### P2-03 · API nhân viên — `Xong`
 - **Phụ thuộc:** P2-01, P2-02.
 - **Từ P2-02:** khi gán `position_id` cho nhân viên phải kiểm vị trí chưa xoá mềm; vị trí chỉ xoá được khi không còn nhân viên giữ (`PositionOccupancy::isHeld`). Cột `employees.position_id` đã có (nullable, composite FK), chưa có API gán.
 - **Từ P2-01:** khi gán nhân viên vào phòng ban phải kiểm phòng ban chưa xoá mềm (khoá ngoại không tự chặn); phòng ban đã xoá mềm chỉ khi không còn nhân viên chưa xoá (`DepartmentOccupancy::hasEmployees`).
@@ -43,7 +43,7 @@ Mục tiêu: cây phòng ban, vị trí, hồ sơ nhân viên, team (mở khoá 
 - **Kiểm tra task:** CRUD; mỗi scope trả đúng tập nhân viên; cột nhạy cảm lưu dạng mã hoá trong DB (đọc thẳng DB không thấy bản rõ) và chỉ role có quyền mới thấy bản rõ qua API; email trùng trong tenant xử lý đúng; phân trang và `COUNT()` đúng theo scope.
 - **Kiểm tra chéo:** `scope`, `rbac` (role mặc định ở P1-12 cần có quyền `employee.*` hợp lý), `rls`, `tenant`; API tạo tenant (P1-12) không bị hỏng.
 - **Xong khi:** Infection cho phần mã hoá và phân quyền trường ≥ 70%.
-- **Tình trạng (30/11/2026):** mọi bước làm xong và đạt trên máy local (backend 1352 test qua; 43 phép làm hỏng có chủ đích đều bị bắt); **chưa có điểm Infection** vì chỉ chạy được ở CI (`mutation-employees.yml`, Run workflow). Chi tiết, các điểm lệch so với thiết kế (đặc biệt: quyền mặc định của Admin và Member **đã đổi**) và đo `filter[q]` ở [bằng chứng](../evidence/P2-03/index.md).
+- **Tình trạng (02/12/2026):** mọi bước làm xong và đạt trên máy local (backend 1352 test qua; 43 phép làm hỏng có chủ đích đều bị bắt); Infection chạy ở CI (`mutation-employees.yml`, run 46623142842) đạt ngưỡng 70, Covered Code MSI 82%. Chi tiết, các điểm lệch so với thiết kế (đặc biệt: quyền mặc định của Admin và Member **đã đổi**) và đo `filter[q]` ở [bằng chứng](../evidence/P2-03/index.md).
 
 ### P2-04 · Team và scope `TEAM` — `Chưa làm`
 - **Phụ thuộc:** P2-03.
@@ -80,7 +80,7 @@ Mục tiêu: cây phòng ban, vị trí, hồ sơ nhân viên, team (mở khoá 
 - **Kiểm tra chéo:** `scope`, `rbac`, `tenant` (job), hiệu năng (đếm query khi import lớn).
 - **Xong khi:** import 10.000 dòng chạy ổn định trong ngưỡng đã đặt.
 
-### P2-09 · Giao diện phòng ban và sơ đồ tổ chức — `Xong local, chờ CI`
+### P2-09 · Giao diện phòng ban và sơ đồ tổ chức — `Xong`
 - **Phụ thuộc:** P2-01, P2-02.
 - **Việc làm:** màn cây phòng ban (mở/đóng, tìm kiếm), tạo/sửa/chuyển/xoá, sơ đồ tổ chức, quản lý vị trí; ẩn nút theo permission.
 - **Kiểm tra task:** ảnh đủ trạng thái (cây sâu, rỗng, lỗi chuyển vòng, 403) ở 4 khung; E2E tạo, chuyển, xoá; thao tác bàn phím trên cây; axe.

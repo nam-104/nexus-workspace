@@ -1,6 +1,6 @@
 # Bằng chứng P2-02 · Vị trí (positions)
 
-Trạng thái: **xong local (27/11/2026), chờ CI.** Nhánh `feature/p2-02-positions`, tách từ tip `feature/p2-01-departments` (nối tiếp P2-01), chưa push, chưa merge. Merge sau P2-01 và sau khi Gate P1-16 đóng, tag `v0.1.0`.
+Trạng thái: **Xong (02/12/2026).** Làm xong local 27/11/2026; đã vào `main` ngày 01/12/2026 sau P2-01 (nhánh `feature/p2-02-positions` đã xoá). CI `main` xanh: run 46609480446 (01/12/2026) và run 46794604579 (02/12/2026, `e04e5c7`).
 
 ## Làm gì
 

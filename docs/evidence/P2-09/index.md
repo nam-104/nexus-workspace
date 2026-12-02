@@ -1,6 +1,6 @@
 # Bằng chứng P2-09 · Giao diện phòng ban, sơ đồ tổ chức và vị trí
 
-Trạng thái: **xong local (01/12/2026), chờ CI**. Nhánh `feature/p2-09-org-ui`, tách từ `feature/p2-02-positions` (`ec0cf6e`), chưa commit, chưa push. Chỉ cần P2-01 (phòng ban) và P2-02 (vị trí), không dùng gì của P2-03. Chỉ sửa frontend; không động tới backend, `e2e:seed` hay ranh giới module.
+Trạng thái: **Xong (02/12/2026).** Làm xong local 01/12/2026, vào `main` bằng fast-forward ở `e04e5c7` (nhánh `feature/p2-09-org-ui` đã xoá). CI `main` run 46794604579 xanh toàn bộ (Frontend 1m53s, Firefox 6m7s, WebKit 5m16s, Frontend e2e 18m2s, Frontend e2e real backend 11m40s). Chỉ cần P2-01 (phòng ban) và P2-02 (vị trí), không dùng gì của P2-03. Chỉ sửa frontend; không động tới backend, `e2e:seed` hay ranh giới module.
 
 ## Làm gì
 

@@ -1,6 +1,6 @@
 # Bằng chứng P2-03 · API nhân viên (dữ liệu nhạy cảm)
 
-Trạng thái: **xong local (30/11/2026), chờ CI.** Nhánh `feature/p2-03-employees`, tách từ tip `feature/p2-02-positions` (nối tiếp P2-01, P2-02), chưa push, chưa merge. Merge sau P2-01, P2-02 và sau khi Gate P1-16 đóng, tag `v0.1.0`. **Infection (>= 70%) chỉ chạy được ở CI** (máy này thiếu PCOV): workflow `mutation-employees.yml` đã có, chưa chạy lần nào, nên chưa có điểm; P2-03 chưa được đánh "Xong".
+Trạng thái: **Xong (02/12/2026).** Làm xong local 30/11/2026; đã vào `main` ngày 01/12/2026 sau P2-01, P2-02 (nhánh `feature/p2-03-employees` đã xoá). CI `main` xanh: run 46609480446 (01/12/2026) và run 46794604579 (02/12/2026, `e04e5c7`). **Infection** (`mutation-employees.yml`, chạy tay trên `main`, ngưỡng `--min-msi=70` và `--min-covered-msi=70`; máy này thiếu PCOV nên chỉ chạy ở CI): run 46623142842 **đạt**, Covered Code MSI **82%** (286 mutant bị test bắt, 61 mutant có phủ nhưng lọt).
 
 Thiết kế: [p2-03-employees-ke-hoach.md](../../plan/p2-03-employees-ke-hoach.md); kế hoạch triển khai: [p2-03-employees-trien-khai.md](../../plan/p2-03-employees-trien-khai.md).
 
