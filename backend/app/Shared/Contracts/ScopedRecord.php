@@ -13,4 +13,7 @@ interface ScopedRecord
 
     /** The department of the record (the id itself for a department), or null when it has none. */
     public function scopeDepartmentId(): ?string;
+
+    /** The team the record is (the id itself for a team), or null when records of this kind are not teams. */
+    public function scopeTeamId(): ?string;
 }

@@ -122,6 +122,11 @@ class Employee extends Model implements ScopedRecord
         return $this->department_id;
     }
 
+    public function scopeTeamId(): ?string
+    {
+        return null;
+    }
+
     protected static function newFactory(): EmployeeFactory
     {
         return EmployeeFactory::new();

@@ -62,6 +62,11 @@ class Department extends Model implements ScopedRecord
         return $this->id;
     }
 
+    public function scopeTeamId(): ?string
+    {
+        return null;
+    }
+
     protected static function newFactory(): DepartmentFactory
     {
         return DepartmentFactory::new();

@@ -6,12 +6,19 @@ use App\Shared\Contracts\DataScope;
 
 /**
  * What one person reaches with one permission, worked out once per request by DataScopeEvaluator: the scope they hold
- * (null: not at all), the employee and department it starts from, and, once something asks, the departments below theirs.
+ * (null: not at all), the employee and department it starts from, and, once something asks, the departments below theirs, the teams they are
+ * in and everybody in those teams.
  */
 final class ScopeReach
 {
     /** @var list<string>|null */
     public ?array $subtree = null;
+
+    /** @var list<string>|null */
+    public ?array $teamIds = null;
+
+    /** @var list<string>|null */
+    public ?array $teamMembers = null;
 
     public function __construct(
         public readonly ?DataScope $scope,
