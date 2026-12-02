@@ -351,6 +351,29 @@ it('replaces the permissions of a role, and the holders get them on their next c
     expect(storedGrants($hr))->toBe([]);
 })->group('auth', 'rbac');
 
+it('offers the TEAM scope for employees only, and says which scopes a permission offers when asked for another', function () {
+    $tenant = roleWorkspace();
+    [, $admin] = roleActor($tenant, ['admin']);
+    $hr = seededRole($tenant, 'hr', ['role.view' => 'TENANT']);
+
+    roleCall($admin, $tenant, 'PUT', ROLES."/{$hr}/permissions", ['permissions' => [['code' => 'employee.view', 'data_scope' => 'TEAM']]])
+        ->assertOk()->assertJsonPath('data.permissions', [['code' => 'employee.view', 'data_scope' => 'TEAM']]);
+    expect(storedGrants($hr))->toBe(['employee.view' => 'TEAM']);
+
+    roleCall($admin, $tenant, 'PUT', ROLES."/{$hr}/permissions", ['permissions' => [['code' => 'department.view', 'data_scope' => 'TEAM']]])
+        ->assertUnprocessable()
+        ->assertJsonPath('error.details.fields', ['permissions.0.data_scope' => ['This permission is not offered at that scope: use OWN, DEPARTMENT or TENANT.']]);
+    roleCall($admin, $tenant, 'PUT', ROLES."/{$hr}/permissions", ['permissions' => [['code' => 'department.view']]])
+        ->assertUnprocessable()
+        ->assertJsonPath('error.details.fields', ['permissions.0.data_scope' => ['This permission needs a data_scope (OWN, DEPARTMENT or TENANT).']]);
+    roleCall($admin, $tenant, 'PUT', ROLES."/{$hr}/permissions", ['permissions' => [['code' => 'employee.view']]])
+        ->assertUnprocessable()
+        ->assertJsonPath('error.details.fields', ['permissions.0.data_scope' => ['This permission needs a data_scope (OWN, TEAM, DEPARTMENT or TENANT).']]);
+
+    // Rejected, so nothing changed.
+    expect(storedGrants($hr))->toBe(['employee.view' => 'TEAM']);
+})->group('auth', 'rbac');
+
 it('refuses a malformed list of permissions, changing nothing', function (mixed $permissions) {
     $tenant = roleWorkspace();
     [, $admin] = roleActor($tenant, ['admin']);
@@ -368,7 +391,8 @@ it('refuses a malformed list of permissions, changing nothing', function (mixed 
     'twice' => [[['code' => 'role.view'], ['code' => 'role.view']]],
     'data permission without scope' => [[['code' => 'employee.view']]],
     'on/off permission with a scope' => [[['code' => 'role.view', 'data_scope' => 'TENANT']]],
-    'scope not offered' => [[['code' => 'employee.view', 'data_scope' => 'TEAM']]],
+    'scope not offered' => [[['code' => 'department.view', 'data_scope' => 'TEAM']]],
+    'scope nothing implements yet' => [[['code' => 'employee.view', 'data_scope' => 'PARTICIPANT']]],
     'unknown scope' => [[['code' => 'employee.view', 'data_scope' => 'GALAXY']]],
     'extra key' => [[['code' => 'role.view', 'tenant_id' => '0198a1c2-0000-7000-8000-0000000000ff']]],
     'item not an object' => [['role.view']],

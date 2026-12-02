@@ -187,7 +187,7 @@ it('refuses to guess for a scope nothing implements yet', function (string $scop
         ->toThrow(UnsupportedDataScopeException::class, UnsupportedDataScopeException::CODE)
         ->and(fn () => TenantRun::as($world['tenant'], fn () => app(DataScopeFilter::class)->covers($request, 'employee.view', $record)))
         ->toThrow(UnsupportedDataScopeException::class, $scope);
-})->with(['TEAM', 'PARTICIPANT'])->group('scope', 'rbac');
+})->with(['PARTICIPANT'])->group('scope', 'rbac');
 
 it('reaches nothing for a caller that is not a person, has no tenant to act in, or asks for an unknown permission', function () {
     $world = scopeWorld();

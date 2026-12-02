@@ -11,8 +11,11 @@ use InvalidArgumentException;
  */
 final readonly class PermissionDefinition
 {
-    /** Scopes a data permission may be granted at. */
+    /** Scopes a data permission may be granted at, unless it names its own. */
     public const DATA_SCOPES = [DataScope::Own, DataScope::Department, DataScope::Tenant];
+
+    /** Scopes of a permission over employees: the rows of the people who share a team count too. */
+    public const EMPLOYEE_SCOPES = [DataScope::Own, DataScope::Team, DataScope::Department, DataScope::Tenant];
 
     /** permissions.action and permissions.module column lengths. */
     private const MAX_CODE = 100;
@@ -22,12 +25,14 @@ final readonly class PermissionDefinition
     /**
      * @param  bool  $scoped  true for business data (department.*, employee.*), false for an on/off permission
      * @param  array<string, DataScope>  $defaults  built-in role code => scope it receives
+     * @param  list<DataScope>|null  $scopes  the scopes a data permission offers; null: DATA_SCOPES
      */
     public function __construct(
         public string $code,
         public string $description,
         public bool $scoped = false,
         public array $defaults = [],
+        public ?array $scopes = null,
     ) {
         if (preg_match('/^[a-z][a-z_]*(\.[a-z][a-z_]*)+$/', $code) !== 1 || strlen($code) > self::MAX_CODE) {
             throw new InvalidArgumentException("Permission code [{$code}] must look like object.action.");
@@ -65,7 +70,7 @@ final readonly class PermissionDefinition
      */
     public function allowedScopes(): array
     {
-        return $this->scoped ? self::DATA_SCOPES : [DataScope::Tenant];
+        return $this->scoped ? ($this->scopes ?? self::DATA_SCOPES) : [DataScope::Tenant];
     }
 
     public function allows(DataScope $scope): bool

@@ -282,7 +282,7 @@ it('lists the whole catalog of permissions, grouped by module, to people who may
 
     $employeeView = $permissions->firstWhere('code', 'employee.view');
     $roleView = $permissions->firstWhere('code', 'role.view');
-    expect([$employeeView['scoped'], $employeeView['allowed_scopes']])->toBe([true, ['OWN', 'DEPARTMENT', 'TENANT']])
+    expect([$employeeView['scoped'], $employeeView['allowed_scopes']])->toBe([true, ['OWN', 'TEAM', 'DEPARTMENT', 'TENANT']])
         ->and([$roleView['scoped'], $roleView['allowed_scopes']])->toBe([false, ['TENANT']]);
 })->group('auth', 'rbac', 'tenant');
 

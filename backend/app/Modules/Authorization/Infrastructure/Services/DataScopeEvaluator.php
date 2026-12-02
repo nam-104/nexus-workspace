@@ -5,17 +5,20 @@ namespace App\Modules\Authorization\Infrastructure\Services;
 use App\Shared\Contracts\DataScope;
 use App\Shared\Contracts\DataScopeFilter;
 use App\Shared\Contracts\DepartmentTree;
+use App\Shared\Contracts\EmployeeDirectory;
 use App\Shared\Contracts\EmployeePlacement;
 use App\Shared\Contracts\MemberEmployee;
 use App\Shared\Contracts\PermissionChecker;
 use App\Shared\Contracts\ScopeColumns;
 use App\Shared\Contracts\ScopedRecord;
+use App\Shared\Contracts\TeamMembership;
 use App\Shared\Exceptions\UnsupportedDataScopeException;
 use App\Shared\Http\Middleware\RequireHumanUser;
 use App\Shared\MultiTenancy\TenantContext;
 use Illuminate\Database\Eloquent\Builder as EloquentBuilder;
 use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Log;
 use LogicException;
 
 /**
@@ -24,12 +27,15 @@ use LogicException;
  * - TENANT: everything in the workspace.
  * - DEPARTMENT: rows of the caller's department and of every department below it.
  * - OWN: the caller's own employee row; for a table whose rows do not belong to an employee, the caller's department.
- * - Not held, no employee, no department (for OWN and DEPARTMENT), not a person: nothing.
- * - TEAM, PARTICIPANT: UnsupportedDataScopeException, never "nothing" and never "everything".
+ * - TEAM: the caller's own employee row and the rows of everybody who shares a team with them (a table of employees); the
+ *   teams they are in (the table of teams). Never less than OWN: someone in no team still reaches their own row. A table
+ *   with neither an employee nor a team column cannot be narrowed by TEAM and gives nothing, with a warning in the log.
+ * - Not held, no employee, no department (for OWN and DEPARTMENT), no employee (for TEAM), not a person: nothing.
+ * - PARTICIPANT: UnsupportedDataScopeException, never "nothing" and never "everything".
  *
  * What a person reaches is worked out once per request and permission and kept on the request, so checking the rows of a
  * long list costs the same few statements as checking one. It is never kept longer: moving an employee to another
- * department sends no permission event.
+ * department, or into another team, sends no permission event.
  */
 class DataScopeEvaluator implements DataScopeFilter
 {
@@ -40,6 +46,8 @@ class DataScopeEvaluator implements DataScopeFilter
         private readonly MemberEmployee $employees,
         private readonly EmployeePlacement $placement,
         private readonly DepartmentTree $tree,
+        private readonly TeamMembership $teams,
+        private readonly EmployeeDirectory $directory,
         private readonly TenantContext $context,
     ) {}
 
@@ -51,6 +59,7 @@ class DataScopeEvaluator implements DataScopeFilter
             DataScope::Tenant => null,
             DataScope::Own => $this->applyOwn($query, $reach, $columns),
             DataScope::Department => $this->applyDepartment($query, $reach, $columns),
+            DataScope::Team => $this->applyTeam($query, $reach, $columns, $permission),
             default => $query->whereRaw('false'),
         };
     }
@@ -63,6 +72,7 @@ class DataScopeEvaluator implements DataScopeFilter
             DataScope::Tenant => true,
             DataScope::Own => $this->ownCovers($reach, $record),
             DataScope::Department => $this->departmentCovers($reach, $record),
+            DataScope::Team => $this->teamCovers($reach, $record, $permission),
             default => false,
         };
     }
@@ -108,6 +118,43 @@ class DataScopeEvaluator implements DataScopeFilter
         $this->tree->whereInSubtree($query, $columns->department, $reach->departmentId);
     }
 
+    /**
+     * @param  EloquentBuilder<*>|QueryBuilder  $query
+     */
+    private function applyTeam(EloquentBuilder|QueryBuilder $query, ScopeReach $reach, ScopeColumns $columns, string $permission): void
+    {
+        if ($columns->employee !== null) {
+            $this->applyTeamOfEmployees($query, $reach, $columns->employee);
+        } elseif ($columns->team !== null) {
+            $query->whereIn($columns->team, $reach->teamIds ?? []);
+        } else {
+            $this->cannotNarrow($permission);
+            $query->whereRaw('false');
+        }
+    }
+
+    /**
+     * Own row, or an employee who shares a team with the caller. Written as one group so the rest of the query keeps
+     * its own conditions; with no team the second half keeps nothing and the own row is all that is left.
+     *
+     * @param  EloquentBuilder<*>|QueryBuilder  $query
+     */
+    private function applyTeamOfEmployees(EloquentBuilder|QueryBuilder $query, ScopeReach $reach, string $column): void
+    {
+        if ($reach->employeeId === null) {
+            $query->whereRaw('false');
+
+            return;
+        }
+
+        $query->where(function ($group) use ($reach, $column): void {
+            $group->where($column, $reach->employeeId)
+                ->orWhere(function ($shared) use ($reach, $column): void {
+                    $this->teams->whereEmployeeInTeams($shared, $column, $reach->teamIds ?? []);
+                });
+        });
+    }
+
     private function ownCovers(ScopeReach $reach, ScopedRecord $record): bool
     {
         $employee = $record->scopeEmployeeId();
@@ -130,6 +177,39 @@ class DataScopeEvaluator implements DataScopeFilter
         $reach->subtree ??= $this->tree->subtreeIds($reach->departmentId);
 
         return in_array($department, $reach->subtree, true);
+    }
+
+    private function teamCovers(ScopeReach $reach, ScopedRecord $record, string $permission): bool
+    {
+        $employee = $record->scopeEmployeeId();
+        if ($employee !== null) {
+            if ($reach->employeeId !== null && $employee === $reach->employeeId) {
+                return true;
+            }
+
+            $reach->teamMembers ??= $this->teams->memberIdsOf($reach->teamIds ?? []);
+
+            return in_array($employee, $reach->teamMembers, true);
+        }
+
+        $team = $record->scopeTeamId();
+        if ($team !== null) {
+            return in_array($team, $reach->teamIds ?? [], true);
+        }
+
+        $this->cannotNarrow($permission);
+
+        return false;
+    }
+
+    /**
+     * A permission was given the TEAM scope for rows that are neither of an employee nor teams (departments). The API
+     * does not offer it, so the data was changed by hand: it reaches nothing, as it would with no scope at all, and the
+     * log says why (a 500 for every request of the person would be worse than a warning for the operator).
+     */
+    private function cannotNarrow(string $permission): void
+    {
+        Log::warning("data_scope_team_not_applicable: [{$permission}] is given the TEAM scope for rows that belong to no employee and are no team; it reaches nothing.");
     }
 
     private function reach(Request $request, string $permission): ScopeReach
@@ -158,14 +238,23 @@ class DataScopeEvaluator implements DataScopeFilter
     {
         $scope = $this->permissions->scope($userId, $permission);
 
-        if ($scope === DataScope::Team || $scope === DataScope::Participant) {
+        if ($scope === DataScope::Participant) {
             throw new UnsupportedDataScopeException($permission, $scope);
         }
-        if ($scope !== DataScope::Own && $scope !== DataScope::Department) {
+        if ($scope !== DataScope::Own && $scope !== DataScope::Department && $scope !== DataScope::Team) {
             return new ScopeReach($scope);
         }
 
         $employeeId = $this->employees->employeeIdOf($tenantId, $userId);
+
+        if ($scope === DataScope::Team) {
+            // An employee who was deleted is nobody (the placement says the same for DEPARTMENT), whatever team rows are left.
+            $employeeId = $employeeId !== null && $this->directory->existingIds([$employeeId]) !== [] ? $employeeId : null;
+            $reach = new ScopeReach($scope, $employeeId);
+            $reach->teamIds = $employeeId === null ? [] : $this->teams->teamIdsOf($employeeId);
+
+            return $reach;
+        }
 
         return new ScopeReach($scope, $employeeId, $employeeId === null ? null : $this->placement->departmentIdOf($employeeId));
     }

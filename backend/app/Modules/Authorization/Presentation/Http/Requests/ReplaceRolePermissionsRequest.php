@@ -21,7 +21,7 @@ class ReplaceRolePermissionsRequest extends FormRequest
             'permissions' => ['present', 'array', 'max:'.count(PermissionCatalog::all())],
             'permissions.*' => ['required', 'array:code,data_scope'],
             'permissions.*.code' => ['required', 'string', 'distinct', Rule::in(PermissionCatalog::codes())],
-            'permissions.*.data_scope' => ['sometimes', 'string', Rule::in(array_map(fn (DataScope $s) => $s->value, PermissionDefinition::DATA_SCOPES))],
+            'permissions.*.data_scope' => ['sometimes', 'string', Rule::in(array_map(fn (DataScope $s) => $s->value, DataScope::cases()))],
         ];
     }
 
@@ -42,12 +42,23 @@ class ReplaceRolePermissionsRequest extends FormRequest
                 $hasScope = array_key_exists('data_scope', (array) $grant);
 
                 if ($definition?->scoped && ! $hasScope) {
-                    $validator->errors()->add("permissions.{$i}.data_scope", 'This permission needs a data_scope (OWN, DEPARTMENT or TENANT).');
+                    $validator->errors()->add("permissions.{$i}.data_scope", 'This permission needs a data_scope ('.self::offered($definition).').');
+                } elseif ($definition?->scoped && ! $definition->allows(DataScope::from((string) $grant['data_scope']))) {
+                    $validator->errors()->add("permissions.{$i}.data_scope", 'This permission is not offered at that scope: use '.self::offered($definition).'.');
                 } elseif ($definition !== null && ! $definition->scoped && $hasScope) {
                     $validator->errors()->add("permissions.{$i}.data_scope", 'This permission is on or off: it takes no data_scope.');
                 }
             }
         }];
+    }
+
+    /** The scopes a permission offers, for a message: "OWN, TEAM, DEPARTMENT or TENANT". */
+    private static function offered(PermissionDefinition $definition): string
+    {
+        $names = array_map(fn (DataScope $s) => $s->value, $definition->allowedScopes());
+        $last = array_pop($names);
+
+        return $names === [] ? (string) $last : implode(', ', $names).' or '.$last;
     }
 
     /**
@@ -74,7 +85,7 @@ class ReplaceRolePermissionsRequest extends FormRequest
         return [
             'permissions' => ['description' => 'All the permissions the role should have; it replaces the current ones. An empty list takes them all away.', 'example' => [['code' => 'employee.view', 'data_scope' => 'DEPARTMENT'], ['code' => 'role.view']]],
             'permissions[].code' => ['description' => 'A permission code from the catalog.', 'example' => 'employee.view'],
-            'permissions[].data_scope' => ['description' => 'For employee.* and department.* only, and required there: OWN, DEPARTMENT or TENANT.', 'example' => 'DEPARTMENT'],
+            'permissions[].data_scope' => ['description' => 'For employee.* and department.* only, and required there: OWN, DEPARTMENT or TENANT (employee.* also offers TEAM).', 'example' => 'DEPARTMENT'],
         ];
     }
 }

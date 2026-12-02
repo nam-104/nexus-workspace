@@ -56,16 +56,16 @@ final class PermissionCatalog
 
             // Employees (Phase 2). Salary, contract and personal data are confidential: no built-in role but Owner holds
             // them (P2-03). A workspace gives them out by hand, in a role of its own, and only someone who holds them can.
-            self::data('employee.view', 'View employee records', member: DataScope::Own),
-            self::data('employee.create', 'Create employee records'),
-            self::data('employee.update', 'Change employee records'),
-            self::data('employee.delete', 'Delete employee records'),
-            self::data('employee.salary.view', 'View salary', ownerOnly: true),
-            self::data('employee.salary.update', 'Change salary', ownerOnly: true),
-            self::data('employee.contract.view', 'View employment contracts', ownerOnly: true),
-            self::data('employee.contract.update', 'Change employment contracts', ownerOnly: true),
-            self::data('employee.personal_data.view', 'View personal data (ID number, address, bank account)', ownerOnly: true),
-            self::data('employee.personal_data.update', 'Change personal data', ownerOnly: true),
+            self::data('employee.view', 'View employee records', member: DataScope::Own, scopes: PermissionDefinition::EMPLOYEE_SCOPES),
+            self::data('employee.create', 'Create employee records', scopes: PermissionDefinition::EMPLOYEE_SCOPES),
+            self::data('employee.update', 'Change employee records', scopes: PermissionDefinition::EMPLOYEE_SCOPES),
+            self::data('employee.delete', 'Delete employee records', scopes: PermissionDefinition::EMPLOYEE_SCOPES),
+            self::data('employee.salary.view', 'View salary', ownerOnly: true, scopes: PermissionDefinition::EMPLOYEE_SCOPES),
+            self::data('employee.salary.update', 'Change salary', ownerOnly: true, scopes: PermissionDefinition::EMPLOYEE_SCOPES),
+            self::data('employee.contract.view', 'View employment contracts', ownerOnly: true, scopes: PermissionDefinition::EMPLOYEE_SCOPES),
+            self::data('employee.contract.update', 'Change employment contracts', ownerOnly: true, scopes: PermissionDefinition::EMPLOYEE_SCOPES),
+            self::data('employee.personal_data.view', 'View personal data (ID number, address, bank account)', ownerOnly: true, scopes: PermissionDefinition::EMPLOYEE_SCOPES),
+            self::data('employee.personal_data.update', 'Change personal data', ownerOnly: true, scopes: PermissionDefinition::EMPLOYEE_SCOPES),
 
             // Audit (P1-12)
             self::onOff('audit.view', 'Read the audit log'),
@@ -104,12 +104,14 @@ final class PermissionCatalog
 
     /**
      * A data permission: Admin gets it for the whole workspace, Member at the given scope (if any). With $ownerOnly no
-     * built-in role gets it by default (the owner flag still grants it).
+     * built-in role gets it by default (the owner flag still grants it). $scopes names the scopes it offers (null: the usual).
+     *
+     * @param  list<DataScope>|null  $scopes
      */
-    private static function data(string $code, string $description, ?DataScope $member = null, bool $ownerOnly = false): PermissionDefinition
+    private static function data(string $code, string $description, ?DataScope $member = null, bool $ownerOnly = false, ?array $scopes = null): PermissionDefinition
     {
         if ($ownerOnly) {
-            return new PermissionDefinition($code, $description, true, []);
+            return new PermissionDefinition($code, $description, true, [], $scopes);
         }
 
         $defaults = [SystemRole::Admin->value => DataScope::Tenant];
@@ -117,7 +119,7 @@ final class PermissionCatalog
             $defaults[SystemRole::Member->value] = $member;
         }
 
-        return new PermissionDefinition($code, $description, true, $defaults);
+        return new PermissionDefinition($code, $description, true, $defaults, $scopes);
     }
 
     /**

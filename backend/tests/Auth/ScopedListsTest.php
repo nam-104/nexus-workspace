@@ -188,10 +188,28 @@ it('answers people with the permission, refuses everyone else, and tells integra
 
 it('answers a server error, not an empty list, when a scope is given that nothing implements yet', function (string $uri) {
     $world = ScopeFixtures::world();
-    [, $token] = listPerson($world, 'E-hq', ['employee.view' => 'TEAM', 'department.view' => 'TEAM']);
+    [, $token] = listPerson($world, 'E-hq', ['employee.view' => 'PARTICIPANT', 'department.view' => 'PARTICIPANT']);
 
     listAs($token, $world['tenant'], $uri)->assertStatus(500)->assertJsonPath('error.code', 'server_error');
 })->with([EMPLOYEES_URI, DEPARTMENTS_URI])->group('auth', 'scope', 'rbac');
+
+it('lists the own row and the teammates for TEAM, with the right total, and no departments for a TEAM grant by hand', function () {
+    $world = ScopeFixtures::world();
+    $teamId = Fx::team($world['tenant'], $world['dept']['SALES'], 'sales team');
+    foreach (['E-sales1', 'E-field'] as $code) {
+        Fx::teamMember($world['tenant'], $teamId, $world['emp'][$code]);
+    }
+    [, $token] = listPerson($world, 'E-sales1', ['employee.view' => 'TEAM', 'department.view' => 'TEAM']);
+
+    $employees = listAs($token, $world['tenant'], EMPLOYEES_URI.'?per_page=100')->assertOk();
+    expect($employees->json('data.*.employee_code'))->toEqualCanonicalizing(['E-sales1', 'E-field'])
+        ->and($employees->json('meta.total'))->toBe(2);
+
+    // department.view does not offer TEAM, so this only happens when the data was changed by hand: nothing, not a 500.
+    $departments = listAs($token, $world['tenant'], DEPARTMENTS_URI.'?per_page=100')->assertOk();
+    expect($departments->json('data'))->toBe([])
+        ->and($departments->json('meta.total'))->toBe(0);
+})->group('auth', 'scope', 'rbac');
 
 it('leaves out a department that was deleted, and the ones that hang from it, for a person of a department', function () {
     $world = ScopeFixtures::world();

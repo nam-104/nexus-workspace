@@ -33,7 +33,11 @@ it('gives a data scope only to business data permissions', function () {
         $business = in_array($definition->module(), ['department', 'employee'], true);
 
         expect($definition->scoped)->toBe($business, $definition->code)
-            ->and($definition->allowedScopes())->toBe($business ? [DataScope::Own, DataScope::Department, DataScope::Tenant] : [DataScope::Tenant]);
+            ->and($definition->allowedScopes())->toBe(match ($definition->module()) {
+                'employee' => [DataScope::Own, DataScope::Team, DataScope::Department, DataScope::Tenant], // the people of my teams
+                'department' => [DataScope::Own, DataScope::Department, DataScope::Tenant],
+                default => [DataScope::Tenant],
+            });
     }
 })->group('rbac');
 
@@ -101,7 +105,7 @@ it('rejects a malformed permission definition', function (string $code, bool $sc
     'owner default' => ['workspace.view', false, ['owner' => DataScope::Tenant]],
     'unknown role' => ['workspace.view', false, ['guest' => DataScope::Tenant]],
     'scope on an on/off permission' => ['workspace.view', false, ['member' => DataScope::Own]],
-    'scope a data permission does not offer' => ['employee.view', true, ['member' => DataScope::Team]],
+    'scope a data permission does not offer' => ['department.view', true, ['member' => DataScope::Team]],
 ])->group('rbac');
 
 it('accepts the longest codes the table can hold', function () {

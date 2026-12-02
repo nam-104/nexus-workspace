@@ -112,7 +112,7 @@ class RoleController
     /**
      * Replace the permissions of a role
      *
-     * Sends the whole list the role should have. `employee.*` and `department.*` need a `data_scope`; the others take
+     * Sends the whole list the role should have. `employee.*` and `department.*` need a `data_scope` (`employee.*` may be `TEAM` too); the others take
      * none. You can only grant what you hold yourself, at the same scope or wider.
      *
      * @urlParam role string required The role id. Example: 0198a1c2-0000-7000-8000-000000000010

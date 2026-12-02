@@ -6,7 +6,7 @@ use App\Shared\Contracts\DataScope;
 use RuntimeException;
 
 /**
- * A permission was given with a scope nothing implements yet (TEAM, PARTICIPANT: Phase 2 and 3 plug them in). The API
+ * A permission was given with a scope nothing implements yet (PARTICIPANT: Phase 3 plugs it in). The API
  * does not let anyone give such a scope, so this means the data was changed by hand. It is a server error on purpose:
  * answering "nothing" would hide it, and answering "everything" would leak data. The response stays a plain
  * "server_error"; the code below is in the message and the log.
