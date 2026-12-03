@@ -1,6 +1,6 @@
 # Bằng chứng P2-04 · Team và scope `TEAM`
 
-Trạng thái: **xong local (02/12/2026), chờ CI.** Nhánh `feature/p2-04-teams` (từ `main` ở `a4f3355`), chưa push, chưa merge. Mỗi bước một commit: 4.1 `92893bb`, 4.2 `f4d356d`, 4.3 `2517b02`, 4.4 `453de98`; bước 4.5 (tài liệu, bằng chứng, test chốt) là commit cuối. Thiết kế đã duyệt cùng các chốt: scope tuyến tính khi gộp role, chưa làm trưởng nhóm, bỏ `OWN` khỏi `team.*`, không đổi phòng ban của team, chặn 409 khi xoá team còn người, nhân viên của phòng ban khác vào được team, nhãn và scope trong `vi.json`.
+Trạng thái: **Xong (03/12/2026).** Làm xong local 02/12/2026; vào `main` bằng fast-forward ở `027137e`; CI `main` run **46837167349** xanh toàn bộ (02/12/2026). Nhánh `feature/p2-04-teams` (từ `main` ở `a4f3355`) đã xoá local. Mỗi bước một commit: 4.1 `92893bb`, 4.2 `f4d356d`, 4.3 `2517b02`, 4.4 `453de98`; bước 4.5 (tài liệu, bằng chứng, test chốt) là commit cuối. Thiết kế đã duyệt cùng các chốt: scope tuyến tính khi gộp role, chưa làm trưởng nhóm, bỏ `OWN` khỏi `team.*`, không đổi phòng ban của team, chặn 409 khi xoá team còn người, nhân viên của phòng ban khác vào được team, nhãn và scope trong `vi.json`.
 
 ## Làm gì
 
@@ -65,6 +65,6 @@ Phép "FK đơn" của bước 4.1 lần đầu viết sai cú pháp (migration 
 
 ## Việc còn lại
 
-- CI trên `main` (chưa push); sau đó đóng P2-04 thành `Xong`.
+- Không còn việc trong phạm vi P2-04 (CI `main` run 46837167349 xanh, task đã đóng).
 - Giao diện quản lý team và danh sách thành viên có tên (P2-10).
 - `PARTICIPANT` chờ Phase 3.

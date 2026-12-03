@@ -9,7 +9,7 @@ Mục tiêu: cây phòng ban, vị trí, hồ sơ nhân viên, team (mở khoá 
 | P2-01 | API phòng ban (cây) | Gate P1 | Xong | [bằng chứng](../evidence/P2-01/index.md) (vào `main` 01/12/2026, CI xanh) |
 | P2-02 | Vị trí (positions) | P2-01 | Xong | [bằng chứng](../evidence/P2-02/index.md) (vào `main` 01/12/2026, CI xanh) |
 | P2-03 | API nhân viên | P2-01, P2-02 | Xong | [bằng chứng](../evidence/P2-03/index.md) (vào `main` 01/12/2026, CI xanh, Infection Covered MSI 82%) |
-| P2-04 | Team và scope `TEAM` | P2-03 | Xong local, chờ CI | [bằng chứng](../evidence/P2-04/index.md) (nhánh `feature/p2-04-teams`, chưa push) |
+| P2-04 | Team và scope `TEAM` | P2-03 | Xong | [bằng chứng](../evidence/P2-04/index.md) (vào `main` 02/12/2026, CI run 46837167349 xanh) |
 | P2-05 | Mời và chấp nhận thành viên | P2-03 | Chưa làm | |
 | P2-06 | Liên kết User - Employee | P2-05 | Chưa làm | |
 | P2-07 | Offboarding tự động | P2-06 | Chưa làm | |
@@ -45,13 +45,13 @@ Mục tiêu: cây phòng ban, vị trí, hồ sơ nhân viên, team (mở khoá 
 - **Xong khi:** Infection cho phần mã hoá và phân quyền trường ≥ 70%.
 - **Tình trạng (02/12/2026):** mọi bước làm xong và đạt trên máy local (backend 1352 test qua; 43 phép làm hỏng có chủ đích đều bị bắt); Infection chạy ở CI (`mutation-employees.yml`, run 46623142842) đạt ngưỡng 70, Covered Code MSI 82%. Chi tiết, các điểm lệch so với thiết kế (đặc biệt: quyền mặc định của Admin và Member **đã đổi**) và đo `filter[q]` ở [bằng chứng](../evidence/P2-03/index.md).
 
-### P2-04 · Team và scope `TEAM` — `Xong local, chờ CI`
+### P2-04 · Team và scope `TEAM` — `Xong`
 - **Phụ thuộc:** P2-03.
 - **Việc làm:** bảng `teams` (thuộc đúng một phòng ban) và `team_members` (composite FK); CRUD; cài `TEAM` trong `DataScopeEvaluator` thay cho phần "chưa hỗ trợ" ở P1-11; user thuộc nhiều team; permission `team.*`.
 - **Kiểm tra task:** scope `TEAM` trả đúng bản ghi của thành viên cùng team; user nhiều team lấy hợp; đổi team thì quyền xem đổi ngay; hợp nhiều role có `TEAM` và `DEPARTMENT` lấy rộng nhất; team phải thuộc phòng ban cùng tenant.
 - **Kiểm tra chéo:** test "chưa hỗ trợ `TEAM`" ở P1-11 phải được cập nhật; `scope` toàn bộ; ma trận Data Scope trong tài liệu kiến trúc khớp; `rls`.
 - **Xong khi:** thẻ `scope` bao phủ `OWN/TEAM/DEPARTMENT/TENANT`; còn `PARTICIPANT` chờ Phase 3.
-- **Tình trạng (02/12/2026):** mọi bước làm xong và đạt trên máy local; chưa push nên chưa có CI. Điểm lệch so với mô tả trên: gộp nhiều role là **tuyến tính** ("rộng nhất" theo thứ tự `OWN` < `TEAM` < `DEPARTMENT` < `TENANT`), không hợp hai tập; không quyền `team.*` nào nhận `OWN`; không đổi phòng ban của team sau khi tạo; chưa có vai trò trưởng nhóm. Chi tiết, giới hạn và bảng làm hỏng có chủ đích ở [bằng chứng](../evidence/P2-04/index.md).
+- **Tình trạng (03/12/2026):** mọi bước làm xong, đạt trên máy local và CI `main` (run 46837167349) xanh. Điểm lệch so với mô tả trên: gộp nhiều role là **tuyến tính** ("rộng nhất" theo thứ tự `OWN` < `TEAM` < `DEPARTMENT` < `TENANT`), không hợp hai tập; không quyền `team.*` nào nhận `OWN`; không đổi phòng ban của team sau khi tạo; chưa có vai trò trưởng nhóm. Chi tiết, giới hạn và bảng làm hỏng có chủ đích ở [bằng chứng](../evidence/P2-04/index.md).
 
 ### P2-05 · Mời và chấp nhận thành viên — `Chưa làm`
 - **Phụ thuộc:** P2-03.
