@@ -4,6 +4,7 @@ namespace App\Modules\Identity\Infrastructure\Services;
 
 use App\Modules\Identity\Infrastructure\Persistence\Models\User;
 use App\Shared\Contracts\UserDirectory;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
 
 class EloquentUserDirectory implements UserDirectory
@@ -26,6 +27,36 @@ class EloquentUserDirectory implements UserDirectory
         $user->save();
 
         return $this->describe($user);
+    }
+
+    public function findById(string $id): ?array
+    {
+        if (! Str::isUuid($id)) {
+            return null;
+        }
+
+        $user = User::query()->find($id);
+
+        return $user === null ? null : $this->describe($user);
+    }
+
+    public function hasChosenPassword(string $id): bool
+    {
+        return Str::isUuid($id) && User::query()->whereKey($id)->whereNotNull('password_set_at')->exists();
+    }
+
+    public function chooseInitialPassword(string $id, string $password): bool
+    {
+        if (! Str::isUuid($id)) {
+            return false;
+        }
+
+        // One statement with the condition in it. The update bypasses the model, so the hash is made here, with the same
+        // settings the model's cast uses.
+        return User::query()->whereKey($id)->whereNull('password_set_at')->update([
+            'password_hash' => Hash::make($password),
+            'password_set_at' => now(),
+        ]) === 1;
     }
 
     /**

@@ -2,6 +2,7 @@
 
 use App\Modules\Tenant\Presentation\Http\Controllers\AdminTenantController;
 use App\Modules\Tenant\Presentation\Http\Controllers\IntegrationTokenController;
+use App\Modules\Tenant\Presentation\Http\Controllers\InvitationAcceptanceController;
 use App\Modules\Tenant\Presentation\Http\Controllers\InvitationController;
 use App\Modules\Tenant\Presentation\Http\Controllers\MemberController;
 use App\Modules\Tenant\Presentation\Http\Controllers\WorkspaceController;
@@ -15,6 +16,10 @@ Route::middleware(['auth:sanctum', 'human'])->get('workspaces', [WorkspaceContro
 // Integration tokens of the workspace named by X-Tenant-ID; only a person (not a token) who may manage them.
 // The people of the workspace named by X-Tenant-ID (profile and roles come from the other modules through contracts).
 Route::middleware(['auth:sanctum', 'human', 'tenant'])->get('members', [MemberController::class, 'index'])->middleware('permission:member.view');
+
+// What a person does with the invitation they were sent: no sign-in and no workspace chosen, the token is the key.
+Route::post('invitations/inspect', [InvitationAcceptanceController::class, 'inspect']);
+Route::post('invitations/accept', [InvitationAcceptanceController::class, 'accept']);
 
 // Invitations to the workspace named by X-Tenant-ID: people only, who may invite.
 Route::middleware(['auth:sanctum', 'human', 'tenant', 'permission:member.invite'])->prefix('invitations')->group(function () {

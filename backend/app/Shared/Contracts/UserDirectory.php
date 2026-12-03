@@ -21,4 +21,23 @@ interface UserDirectory
      * @return array{id: string, email: string, status: string}
      */
     public function register(string $email, string $fullName): array;
+
+    /**
+     * The account with this id, or null.
+     *
+     * @return array{id: string, email: string, status: string}|null
+     */
+    public function findById(string $id): ?array;
+
+    /**
+     * Whether the person chose a password: false for an account made for an invitation until they do. An unknown id is false.
+     */
+    public function hasChosenPassword(string $id): bool;
+
+    /**
+     * Sets the first password of an account that has none, and only of such an account: the write names the condition, so
+     * a password somebody chose is never replaced, not even by two requests that race. True when it was set, false when the
+     * account has a password already (or is unknown).
+     */
+    public function chooseInitialPassword(string $id, string $password): bool;
 }

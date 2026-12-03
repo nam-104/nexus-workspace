@@ -29,4 +29,17 @@ interface RoleAssignmentGuard
      * @throws BusinessException the first role they may not give: 403 role_owner_only, 403 role_exceeds_your_permissions, 422 owner_role_not_assignable
      */
     public function assertMayAssign(array $roleIds, string $actorId): void;
+
+    /**
+     * Gives the roles an invitation named to the person who accepted it, as far as the person who invited them may still give
+     * them today. The rules are asked again because time has passed: the person who invited may have been suspended or have
+     * left, may have lost role.assign, and a role may have grown. A role they may no longer give is not given, and is reported
+     * with the reason; the others are. Nobody gets a role by the invitation of someone who can no longer give it, and no
+     * refusal here ever fails the acceptance.
+     *
+     * @param  list<string>  $roleIds
+     * @param  string|null  $invitedBy  the person who invited, or null when that account is gone (then nothing is given)
+     * @return array{given: list<string>, skipped: list<array{role_id: string, reason: string}>}
+     */
+    public function giveInvited(string $userId, array $roleIds, ?string $invitedBy): array;
 }
