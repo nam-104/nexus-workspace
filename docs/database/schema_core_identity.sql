@@ -30,7 +30,9 @@ CREATE TABLE users (
     avatar_url TEXT,
     status VARCHAR(50) NOT NULL DEFAULT 'ACTIVE' CHECK (status IN ('ACTIVE', 'INACTIVE', 'BLOCKED')),
     created_at TIMESTAMP(6) WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    updated_at TIMESTAMP(6) WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP
+    updated_at TIMESTAMP(6) WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    -- P2-05: when the person chose a password. NULL: the account was made for an invitation and nobody knows its password.
+    password_set_at TIMESTAMP(6) WITH TIME ZONE
 );
 
 -- Member search (GET /members): ilike '%text%' on a name or an e-mail address uses these trigram indexes.
@@ -213,6 +215,41 @@ CREATE TABLE user_roles (
 CREATE INDEX idx_user_roles_tenant_role ON user_roles (tenant_id, role_id);
 CREATE INDEX idx_user_roles_user ON user_roles (user_id);
 
+-- 9b. INVITATIONS (P2-05): one per invited member, open until accepted or revoked; only the SHA-256 of the token is kept.
+-- The roles to give are written to user_roles when the invitation is accepted.
+CREATE TABLE invitations (
+    id UUID PRIMARY KEY DEFAULT uuidv7(),
+    tenant_id UUID NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+    tenant_user_id UUID NOT NULL,
+    email VARCHAR(255) NOT NULL,
+    token_hash VARCHAR(64) NOT NULL,
+    expires_at TIMESTAMP(6) WITH TIME ZONE NOT NULL,
+    accepted_at TIMESTAMP(6) WITH TIME ZONE,
+    revoked_at TIMESTAMP(6) WITH TIME ZONE,
+    invited_by_user_id UUID REFERENCES users(id) ON DELETE SET NULL,
+    created_at TIMESTAMP(6) WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP(6) WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT uq_invitations_tenant_id_id UNIQUE (tenant_id, id),
+    CONSTRAINT uq_invitations_token_hash UNIQUE (token_hash),
+    CONSTRAINT chk_invitations_email CHECK (email = lower(email)),
+    CONSTRAINT chk_invitations_token_hash CHECK (token_hash ~ '^[0-9a-f]{64}$'),
+    CONSTRAINT chk_invitations_one_end CHECK (accepted_at IS NULL OR revoked_at IS NULL),
+    CONSTRAINT fk_invitations_member FOREIGN KEY (tenant_id, tenant_user_id) REFERENCES tenant_users(tenant_id, id) ON DELETE CASCADE
+);
+CREATE UNIQUE INDEX uq_invitations_open ON invitations (tenant_id, tenant_user_id) WHERE accepted_at IS NULL AND revoked_at IS NULL;
+CREATE INDEX idx_invitations_tenant_member ON invitations (tenant_id, tenant_user_id);
+CREATE INDEX idx_invitations_invited_by ON invitations (invited_by_user_id);
+
+CREATE TABLE invitation_roles (
+    tenant_id UUID NOT NULL,
+    invitation_id UUID NOT NULL,
+    role_id UUID NOT NULL,
+    PRIMARY KEY (tenant_id, invitation_id, role_id),
+    CONSTRAINT fk_invitation_roles_invitation FOREIGN KEY (tenant_id, invitation_id) REFERENCES invitations(tenant_id, id) ON DELETE CASCADE,
+    CONSTRAINT fk_invitation_roles_role FOREIGN KEY (tenant_id, role_id) REFERENCES roles(tenant_id, id) ON DELETE CASCADE
+);
+CREATE INDEX idx_invitation_roles_tenant_role ON invitation_roles (tenant_id, role_id);
+
 -- =============================================================================
 -- POSTGRESQL ROW-LEVEL SECURITY (RLS) POLICIES
 -- =============================================================================
@@ -245,6 +282,12 @@ ALTER TABLE role_permissions FORCE ROW LEVEL SECURITY;
 ALTER TABLE user_roles ENABLE ROW LEVEL SECURITY;
 ALTER TABLE user_roles FORCE ROW LEVEL SECURITY;
 
+ALTER TABLE invitations ENABLE ROW LEVEL SECURITY;
+ALTER TABLE invitations FORCE ROW LEVEL SECURITY;
+
+ALTER TABLE invitation_roles ENABLE ROW LEVEL SECURITY;
+ALTER TABLE invitation_roles FORCE ROW LEVEL SECURITY;
+
 -- Create RLS Policies using Session Variable
 CREATE POLICY tenant_isolation_departments ON departments
     USING (tenant_id = NULLIF(current_setting('app.current_tenant_id', true), '')::uuid);
@@ -268,6 +311,12 @@ CREATE POLICY tenant_isolation_roles ON roles
     USING (tenant_id = NULLIF(current_setting('app.current_tenant_id', true), '')::uuid);
 
 CREATE POLICY tenant_isolation_role_permissions ON role_permissions
+    USING (tenant_id = NULLIF(current_setting('app.current_tenant_id', true), '')::uuid);
+
+CREATE POLICY tenant_isolation_invitations ON invitations
+    USING (tenant_id = NULLIF(current_setting('app.current_tenant_id', true), '')::uuid);
+
+CREATE POLICY tenant_isolation_invitation_roles ON invitation_roles
     USING (tenant_id = NULLIF(current_setting('app.current_tenant_id', true), '')::uuid);
 
 CREATE POLICY tenant_isolation_user_roles ON user_roles
@@ -361,6 +410,24 @@ $$;
 REVOKE ALL ON FUNCTION find_personal_access_token(VARCHAR) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION find_personal_access_token(VARCHAR) TO nexus_app;
 ALTER FUNCTION find_personal_access_token(VARCHAR) OWNER TO nexus_rls_bypass;
+
+-- Accepting an invitation needs no X-Tenant-ID, so the invitation is found by the SHA-256 of its token through this
+-- function, owned by the BYPASSRLS role like the two above (P2-05). It answers for a hash only, never for a tenant.
+CREATE OR REPLACE FUNCTION find_invitation_by_token(p_token_hash VARCHAR)
+RETURNS TABLE (id UUID, tenant_id UUID, expires_at TIMESTAMPTZ, accepted_at TIMESTAMPTZ, revoked_at TIMESTAMPTZ)
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $$
+    SELECT i.id, i.tenant_id, i.expires_at, i.accepted_at, i.revoked_at
+    FROM invitations i
+    WHERE i.token_hash = p_token_hash
+    LIMIT 1;
+$$;
+REVOKE ALL ON FUNCTION find_invitation_by_token(VARCHAR) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION find_invitation_by_token(VARCHAR) TO nexus_app;
+ALTER FUNCTION find_invitation_by_token(VARCHAR) OWNER TO nexus_rls_bypass;
 
 -- Audit log (P1-12): append-only. The application and super-admin roles lose UPDATE, DELETE and TRUNCATE, and a
 -- trigger refuses them for anyone, the owner included. Reading sees only the current tenant's rows; writing must name

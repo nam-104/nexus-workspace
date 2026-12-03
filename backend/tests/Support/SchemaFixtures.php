@@ -30,7 +30,7 @@ final class SchemaFixtures
     public static function user(string $status = 'ACTIVE'): string
     {
         $id = (string) Str::uuid();
-        self::db()->table('users')->insert(['id' => $id, 'email' => Str::lower(Str::random(10)).'@example.test', 'password_hash' => 'x', 'full_name' => 'User', 'status' => $status]);
+        self::db()->table('users')->insert(['id' => $id, 'email' => Str::lower(Str::random(10)).'@example.test', 'password_hash' => 'x', 'full_name' => 'User', 'status' => $status, 'password_set_at' => now()]);
 
         return $id;
     }
@@ -78,6 +78,25 @@ final class SchemaFixtures
         self::db()->table('tenant_users')->insert(['id' => $id, 'tenant_id' => $tenantId, 'user_id' => $userId, 'employee_id' => $employeeId, 'status' => $status, 'deleted_at' => $deleted ? now() : null]);
 
         return $id;
+    }
+
+    /**
+     * An open invitation for a member (the token is random unless its hash is given), valid for a week.
+     */
+    public static function invitation(string $tenantId, string $membershipId, string $email = 'invited@example.test', ?string $tokenHash = null): string
+    {
+        $id = (string) Str::uuid();
+        self::db()->table('invitations')->insert([
+            'id' => $id, 'tenant_id' => $tenantId, 'tenant_user_id' => $membershipId, 'email' => $email,
+            'token_hash' => $tokenHash ?? hash('sha256', Str::random(40)), 'expires_at' => now()->addDays(7),
+        ]);
+
+        return $id;
+    }
+
+    public static function invitationRole(string $tenantId, string $invitationId, string $roleId): void
+    {
+        self::db()->table('invitation_roles')->insert(['tenant_id' => $tenantId, 'invitation_id' => $invitationId, 'role_id' => $roleId]);
     }
 
     /**

@@ -7,7 +7,7 @@ use Illuminate\Support\Facades\Schema;
 // Task P1-03: the migration must build, tear down and rebuild the schema cleanly. Every test here already starts
 // from migrate:fresh (see Tests\Concerns\MigratesSchema), so a second run is a repeat.
 
-$tables = ['tenants', 'users', 'departments', 'positions', 'employees', 'teams', 'team_members', 'tenant_users', 'roles', 'permissions', 'role_permissions', 'user_roles'];
+$tables = ['tenants', 'users', 'departments', 'positions', 'employees', 'teams', 'team_members', 'invitations', 'invitation_roles', 'tenant_users', 'roles', 'permissions', 'role_permissions', 'user_roles'];
 
 function functionExists(string $name): bool
 {
@@ -44,8 +44,12 @@ it('rolls back cleanly (tables and function gone) and migrates again', function 
         expect(Schema::connection('pgsql_migrate')->hasTable($table))->toBeFalse($table);
     }
 
-    expect(functionExists('list_user_tenants'))->toBeFalse();
+    expect(functionExists('list_user_tenants'))->toBeFalse()
+        ->and(functionExists('find_invitation_by_token'))->toBeFalse()
+        ->and(Schema::connection('pgsql_migrate')->hasColumn('users', 'password_set_at'))->toBeFalse();
 
     expect(Artisan::call('migrate', ['--database' => 'pgsql_migrate', '--force' => true]))->toBe(0)
-        ->and(functionExists('list_user_tenants'))->toBeTrue();
+        ->and(functionExists('list_user_tenants'))->toBeTrue()
+        ->and(functionExists('find_invitation_by_token'))->toBeTrue()
+        ->and(Schema::connection('pgsql_migrate')->hasColumn('users', 'password_set_at'))->toBeTrue();
 })->group('db');

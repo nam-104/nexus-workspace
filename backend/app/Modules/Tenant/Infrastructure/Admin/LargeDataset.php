@@ -92,8 +92,8 @@ class LargeDataset
 
         $owner = 'm1.'.$slug.'@'.self::EMAIL_DOMAIN;
         $users = $this->ids($db->select(
-            "INSERT INTO users (email, password_hash, full_name)
-             SELECT 'm' || g || '.' || ? || '@' || ?, ?, 'Member ' || g FROM generate_series(1, ?) g RETURNING id",
+            "INSERT INTO users (email, password_hash, full_name, password_set_at)
+             SELECT 'm' || g || '.' || ? || '@' || ?, ?, 'Member ' || g, CURRENT_TIMESTAMP FROM generate_series(1, ?) g RETURNING id",
             [$slug, self::EMAIL_DOMAIN, $passwordHash, $members],
         ));
 

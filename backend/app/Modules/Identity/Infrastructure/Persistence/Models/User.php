@@ -18,6 +18,7 @@ use Laravel\Sanctum\HasApiTokens;
  * @property string $full_name
  * @property string|null $avatar_url
  * @property string $status
+ * @property Carbon|null $password_set_at when the person chose a password; null: made for an invitation, password unknown
  * @property Carbon $created_at
  * @property Carbon $updated_at
  */
@@ -38,7 +39,7 @@ class User extends Authenticatable
      */
     protected function casts(): array
     {
-        return ['password_hash' => 'hashed'];
+        return ['password_hash' => 'hashed', 'password_set_at' => 'datetime'];
     }
 
     public function getAuthPasswordName(): string

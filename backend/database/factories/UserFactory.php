@@ -25,7 +25,15 @@ class UserFactory extends Factory
             'full_name' => fake()->name(),
             'avatar_url' => null,
             'status' => 'ACTIVE',
+            // A person who chose their password, as everybody but an account made for an invitation.
+            'password_set_at' => now(),
         ];
+    }
+
+    /** An account made for an invitation: nobody knows its password yet. */
+    public function withoutPassword(): static
+    {
+        return $this->state(['password_set_at' => null]);
     }
 
     public function blocked(): static

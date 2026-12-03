@@ -20,6 +20,8 @@ class EloquentUserDirectory implements UserDirectory
         $user = new User(['email' => Str::lower(trim($email)), 'full_name' => $fullName]);
         // 64 random hex characters, never shown to anyone: the owner chooses a real password from the invitation link.
         $user->password_hash = bin2hex(random_bytes(32));
+        // password_set_at stays NULL: this is how an invitation tells an account nobody has a password for.
+        $user->password_set_at = null;
         $user->status = 'ACTIVE';
         $user->save();
 

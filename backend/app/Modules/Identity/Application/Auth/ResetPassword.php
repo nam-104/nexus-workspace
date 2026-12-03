@@ -39,6 +39,8 @@ final class ResetPassword
 
         // The model hashes with the current settings on assignment.
         $user->password_hash = $newPassword;
+        // The person chose it, so an account that was made for an invitation is no longer waiting for a first password.
+        $user->password_set_at = now();
         $user->save();
 
         $this->tokens->consume($user->id);
