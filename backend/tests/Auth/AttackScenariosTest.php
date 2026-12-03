@@ -69,7 +69,7 @@ it('refuses a tenant header of a workspace the caller is not a member of, on eve
 
     $response->assertForbidden()->assertJsonPath('error.code', 'not_a_member');
     expect(json_encode($response->json()))->not->toContain(ATTACK_SECRET);
-})->with(['/api/v1/members', '/api/v1/roles', '/api/v1/audit-logs', '/api/v1/integration-tokens', '/api/v1/me/permissions', '/api/v1/departments', '/api/v1/teams', '/api/v1/employees'])->group('sec', 'tenant');
+})->with(['/api/v1/members', '/api/v1/roles', '/api/v1/audit-logs', '/api/v1/integration-tokens', '/api/v1/me/permissions', '/api/v1/departments', '/api/v1/teams', '/api/v1/invitations', '/api/v1/employees'])->group('sec', 'tenant');
 
 it('refuses a forged tenant header for a write too, and writes nothing', function () {
     $world = attackWorld();
@@ -174,6 +174,7 @@ it('treats SQL in list parameters as plain text: no 5xx, no extra rows, nothing 
         $uris[] = "/api/v1/members?filter[membership_status]={$p}&filter[role_id]={$p}";
         $uris[] = "/api/v1/departments?filter[code]={$p}&filter[parent_id]={$p}&sort={$p}";
         $uris[] = "/api/v1/teams?filter[name]={$p}&filter[department_id]={$p}&sort={$p}";
+        $uris[] = "/api/v1/invitations?filter[status]={$p}&sort={$p}&page={$p}";
         $uris[] = "/api/v1/employees?filter[status]={$p}&filter[department_id]={$p}&sort={$p}";
         $uris[] = "/api/v1/employees?filter[q]={$p}&filter[position_id]={$p}";
         $uris[] = "/api/v1/employees?filter[national_id]={$p}";
@@ -197,6 +198,7 @@ it('finds nothing, not everything, for a filter made of SQL', function (string $
     $department = Fx::department($world['a'], 'ATK');
     Fx::employee($world['a'], 'E-ATK', $department);
     Fx::team($world['a'], $department, 'ATK team');
+    Fx::invitation($world['a'], Fx::membership($world['a'], Fx::user(), 'INVITED'), 'atk@example.test');
     Fx::db()->table('audit_logs')->insert(['tenant_id' => $world['a'], 'action' => 'role.created', 'resource_type' => 'role', 'resource_id' => 'x']);
     [$list, $unfiltered] = explode('|', $path);
 
@@ -213,6 +215,7 @@ it('finds nothing, not everything, for a filter made of SQL', function (string $
     'members by status' => ['/api/v1/members?filter[membership_status]=|/api/v1/members'],
     'departments by code' => ['/api/v1/departments?filter[code]=|/api/v1/departments'],
     'teams by name' => ['/api/v1/teams?filter[name]=|/api/v1/teams'],
+    'invitations by status' => ['/api/v1/invitations?filter[status]=|/api/v1/invitations'],
     'employees by status' => ['/api/v1/employees?filter[status]=|/api/v1/employees'],
     'employees by search' => ['/api/v1/employees?filter[q]=|/api/v1/employees'],
     'audit trail by action' => ['/api/v1/audit-logs?filter[action]=|/api/v1/audit-logs'],
@@ -354,4 +357,48 @@ it('does not put an employee of another workspace in a team', function () {
     attack('POST', "/api/v1/teams/{$team}/members", $world['headers'], ['employee_id' => $foreign])
         ->assertUnprocessable()->assertJsonPath('error.code', 'team_employee_not_found');
     expect(Fx::db()->table('team_members')->count())->toBe(0);
+})->group('sec', 'tenant');
+
+it('treats SQL in the fields of an invitation as plain text', function (array $body, int $status) {
+    $world = attackWorld();
+    $before = Fx::db()->table('invitations')->count();
+
+    $response = attack('POST', '/api/v1/invitations', $world['headers'], $body);
+
+    expect($response->status())->toBe($status);
+    // Counting the rows afterwards also shows the tables are still there.
+    expect(Fx::db()->table('invitations')->count())->toBe($status === 201 ? $before + 1 : $before)
+        ->and(Fx::db()->table('users')->count())->toBeGreaterThan(0);
+})->with([
+    'in the name' => [['email' => 'sql@example.test', 'full_name' => "x'); DROP TABLE invitations; --"], 201],
+    'in the address' => [['email' => "a'; DROP TABLE users; --@example.test", 'full_name' => 'X'], 422],
+    'in a role' => [['email' => 'sql2@example.test', 'full_name' => 'X', 'role_ids' => ["' OR '1'='1"]], 422],
+])->group('sec', 'tenant');
+
+it('does not let a forged tenant header reach the invitations of another workspace, for a write', function () {
+    $world = attackWorld();
+    $mine = Fx::invitation($world['a'], Fx::membership($world['a'], Fx::user(), 'INVITED'), 'mine@example.test');
+    $forged = ['Authorization' => $world['headers']['Authorization'], 'X-Tenant-ID' => $world['b']];
+
+    attack('POST', '/api/v1/invitations', $forged, ['email' => 'planted@example.test', 'full_name' => 'Planted'])->assertForbidden();
+    attack('POST', "/api/v1/invitations/{$mine}/resend", $forged)->assertForbidden();
+    attack('DELETE', "/api/v1/invitations/{$mine}", $forged)->assertForbidden();
+
+    $row = Fx::db()->table('invitations')->where('id', $mine)->sole();
+    expect($row->revoked_at)->toBeNull()
+        ->and(Fx::db()->table('users')->where('email', 'planted@example.test')->exists())->toBeFalse()
+        ->and(Fx::db()->table('invitations')->count())->toBe(1);
+})->group('sec', 'tenant');
+
+it('does not find an invitation by a token it was not made with, even through the function that finds them', function () {
+    $world = attackWorld();
+    $token = bin2hex(random_bytes(32));
+    Fx::invitation($world['a'], Fx::membership($world['a'], Fx::user(), 'INVITED'), 'tok@example.test', hash('sha256', $token));
+
+    $app = DB::connection('pgsql');
+    expect($app->select('select * from find_invitation_by_token(?)', [hash('sha256', $token)]))->toHaveCount(1)
+        // The token, the hash of the hash and SQL are no keys.
+        ->and($app->select('select * from find_invitation_by_token(?)', [$token]))->toBe([])
+        ->and($app->select('select * from find_invitation_by_token(?)', [hash('sha256', hash('sha256', $token))]))->toBe([])
+        ->and($app->select('select * from find_invitation_by_token(?)', ["' OR '1'='1"]))->toBe([]);
 })->group('sec', 'tenant');

@@ -7,6 +7,7 @@ use App\Modules\Authorization\Infrastructure\Listeners\SyncPermissionsAfterMigra
 use App\Modules\Authorization\Infrastructure\Services\DataScopeEvaluator;
 use App\Modules\Authorization\Infrastructure\Services\EloquentMemberRoles;
 use App\Modules\Authorization\Infrastructure\Services\EloquentRoleSeeding;
+use App\Modules\Authorization\Infrastructure\Services\GuardedRoleAssignments;
 use App\Modules\Authorization\Infrastructure\Services\RolePermissionChecker;
 use App\Modules\Authorization\Infrastructure\Services\ScopedSensitiveDataAccess;
 use App\Modules\Authorization\Infrastructure\Services\SystemRoleProvisioner;
@@ -15,6 +16,7 @@ use App\Modules\Authorization\Presentation\Console\SyncPermissionsCommand;
 use App\Shared\Contracts\DataScopeFilter;
 use App\Shared\Contracts\MemberRoles;
 use App\Shared\Contracts\PermissionChecker;
+use App\Shared\Contracts\RoleAssignmentGuard;
 use App\Shared\Contracts\RoleProvisioner;
 use App\Shared\Contracts\RoleSeeding;
 use App\Shared\Contracts\SensitiveDataAccess;
@@ -38,6 +40,7 @@ class ModuleServiceProvider extends ServiceProvider
         $this->app->bind(DataScopeFilter::class, DataScopeEvaluator::class);
         $this->app->bind(RoleProvisioner::class, SystemRoleProvisioner::class);
         $this->app->bind(RoleSeeding::class, EloquentRoleSeeding::class);
+        $this->app->bind(RoleAssignmentGuard::class, GuardedRoleAssignments::class);
     }
 
     public function boot(): void

@@ -2,12 +2,14 @@
 
 namespace App\Modules\Tenant\Infrastructure\Providers;
 
+use App\Modules\Tenant\Application\Invitations\InvitationNotifier;
 use App\Modules\Tenant\Infrastructure\Persistence\Models\Tenant;
 use App\Modules\Tenant\Infrastructure\Services\EloquentEmployeeMembership;
 use App\Modules\Tenant\Infrastructure\Services\EloquentMemberEmployee;
 use App\Modules\Tenant\Infrastructure\Services\EloquentMembershipVerifier;
 use App\Modules\Tenant\Infrastructure\Services\EloquentTenantLister;
 use App\Modules\Tenant\Infrastructure\Services\EloquentTenantResolver;
+use App\Modules\Tenant\Infrastructure\Services\NoInvitationNotifier;
 use App\Modules\Tenant\Presentation\Console\E2eRevokeMembershipCommand;
 use App\Modules\Tenant\Presentation\Console\E2eSeedCommand;
 use App\Modules\Tenant\Presentation\Console\GrantPlatformAdminCommand;
@@ -34,6 +36,7 @@ class ModuleServiceProvider extends ServiceProvider
         $this->app->bind(TenantLister::class, EloquentTenantLister::class);
         $this->app->bind(MemberEmployee::class, EloquentMemberEmployee::class);
         $this->app->bind(EmployeeMembership::class, EloquentEmployeeMembership::class);
+        $this->app->bind(InvitationNotifier::class, NoInvitationNotifier::class);
     }
 
     public function boot(): void

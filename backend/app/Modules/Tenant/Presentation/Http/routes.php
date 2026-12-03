@@ -2,6 +2,7 @@
 
 use App\Modules\Tenant\Presentation\Http\Controllers\AdminTenantController;
 use App\Modules\Tenant\Presentation\Http\Controllers\IntegrationTokenController;
+use App\Modules\Tenant\Presentation\Http\Controllers\InvitationController;
 use App\Modules\Tenant\Presentation\Http\Controllers\MemberController;
 use App\Modules\Tenant\Presentation\Http\Controllers\WorkspaceController;
 use Illuminate\Support\Facades\Route;
@@ -14,6 +15,14 @@ Route::middleware(['auth:sanctum', 'human'])->get('workspaces', [WorkspaceContro
 // Integration tokens of the workspace named by X-Tenant-ID; only a person (not a token) who may manage them.
 // The people of the workspace named by X-Tenant-ID (profile and roles come from the other modules through contracts).
 Route::middleware(['auth:sanctum', 'human', 'tenant'])->get('members', [MemberController::class, 'index'])->middleware('permission:member.view');
+
+// Invitations to the workspace named by X-Tenant-ID: people only, who may invite.
+Route::middleware(['auth:sanctum', 'human', 'tenant', 'permission:member.invite'])->prefix('invitations')->group(function () {
+    Route::get('/', [InvitationController::class, 'index']);
+    Route::post('/', [InvitationController::class, 'store']);
+    Route::post('{invitation}/resend', [InvitationController::class, 'resend'])->whereUuid('invitation');
+    Route::delete('{invitation}', [InvitationController::class, 'destroy'])->whereUuid('invitation');
+});
 
 Route::middleware(['auth:sanctum', 'human', 'tenant'])->prefix('integration-tokens')->group(function () {
     Route::post('/', [IntegrationTokenController::class, 'store']);
