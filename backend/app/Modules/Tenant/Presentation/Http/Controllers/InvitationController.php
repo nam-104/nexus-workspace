@@ -4,10 +4,12 @@ namespace App\Modules\Tenant\Presentation\Http\Controllers;
 
 use App\Modules\Tenant\Application\Invitations\ManageInvitations;
 use App\Modules\Tenant\Infrastructure\Persistence\Models\Invitation;
+use App\Modules\Tenant\Infrastructure\Services\InvitationSendThrottle;
 use App\Modules\Tenant\Presentation\Http\Requests\StoreInvitationRequest;
 use App\Modules\Tenant\Presentation\Http\Resources\InvitationResource;
 use App\Shared\Database\Query\ListQuery;
 use App\Shared\Database\Query\ListResponse;
+use App\Shared\MultiTenancy\TenantContext;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -91,14 +93,18 @@ class InvitationController
      * @response 409 {"error": {"code": "invitation_exists", "message": "This person already has an open invitation. Send it again instead."}}
      * @response 409 {"error": {"code": "invitation_limit_reached", "message": "The workspace has as many open invitations as it may have. Withdraw some, or wait for them to lapse."}}
      * @response 422 {"error": {"code": "invitation_not_possible", "message": "This address cannot be invited."}}
+     * @response 429 {"error": {"code": "too_many_requests", "message": "Too many requests."}}
      * @response 422 {"error": {"code": "owner_role_not_assignable", "message": "The owner role is not given through roles: ownership is transferred instead."}}
      * @response 422 {"error": {"code": "validation_failed", "message": "The given data was invalid.", "details": {"fields": {"email": ["The email field must be a valid email address."]}}}}
      * @response 422 {"error": {"code": "validation_failed", "message": "The given data was invalid.", "details": {"fields": {"role_ids": ["These roles do not exist in this workspace: 0198a1c2-0000-7000-8000-0000000000ff."]}}}}
      */
-    public function store(StoreInvitationRequest $request, ManageInvitations $invitations): JsonResponse
+    public function store(StoreInvitationRequest $request, ManageInvitations $invitations, InvitationSendThrottle $throttle, TenantContext $context): JsonResponse
     {
+        $actor = (string) $request->user()?->getAuthIdentifier();
+        $throttle->beforeInviting($actor, (string) $context->current());
+
         $invitation = $invitations->invite(
-            (string) $request->user()?->getAuthIdentifier(),
+            $actor,
             (string) $request->validated('email'),
             (string) $request->validated('full_name'),
             array_values(array_map('strval', (array) $request->validated('role_ids', []))),
@@ -121,10 +127,14 @@ class InvitationController
      * @response 404 {"error": {"code": "not_found", "message": "The resource was not found."}}
      * @response 409 {"error": {"code": "invitation_not_open", "message": "This invitation was already accepted or withdrawn."}}
      * @response 409 {"error": {"code": "invitation_limit_reached", "message": "The workspace has as many open invitations as it may have. Withdraw some, or wait for them to lapse."}}
+     * @response 429 {"error": {"code": "too_many_requests", "message": "Too many requests."}}
      */
-    public function resend(Request $request, Invitation $invitation, ManageInvitations $invitations): JsonResponse
+    public function resend(Request $request, Invitation $invitation, ManageInvitations $invitations, InvitationSendThrottle $throttle, TenantContext $context): JsonResponse
     {
-        return (new InvitationResource($invitations->resend((string) $request->user()?->getAuthIdentifier(), $invitation)))->response();
+        $actor = (string) $request->user()?->getAuthIdentifier();
+        $throttle->beforeResending($actor, (string) $context->current(), $invitation->id);
+
+        return (new InvitationResource($invitations->resend($actor, $invitation)))->response();
     }
 
     /**
