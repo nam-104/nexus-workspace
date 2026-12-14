@@ -32,6 +32,7 @@ Quy tắc: dữ liệu Confidential và Sensitive **không** được bảo vệ
 | `employees.national_id` | Confidential | Mã hoá ứng dụng, quyền `employee.personal_data.view/update`; **blind index** `national_id_index` (HMAC gắn `tenant_id`, khoá riêng) để tìm đúng giá trị và giữ duy nhất trong workspace (P2-03) |
 | `employees.date_of_birth`, `employees.address`, `employees.bank_account` | Confidential | Mã hoá ứng dụng, quyền `employee.personal_data.view/update`, audit đọc và ghi (P2-03) |
 | `personal_access_tokens.token` | Sensitive | Sanctum lưu hash; hiện token đúng một lần lúc tạo |
+| `invitations.token_hash` | Sensitive | Chỉ lưu SHA-256 của token 32 byte ngẫu nhiên (`Shared/Security/Token`); token rõ chỉ nằm trong mail gửi qua job có payload mã hoá (`ShouldBeEncrypted`), không vào response/log/audit (P2-05) |
 | Secret webhook, khoá cổng thanh toán (Phase 5) | Sensitive | Mã hoá có thể giải mã, che khi hiển thị |
 
 Bảng ánh xạ này được cập nhật mỗi khi thêm cột Confidential/Sensitive (mục kiểm tra của task, xem [00-nguyen-tac-va-kiem-thu.md](../plan/00-nguyen-tac-va-kiem-thu.md)).

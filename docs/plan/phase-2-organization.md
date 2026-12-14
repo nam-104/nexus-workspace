@@ -10,7 +10,7 @@ Mục tiêu: cây phòng ban, vị trí, hồ sơ nhân viên, team (mở khoá 
 | P2-02 | Vị trí (positions) | P2-01 | Xong | [bằng chứng](../evidence/P2-02/index.md) (vào `main` 01/12/2026, CI xanh) |
 | P2-03 | API nhân viên | P2-01, P2-02 | Xong | [bằng chứng](../evidence/P2-03/index.md) (vào `main` 01/12/2026, CI xanh, Infection Covered MSI 82%) |
 | P2-04 | Team và scope `TEAM` | P2-03 | Xong | [bằng chứng](../evidence/P2-04/index.md) (vào `main` 02/12/2026, CI run 46837167349 xanh) |
-| P2-05 | Mời và chấp nhận thành viên | P2-03 | Chưa làm | |
+| P2-05 | Mời và chấp nhận thành viên | P2-03 | Xong local, chờ CI | [bằng chứng](../evidence/P2-05/index.md) |
 | P2-06 | Liên kết User - Employee | P2-05 | Chưa làm | |
 | P2-07 | Offboarding tự động | P2-06 | Chưa làm | |
 | P2-08 | Import / export nhân viên (CSV) | P2-03 | Chưa làm | |
@@ -53,12 +53,13 @@ Mục tiêu: cây phòng ban, vị trí, hồ sơ nhân viên, team (mở khoá 
 - **Xong khi:** thẻ `scope` bao phủ `OWN/TEAM/DEPARTMENT/TENANT`; còn `PARTICIPANT` chờ Phase 3.
 - **Tình trạng (03/12/2026):** mọi bước làm xong, đạt trên máy local và CI `main` (run 46837167349) xanh. Điểm lệch so với mô tả trên: gộp nhiều role là **tuyến tính** ("rộng nhất" theo thứ tự `OWN` < `TEAM` < `DEPARTMENT` < `TENANT`), không hợp hai tập; không quyền `team.*` nào nhận `OWN`; không đổi phòng ban của team sau khi tạo; chưa có vai trò trưởng nhóm. Chi tiết, giới hạn và bảng làm hỏng có chủ đích ở [bằng chứng](../evidence/P2-04/index.md).
 
-### P2-05 · Mời và chấp nhận thành viên — `Chưa làm`
+### P2-05 · Mời và chấp nhận thành viên — `Xong local, chờ CI`
 - **Phụ thuộc:** P2-03.
 - **Việc làm:** tạo `TenantUser` ở trạng thái `INVITED` kèm lời mời có token một lần và hạn dùng (sinh bằng `Shared/Security/Token` từ nguồn ngẫu nhiên của framework, **chỉ lưu bản băm**; chuẩn hoá email qua `EmailNormalizer`); gửi mail (queue, có `tenant_id`); chấp nhận lời mời (user mới đăng ký hoặc user đã có tài khoản); thu hồi và gửi lại lời mời; gán role ngay khi mời.
 - **Kiểm tra task:** mời đúng/trùng/email đã là thành viên; lời mời hết hạn hoặc đã dùng bị từ chối; token lời mời không đoán được và chỉ dùng một lần; user mời vào hai tenant dùng được cả hai; mail được xếp hàng với đúng tenant; không lộ thông tin tenant cho người chưa chấp nhận quá mức cần thiết.
 - **Kiểm tra chéo:** `auth` (user mới đăng nhập được), `rbac` (role gán khi mời), `tenant` (job mail), `rls` cho bảng lời mời.
 - **Xong khi:** luồng mời đến chấp nhận chạy end-to-end bằng API.
+- **Tình trạng (14/12/2026):** mọi bước (5.1–5.5) đã làm xong và đạt trên máy local (backend 1621/1621 test, 8283 assertion; 79 phép làm hỏng có chủ đích trên 5 bước), chờ push chạy CI. Thêm cột `users.password_set_at` (đặt mật khẩu lần đầu nguyên tử khi `NULL`, backfill `= created_at` cho tài khoản cũ), bảng `invitations` và `invitation_roles` (RLS FORCE, composite FK, hàm `find_invitation_by_token` `SECURITY DEFINER`), `Shared/Security/Token`, 4 endpoint quản trị (`member.invite`, kèm `role.assign` khi gắn role) và 2 endpoint công khai (`inspect`, `accept`, trả cùng 404 cho mọi token không hợp lệ, kiểm lại quyền gán role lúc chấp nhận), job gửi mail `SendInvitationMail` (`TenantScopedJob`, `ShouldBeEncrypted`, `afterCommit`) và giới hạn tốc độ hai tầng. Tự liên kết nhân viên theo email để P2-06, giao diện để P2-11. Chi tiết ở [bằng chứng](../evidence/P2-05/index.md).
 
 ### P2-06 · Liên kết User - Employee — `Chưa làm`
 - **Phụ thuộc:** P2-05.

@@ -2,7 +2,7 @@
 
 Mục tiêu: nền tảng chạy được từ đầu đến cuối: môi trường, CSDL có RLS, tenant kernel, đăng nhập (web, mobile, token tích hợp), RBAC, Data Scope, tạo tenant, và giao diện lõi. Quy tắc chung xem [00-nguyen-tac-va-kiem-thu.md](00-nguyen-tac-va-kiem-thu.md).
 
-Trạng thái hiện tại: đã có `schema_core_identity.sql`, migration, `IdentifyTenant`, `TenantScope`, `BelongsToTenant`, `TenantContextNotFoundException` (đều **chưa từng chạy thử**); máy chưa có PHP.
+Trạng thái hiện tại: **Xong toàn bộ 17/17 task** (Gate P1-16 đóng ngày 01/12/2026, tag `v0.1.0`; xem bảng tổng hợp ở [README.md](README.md)).
 
 ## Thứ tự và song song
 
@@ -17,7 +17,7 @@ P1-00 ─┬─ P1-01 ─┬─ P1-03 ── P1-04 ── P1-05 ─┬─ P1-06
 
 ---
 
-### P1-00 · Chuẩn bị môi trường — `Chưa làm`
+### P1-00 · Chuẩn bị môi trường — `Xong`
 - **Phụ thuộc:** không.
 - **Việc làm:**
   1. Cài PHP (bản mới nhất Laravel mới nhất hỗ trợ), Composer, Node LTS; kiểm tra Docker. Ghi phiên bản thực tế vào README.

@@ -99,6 +99,8 @@ it('enforces the request fields the documentation marks as required', function (
     ['POST', '/api/v1/auth/forgot-password'],
     ['POST', '/api/v1/auth/reset-password'],
     ['POST', '/api/v1/auth/tokens'],
+    ['POST', '/api/v1/invitations/inspect'],
+    ['POST', '/api/v1/invitations/accept'],
 ])->group('contract');
 
 /**
@@ -872,3 +874,134 @@ it('documents the department that still has a team as a conflict', function () {
     expect($refused->json('error.code'))->toBe('department_has_teams');
     expectDocumented('DELETE', '/api/v1/departments/{department_id}', $refused);
 })->group('contract');
+
+it('answers the invitation endpoints as documented', function () {
+    $tenant = Fx::tenant();
+    TenantRun::as($tenant, fn () => app(ProvisionSystemRoles::class)());
+    $roleId = fn (string $code) => (string) Fx::db()->table('roles')->where('tenant_id', $tenant)->where('code', $code)->value('id');
+    $ownerUser = ScopeFixtures::person($tenant, null, []);
+    Fx::db()->table('tenant_users')->where('tenant_id', $tenant)->where('user_id', $ownerUser->id)->update(['is_owner' => true]);
+    $ownerToken = ScopeFixtures::token($ownerUser);
+    $owner = ['Authorization' => 'Bearer '.$ownerToken, 'X-Tenant-ID' => $tenant];
+    $adminUser = ScopeFixtures::person($tenant, null, ['member.invite' => 'TENANT', 'role.assign' => 'TENANT']);
+    $admin = ['Authorization' => 'Bearer '.ScopeFixtures::token($adminUser), 'X-Tenant-ID' => $tenant];
+    $inviteOnly = ['Authorization' => 'Bearer '.ScopeFixtures::token(ScopeFixtures::person($tenant, null, ['member.invite' => 'TENANT'])), 'X-Tenant-ID' => $tenant];
+    $stranger = ['Authorization' => 'Bearer '.ScopeFixtures::token(ScopeFixtures::person($tenant, null, [])), 'X-Tenant-ID' => $tenant];
+    $anonymous = ['X-Tenant-ID' => $tenant];
+    $missing = '0198a1c2-0000-7000-8000-0000000000ff';
+
+    $base = '/api/v1/invitations';
+    $one = '/api/v1/invitations/{invitation_id}';
+    $resend = '/api/v1/invitations/{invitation_id}/resend';
+    $inspect = '/api/v1/invitations/inspect';
+    $accept = '/api/v1/invitations/accept';
+
+    // POST /invitations
+    $created = Http::send('POST', $base, $owner, ['email' => 'guest@example.test', 'full_name' => 'Guest One', 'role_ids' => [$roleId('member')]]);
+    expectDocumented('POST', $base, $created);
+    expect(itemFields($created->json('data')))->toBe(OpenApiSpec::dataFields('POST', $base, 201));
+    $id = (string) $created->json('data.id');
+    $mailedToken = Mailbox::token(Mailbox::body(Mailbox::sent()[0]));
+
+    expectDocumented('POST', $base, Http::send('POST', $base, $anonymous, ['email' => 'x@example.test', 'full_name' => 'X']));
+    expectDocumented('POST', $base, Http::send('POST', $base, $stranger, ['email' => 'x@example.test', 'full_name' => 'X']));
+    expectDocumented('POST', $base, Http::send('POST', $base, $inviteOnly, ['email' => 'x@example.test', 'full_name' => 'X', 'role_ids' => [$roleId('member')]]));
+    expectDocumented('POST', $base, Http::send('POST', $base, $admin, ['email' => 'x@example.test', 'full_name' => 'X', 'role_ids' => [$roleId('admin')]]));
+    $payroll = Fx::role($tenant, 'payroll_contract');
+    Fx::db()->table('role_permissions')->insert([
+        'tenant_id' => $tenant, 'role_id' => $payroll, 'data_scope' => 'TENANT',
+        'permission_id' => Fx::db()->table('permissions')->where('action', 'employee.salary.view')->value('id'),
+    ]);
+    expectDocumented('POST', $base, Http::send('POST', $base, $admin, ['email' => 'x@example.test', 'full_name' => 'X', 'role_ids' => [$payroll]]));
+    expectDocumented('POST', $base, Http::send('POST', $base, $owner, ['email' => 'guest@example.test', 'full_name' => 'Guest One']));
+    expectDocumented('POST', $base, Http::send('POST', $base, $owner, ['email' => $adminUser->email, 'full_name' => 'Admin']));
+    $blocked = activeUser('BLOCKED');
+    expectDocumented('POST', $base, Http::send('POST', $base, $owner, ['email' => $blocked->email, 'full_name' => 'Blocked']));
+    expectDocumented('POST', $base, Http::send('POST', $base, $owner, ['email' => 'x@example.test', 'full_name' => 'X', 'role_ids' => [$roleId('owner')]]));
+    expectDocumented('POST', $base, Http::send('POST', $base, $owner, ['email' => 'not-an-email', 'full_name' => 'X']));
+    expectDocumented('POST', $base, Http::send('POST', $base, $owner, ['email' => 'x@example.test', 'full_name' => 'X', 'role_ids' => [$missing]]));
+
+    config(['invitations.max_open' => 1]);
+    expectDocumented('POST', $base, Http::send('POST', $base, $owner, ['email' => 'full@example.test', 'full_name' => 'Full']));
+    config(['invitations.max_open' => 100]);
+
+    config(['invitations.send_per_minute' => 1]);
+    $limitedSender = ['Authorization' => 'Bearer '.ScopeFixtures::token(ScopeFixtures::person($tenant, null, ['member.invite' => 'TENANT'])), 'X-Tenant-ID' => $tenant];
+    Http::send('POST', $base, $limitedSender, ['email' => 'limit1@example.test', 'full_name' => 'Limit 1']);
+    expectDocumented('POST', $base, Http::send('POST', $base, $limitedSender, ['email' => 'limit2@example.test', 'full_name' => 'Limit 2']));
+    config(['invitations.send_per_minute' => 20]);
+
+    // GET /invitations
+    $listed = Http::send('GET', $base, $owner);
+    expectDocumented('GET', $base, $listed);
+    expect($listed->json('data'))->not->toBeEmpty()
+        ->and(itemFields($listed->json('data.0')))->toBe(OpenApiSpec::dataFields('GET', $base, 200));
+    expectDocumented('GET', $base, Http::send('GET', $base.'?filter[status]=nope', $owner));
+    expectDocumented('GET', $base, Http::send('GET', $base.'?sort=nope', $owner));
+    expectDocumented('GET', $base, Http::send('GET', $base, $stranger));
+    expectDocumented('GET', $base, Http::send('GET', $base, $anonymous));
+
+    // POST /invitations/{invitation_id}/resend
+    $resent = Http::send('POST', "{$base}/{$id}/resend", $owner);
+    expectDocumented('POST', $resend, $resent);
+    expect(itemFields($resent->json('data')))->toBe(OpenApiSpec::dataFields('POST', $resend, 200));
+    $mailedToken = Mailbox::token(Mailbox::body(Mailbox::sent()[count(Mailbox::sent()) - 1]));
+    expectDocumented('POST', $resend, Http::send('POST', "{$base}/{$id}/resend", $anonymous));
+    expectDocumented('POST', $resend, Http::send('POST', "{$base}/{$id}/resend", $stranger));
+    expectDocumented('POST', $resend, Http::send('POST', "{$base}/{$missing}/resend", $owner));
+
+    $lapsed = Fx::invitation($tenant, Fx::membership($tenant, Fx::user(), 'INVITED'), 'lapsed@example.test');
+    Fx::db()->table('invitations')->where('id', $lapsed)->update(['expires_at' => now()->subMinute()]);
+    config(['invitations.max_open' => 1]);
+    expectDocumented('POST', $resend, Http::send('POST', "{$base}/{$lapsed}/resend", $owner));
+    config(['invitations.max_open' => 100]);
+
+    config(['invitations.resend_per_invitation' => 1]);
+    expectDocumented('POST', $resend, Http::send('POST', "{$base}/{$id}/resend", $owner));
+    config(['invitations.resend_per_invitation' => 3]);
+
+    // POST /invitations/inspect
+    $inspected = Http::send('POST', $inspect, [], ['token' => $mailedToken]);
+    expectDocumented('POST', $inspect, $inspected);
+    expect(itemFields($inspected->json('data')))->toBe(OpenApiSpec::dataFields('POST', $inspect, 200));
+    expectDocumented('POST', $inspect, Http::send('POST', $inspect, [], ['token' => str_repeat('0', 64)]));
+    expectDocumented('POST', $inspect, Http::send('POST', $inspect, [], []));
+    config(['invitations.public_per_ip' => 1]);
+    Http::send('POST', $inspect, [], ['token' => str_repeat('0', 64)], server: ['REMOTE_ADDR' => '203.0.113.80']);
+    expectDocumented('POST', $inspect, Http::send('POST', $inspect, [], ['token' => str_repeat('0', 64)], server: ['REMOTE_ADDR' => '203.0.113.80']));
+    config(['invitations.public_per_ip' => 30]);
+
+    // POST /invitations/accept
+    $integrationSecret = (string) Http::send('POST', '/api/v1/integration-tokens', $owner, ['name' => 'Bot', 'abilities' => ['*']])->json('data.token');
+    expectDocumented('POST', $accept, Http::send('POST', $accept, ['Authorization' => 'Bearer '.$integrationSecret], ['token' => $mailedToken]));
+    expectDocumented('POST', $accept, Http::send('POST', $accept, [], ['token' => str_repeat('0', 64)]));
+    expectDocumented('POST', $accept, Http::send('POST', $accept, [], ['token' => $mailedToken]));
+    expectDocumented('POST', $accept, Http::send('POST', $accept, ['Authorization' => 'Bearer '.$ownerToken], ['token' => $mailedToken, 'password' => 'a brand new password', 'password_confirmation' => 'a brand new password']));
+
+    $existing = activeUser();
+    $existingToken = bin2hex(random_bytes(32));
+    Fx::invitation($tenant, Fx::membership($tenant, $existing->id, 'INVITED'), $existing->email, hash('sha256', $existingToken));
+    expectDocumented('POST', $accept, Http::send('POST', $accept, [], ['token' => $existingToken, 'password' => 'a brand new password', 'password_confirmation' => 'a brand new password']));
+
+    $blockedInvitee = activeUser('BLOCKED');
+    $blockedToken = bin2hex(random_bytes(32));
+    Fx::invitation($tenant, Fx::membership($tenant, $blockedInvitee->id, 'INVITED'), $blockedInvitee->email, hash('sha256', $blockedToken));
+    expectDocumented('POST', $accept, Http::send('POST', $accept, [], ['token' => $blockedToken]));
+
+    $accepted = Http::send('POST', $accept, [], ['token' => $mailedToken, 'password' => 'a brand new password', 'password_confirmation' => 'a brand new password']);
+    expectDocumented('POST', $accept, $accepted);
+    expect(itemFields($accepted->json('data')))->toBe(OpenApiSpec::dataFields('POST', $accept, 200));
+
+    config(['invitations.public_per_ip' => 1]);
+    Http::send('POST', $accept, [], ['token' => str_repeat('0', 64)], server: ['REMOTE_ADDR' => '203.0.113.81']);
+    expectDocumented('POST', $accept, Http::send('POST', $accept, [], ['token' => str_repeat('0', 64)], server: ['REMOTE_ADDR' => '203.0.113.81']));
+    config(['invitations.public_per_ip' => 30]);
+
+    // Resending or withdrawing an accepted invitation answers 409; withdrawing an open one answers 204.
+    expectDocumented('POST', $resend, Http::send('POST', "{$base}/{$id}/resend", $owner));
+    expectDocumented('DELETE', $one, Http::send('DELETE', "{$base}/{$id}", $owner));
+    expectDocumented('DELETE', $one, Http::send('DELETE', "{$base}/{$lapsed}", $anonymous));
+    expectDocumented('DELETE', $one, Http::send('DELETE', "{$base}/{$lapsed}", $stranger));
+    expectDocumented('DELETE', $one, Http::send('DELETE', "{$base}/{$missing}", $owner));
+    expectDocumented('DELETE', $one, Http::send('DELETE', "{$base}/{$lapsed}", $owner));
+})->group('contract', 'auth');

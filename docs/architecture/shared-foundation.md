@@ -64,7 +64,8 @@ Danh sách dưới đây là **bản đồ**, không phải checklist phải xon
 | `Contracts/LimitChecker` | Interface kiểm giới hạn gói; module Subscription cài đặt, các module khác gọi | P5-03 |
 | `Support/Normalizers` | `EmailNormalizer` (chữ thường, cắt khoảng trắng) | P1-07 |
 | `Security/Hashing` | Băm không phải mật khẩu (token một lần, HMAC cho blind index). **Mật khẩu dùng thẳng `Hash` của Laravel (Argon2id)**, không bọc | P2-05 |
-| `Security/Token` | Sinh token một lần (lời mời, xác minh) bằng nguồn ngẫu nhiên của framework, lưu bản băm | P2-05 |
+| `Security/Token` | Sinh token một lần 32 byte ngẫu nhiên (`make`, `hash`, `isWellFormed`, `equals`) cho lời mời/xác minh, chỉ lưu SHA-256 | P2-05 (xong local) |
+| `Contracts/RoleAssignmentGuard` | Interface để module Tenant kiểm tra quyền gán role lúc mời và cấp role lúc chấp nhận mà không chạm bảng của Authorization | P2-05 (xong local) |
 | `Security/Masking` | Che email, số điện thoại, số tài khoản trong log, audit, giao diện | P1-12 |
 | `Security/Encryption` | Cast mã hoá, phiên bản khoá, blind index | P2-03 |
 | `Support/Formatters` | Chỉ cho xuất file, email, PDF (xem mục 5) | P2-08 |

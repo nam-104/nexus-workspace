@@ -45,7 +45,7 @@ Data isolation is enforced at two distinct system levels:
 
 ### Đăng nhập & liệt kê tenant của user (trước khi có tenant context)
 - `tenant_users` có RLS nên khi chưa set `app.current_tenant_id`, truy vấn "user thuộc những tenant nào" trả về rỗng.
-- Giải pháp: hàm PostgreSQL `list_user_tenants(user_id)` (`SECURITY DEFINER`, đã có trong schema) chỉ trả `tenant_id`, `name`, `slug`, trạng thái tenant/membership, `is_owner`. Không nới policy RLS.
+- Giải pháp: hàm PostgreSQL `list_user_tenants(user_id)` (`SECURITY DEFINER`, đã có trong schema) chỉ trả `tenant_id`, `name`, `slug`, trạng thái tenant/membership, `is_owner`. Tương tự, tra cứu token tích hợp (`find_personal_access_token`) và tra cứu lời mời công khai theo SHA-256 của token (`find_invitation_by_token`, chỉ trả `id`, `tenant_id`, `expires_at`, `accepted_at`, `revoked_at`) dùng hàm `SECURITY DEFINER` hẹp để biết bản ghi thuộc tenant nào rồi chạy phần còn lại dưới RLS của tenant đó. Không nới policy RLS.
 - Vì `FORCE ROW LEVEL SECURITY` áp dụng cả cho owner, hàm này **phải thuộc sở hữu của một role có `BYPASSRLS`**, role ứng dụng chỉ được `EXECUTE`.
 - `IdentifyTenant` chạy sau bước xác thực: kiểm tra tenant `ACTIVE`, kiểm tra user là thành viên `ACTIVE` của tenant (trong transaction đã set context), sai thì trả `403`. Không tin `X-Tenant-ID` một mình.
 
@@ -71,7 +71,7 @@ Data isolation is enforced at two distinct system levels:
 
 ### Member Lifecycle Rules
 - **Authentication (Laravel Sanctum)**: User logs in globally. Web SPA uses Sanctum cookie/CSRF; mobile uses a Bearer token; both pick the tenant per request (`X-Tenant-ID` or subdomain), so switching workspace needs no new token. The header is only a request to select a tenant: membership in `tenant_users` is verified on every request, so removing a user from a tenant blocks the next request even if the token is still valid. External API integrations use Bearer tokens bound to one tenant (`personal_access_tokens.tenant_id`) with limited abilities. All tokens expire and can be revoked.
-- **Invitation**: Creates a `TenantUser` in `invited` state. User accepts invitation to transition to `active`.
+- **Invitation (P2-05)**: Creates a `TenantUser` in `INVITED` state (creating a global `User` with `password_set_at = NULL` if the email has no account yet; `full_name` is used only then and responses are identical so callers cannot enumerate accounts) and an `invitations` row storing only the SHA-256 of a 32-byte one-time token (`expires_at` = 7 days, max 100 unexpired open invitations per workspace under an advisory lock). Roles named on invite require `role.assign` + `RoleChangeGuard`, are held in `invitation_roles` (no `user_roles` until accepted, so revoking leaves nothing behind), and are re-verified as `invited_by` on accept (any role the inviter can no longer grant is skipped and audited via `invitation.roles_skipped`). Mail is sent after commit through `SendInvitationMail` (`TenantScopedJob`, `ShouldBeEncrypted`). Public `inspect`/`accept` return identical `404` for all invalid/expired/used/revoked tokens, reveal workspace name only after accept, and set initial password atomically via `UPDATE users ... WHERE password_set_at IS NULL` so an existing password can never be overwritten.
 - **Offboarding**: Setting an Employee to `terminated` automatically sets `TenantUser` status to `suspended` and revokes active API tokens for that tenant.
 
 ---

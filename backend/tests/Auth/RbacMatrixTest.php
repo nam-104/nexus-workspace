@@ -251,3 +251,63 @@ it('answers the cookie session of the web app like the phone token, on a read an
     AuthFlow::send('PATCH', "/api/v1/roles/{$role}", ['name' => 'Hacked'], ['X-Tenant-ID' => $tenant])->assertForbidden();
     expect(Fx::db()->table('roles')->where('id', $role)->value('name'))->toBe('Renamed');
 })->group('auth', 'rbac', 'sec');
+
+it('gates every workspace invitation endpoint on member.invite, requires role.assign too when roles are named, and refuses integration tokens', function () {
+    $tenant = matrixWorkspace();
+    [, $owner] = matrixPerson($tenant, owner: true);
+    $people = [
+        'owner' => $owner,
+        'admin' => matrixPerson($tenant, ['admin'])[1],
+        'member' => matrixPerson($tenant, ['member'])[1],
+        'no role' => matrixPerson($tenant)[1],
+        'only member.invite' => matrixPerson($tenant, grants: ['member.invite' => 'TENANT'])[1],
+        'only role.assign' => matrixPerson($tenant, grants: ['role.assign' => 'TENANT'])[1],
+        'invite and assign' => matrixPerson($tenant, grants: ['member.invite' => 'TENANT', 'role.assign' => 'TENANT'])[1],
+    ];
+    $emptyRole = Fx::role($tenant, 'invite_matrix_empty');
+    $secret = (string) matrixCall($owner, $tenant, 'POST', '/api/v1/integration-tokens', ['name' => 'ERP', 'abilities' => ['*']])->assertCreated()->json('data.token');
+    $serial = 0;
+
+    $freshInvitation = function () use ($tenant, &$serial): string {
+        $n = ++$serial;
+        $user = Fx::user();
+
+        return Fx::invitation($tenant, Fx::membership($tenant, $user, 'INVITED'), "matrix-inv-{$n}@example.test");
+    };
+
+    $endpoints = [
+        ['list', 'GET', fn () => '/api/v1/invitations', fn () => [], ['owner', 'admin', 'only member.invite', 'invite and assign'], 200],
+        ['invite plain', 'POST', fn () => '/api/v1/invitations', function () use (&$serial): array {
+            return ['email' => 'plain-'.(++$serial).'@example.test', 'full_name' => 'Plain Guest'];
+        }, ['owner', 'admin', 'only member.invite', 'invite and assign'], 201],
+        ['invite with role', 'POST', fn () => '/api/v1/invitations', function () use (&$serial, $emptyRole): array {
+            return ['email' => 'roled-'.(++$serial).'@example.test', 'full_name' => 'Roled Guest', 'role_ids' => [$emptyRole]];
+        }, ['owner', 'admin', 'invite and assign'], 201],
+        ['resend', 'POST', fn (string $inv) => "/api/v1/invitations/{$inv}/resend", fn () => [], ['owner', 'admin', 'only member.invite', 'invite and assign'], 200],
+        ['revoke', 'DELETE', fn (string $inv) => "/api/v1/invitations/{$inv}", fn () => [], ['owner', 'admin', 'only member.invite', 'invite and assign'], 204],
+    ];
+
+    $wrong = [];
+    foreach ($endpoints as [$label, $method, $uri, $body, $allowedHolders, $allowedStatus]) {
+        foreach ($people as $who => $token) {
+            $inv = $freshInvitation();
+            $expected = in_array($who, $allowedHolders, true) ? $allowedStatus : 403;
+            $status = matrixCall($token, $tenant, $method, $uri($inv), $body())->getStatusCode();
+            if ($status !== $expected) {
+                $wrong[] = "{$who} on {$label}: expected {$expected}, got {$status}";
+            }
+        }
+
+        $inv = $freshInvitation();
+        $integration = Http::send($method, $uri($inv), ['Authorization' => 'Bearer '.$secret], $body())->getStatusCode();
+        $anonymous = Http::send($method, $uri($inv), ['X-Tenant-ID' => $tenant], $body())->getStatusCode();
+        if ($integration !== 403) {
+            $wrong[] = "integration token on {$label}: expected 403, got {$integration}";
+        }
+        if ($anonymous !== 401) {
+            $wrong[] = "anonymous on {$label}: expected 401, got {$anonymous}";
+        }
+    }
+
+    expect($wrong)->toBe([]);
+})->group('auth', 'rbac', 'sec');

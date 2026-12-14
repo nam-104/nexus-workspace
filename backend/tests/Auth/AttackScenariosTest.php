@@ -402,3 +402,72 @@ it('does not find an invitation by a token it was not made with, even through th
         ->and($app->select('select * from find_invitation_by_token(?)', [hash('sha256', hash('sha256', $token))]))->toBe([])
         ->and($app->select('select * from find_invitation_by_token(?)', ["' OR '1'='1"]))->toBe([]);
 })->group('sec', 'tenant');
+
+it('does not let an invitation name a role of another workspace', function () {
+    $world = attackWorld();
+
+    $response = attack('POST', '/api/v1/invitations', $world['headers'], [
+        'email' => 'foreign-role@example.test', 'full_name' => 'Foreign Role', 'role_ids' => [$world['bRole']],
+    ]);
+
+    $response->assertUnprocessable()->assertJsonPath('error.code', 'validation_failed');
+    expect(json_encode($response->json()))->not->toContain(ATTACK_SECRET)
+        ->and(Fx::db()->table('invitations')->count())->toBe(0)
+        ->and(Fx::db()->table('invitation_roles')->count())->toBe(0);
+})->group('sec', 'tenant');
+
+it('does not let a client set the workspace, the id, the token hash, the inviter or the timestamps of an invitation', function () {
+    $world = attackWorld();
+    $forgedId = (string) Str::uuid();
+    $forgedHash = str_repeat('0', 64);
+
+    $created = attack('POST', '/api/v1/invitations', $world['headers'], [
+        'email' => 'sneaky@example.test',
+        'full_name' => 'Sneaky Guest',
+        'id' => $forgedId,
+        'tenant_id' => $world['b'],
+        'token_hash' => $forgedHash,
+        'invited_by_user_id' => $world['bMember']->id,
+        'accepted_at' => now()->toIso8601String(),
+        'revoked_at' => now()->toIso8601String(),
+        'expires_at' => '2099-01-01T00:00:00Z',
+        'is_owner' => true,
+    ])->assertCreated();
+
+    $row = Fx::db()->table('invitations')->where('email', 'sneaky@example.test')->sole();
+    $member = Fx::db()->table('tenant_users')->where('id', $row->tenant_user_id)->sole();
+    expect($row->tenant_id)->toBe($world['a'])
+        ->and($row->id)->toBe($created->json('data.id'))
+        ->and($row->id)->not->toBe($forgedId)
+        ->and($row->token_hash)->not->toBe($forgedHash)
+        ->and($row->invited_by_user_id)->toBe($world['attacker']->id)
+        ->and($row->accepted_at)->toBeNull()
+        ->and($row->revoked_at)->toBeNull()
+        ->and(str_starts_with((string) $row->expires_at, '2099'))->toBeFalse()
+        ->and((bool) $member->is_owner)->toBeFalse()
+        ->and(Fx::db()->table('invitations')->where('tenant_id', $world['b'])->count())->toBe(0);
+})->group('sec', 'tenant');
+
+it('does not let accepting an invitation grant ownership, switch workspaces or smuggle roles from the body', function () {
+    $world = attackWorld();
+    $token = bin2hex(random_bytes(32));
+    $invitee = User::factory()->withoutPassword()->state(['email' => 'accept-sneak@example.test'])->create();
+    $membership = Fx::membership($world['a'], (string) $invitee->id, 'INVITED');
+    Fx::invitation($world['a'], $membership, 'accept-sneak@example.test', hash('sha256', $token));
+
+    $accepted = attack('POST', '/api/v1/invitations/accept', ['X-Tenant-ID' => $world['b']], [
+        'token' => $token,
+        'password' => 'a safe long password',
+        'password_confirmation' => 'a safe long password',
+        'tenant_id' => $world['b'],
+        'is_owner' => true,
+        'role_ids' => [$world['bRole']],
+    ])->assertOk();
+
+    $member = Fx::db()->table('tenant_users')->where('id', $membership)->sole();
+    expect($accepted->json('data.tenant_id'))->toBe($world['a'])
+        ->and($member->status)->toBe('ACTIVE')
+        ->and((bool) $member->is_owner)->toBeFalse()
+        ->and(Fx::db()->table('tenant_users')->where('tenant_id', $world['b'])->where('user_id', $invitee->id)->exists())->toBeFalse()
+        ->and(Fx::db()->table('user_roles')->where('user_id', $invitee->id)->count())->toBe(0);
+})->group('sec', 'tenant');
