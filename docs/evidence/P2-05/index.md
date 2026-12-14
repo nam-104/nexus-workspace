@@ -1,6 +1,6 @@
 # Bằng chứng P2-05 · Mời và chấp nhận thành viên
 
-Trạng thái: **Xong local, chờ CI (14/12/2026).** Nhánh `feature/p2-05-invitations` tách từ `main` (`e02e01c`), chia theo 5 bước: 5.1 `ed0b9ae` (bảng `invitations`, `invitation_roles`, hàm `find_invitation_by_token`, `users.password_set_at`, `Shared\Security\Token`), 5.2 `27b3a78` (API quản lý lời mời: mời, liệt kê, gửi lại, thu hồi; `RoleAssignmentGuard`), 5.3 `8d2af5f` (API công khai `inspect` và `accept`, kiểm lại quyền gán role lúc chấp nhận), 5.4 `684942f` (`SendInvitationMail` qua queue có mã hoá payload và giới hạn tốc độ hai tầng), và bước 5.5 (kiểm thử hợp đồng OpenAPI, kịch bản tấn công, ma trận RBAC, tài liệu và bằng chứng).
+Trạng thái: **Xong local, chờ CI Backend qua `composer audit` (14/12/2026).** Đã fast-forward merge vào `main` ở `bb9f1b9`. CI `main` run **`49249264105`**: `Frontend e2e (real backend)` **xanh** (9m26s), nhưng job `Backend` dừng sớm ở bước `composer audit --locked` do 39 advisory bảo mật mới công bố trong giai đoạn 02–14/12/2026 trên 7 gói (`laravel/framework`, `predis/predis`, `nesbot/carbon`, `guzzlehttp/guzzle`, `league/commonmark`, `laravel/pint`, `colinodell/json5`). Nhánh `feature/p2-05-invitations` (tách từ `main` `e02e01c`) gồm 5 bước: 5.1 `ed0b9ae` (bảng `invitations`, `invitation_roles`, hàm `find_invitation_by_token`, `users.password_set_at`, `Shared\Security\Token`), 5.2 `27b3a78` (API quản lý lời mời: mời, liệt kê, gửi lại, thu hồi; `RoleAssignmentGuard`), 5.3 `8d2af5f` (API công khai `inspect` và `accept`, kiểm lại quyền gán role lúc chấp nhận), 5.4 `684942f` (`SendInvitationMail` qua queue có mã hoá payload và giới hạn tốc độ hai tầng), và 5.5 `bb9f1b9` (kiểm thử hợp đồng OpenAPI, kịch bản tấn công, ma trận RBAC, tài liệu và bằng chứng).
 
 ## Làm gì
 
@@ -75,6 +75,6 @@ Trạng thái: **Xong local, chờ CI (14/12/2026).** Nhánh `feature/p2-05-invi
 
 ## Việc còn lại
 
-- Push và chạy CI trên `main`, sau khi CI xanh thì đổi trạng thái P2-05 từ `Xong local, chờ CI` sang `Xong` và xoá nhánh `feature/p2-05-invitations`.
+- Nâng bản vá Composer cho 7 gói có advisory mới để job `Backend` trên CI xanh, sau đó đổi trạng thái P2-05 từ `Xong local, chờ CI` sang `Xong`.
 - Tự liên kết `User` – `Employee` khi khớp email (nếu chọn): P2-06.
 - Màn hình quản lý lời mời và trang chấp nhận lời mời: P2-11.
