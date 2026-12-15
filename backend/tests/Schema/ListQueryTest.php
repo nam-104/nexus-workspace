@@ -3,6 +3,7 @@
 use App\Modules\Tenant\Infrastructure\Persistence\Models\Tenant;
 use App\Shared\Database\Query\ListQuery;
 use App\Shared\Database\Query\ListResponse;
+use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 use Illuminate\Validation\ValidationException;
 use Tests\Support\SchemaFixtures as Fx;
@@ -173,7 +174,7 @@ class ListQueryProbeResource extends JsonResource
     /**
      * @return array<string, mixed>
      */
-    public function toArray($request): array
+    public function toArray(Request $request): array
     {
         return ['label' => $this->resource->name];
     }
