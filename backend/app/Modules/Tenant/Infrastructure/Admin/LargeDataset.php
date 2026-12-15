@@ -105,6 +105,11 @@ class LargeDataset
              LEFT JOIN unnest(?::uuid[]) WITH ORDINALITY AS e(id, ord) ON e.ord = u.ord",
             [$tenant, $this->literal($users), $this->literal($employeeIds)],
         );
+        // The link is two-way: employees.user_id mirrors tenant_users.employee_id.
+        $db->update(
+            'UPDATE employees e SET user_id = tu.user_id FROM tenant_users tu WHERE tu.tenant_id = e.tenant_id AND tu.employee_id = e.id AND e.tenant_id = ?',
+            [$tenant],
+        );
 
         $this->context->run($tenant, function () use ($users): void {
             $this->roles->provisionSystemRoles();

@@ -5,6 +5,7 @@ namespace Tests\Support;
 use Closure;
 use Illuminate\Database\ConnectionInterface;
 use Illuminate\Database\QueryException;
+use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
@@ -76,8 +77,21 @@ final class SchemaFixtures
     {
         $id = (string) Str::uuid();
         self::db()->table('tenant_users')->insert(['id' => $id, 'tenant_id' => $tenantId, 'user_id' => $userId, 'employee_id' => $employeeId, 'status' => $status, 'deleted_at' => $deleted ? now() : null]);
+        if ($employeeId !== null && ! $deleted) {
+            // The link is two-way: employees.user_id mirrors tenant_users.employee_id.
+            self::db()->table('employees')->where('tenant_id', $tenantId)->where('id', $employeeId)->update(['user_id' => $userId]);
+        }
 
         return $id;
+    }
+
+    /**
+     * Free an employee from whoever it is linked to, so a fixture can hand it to someone else (one member per employee).
+     */
+    public static function releaseEmployee(string $tenantId, string $employeeId): void
+    {
+        self::db()->table('tenant_users')->where('tenant_id', $tenantId)->where('employee_id', $employeeId)->update(['employee_id' => null]);
+        self::db()->table('employees')->where('tenant_id', $tenantId)->where('id', $employeeId)->update(['user_id' => null]);
     }
 
     /**
@@ -152,6 +166,17 @@ final class SchemaFixtures
 
             return $callback($db);
         });
+    }
+
+    /**
+     * Roll the schema back to just before $migration, however many migrations came after it (so a test does not
+     * hold a step count that every new migration would break). Returns the exit code of migrate:rollback.
+     */
+    public static function rollbackFrom(string $migration): int
+    {
+        $steps = DB::connection('pgsql_migrate')->table('migrations')->where('migration', '>=', $migration)->count();
+
+        return Artisan::call('migrate:rollback', ['--database' => 'pgsql_migrate', '--step' => $steps, '--force' => true]);
     }
 
     /**

@@ -174,7 +174,7 @@ it('answers people with the permission, refuses everyone else, and tells integra
     $tenant = $world['tenant'];
     [, $owner] = listPerson($world, null, null);
     Fx::db()->table('tenant_users')->where('tenant_id', $tenant)->update(['is_owner' => true]);
-    [, $none] = listPerson($world, 'E-hq', null);
+    [, $none] = listPerson($world, null, null);
     [, $viewer] = listPerson($world, 'E-hq', 'TENANT');
     $secret = (string) Http::send('POST', '/api/v1/integration-tokens', ['Authorization' => 'Bearer '.$owner, 'X-Tenant-ID' => $tenant], ['name' => 'ERP', 'abilities' => ['*']])->json('data.token');
 
@@ -224,7 +224,7 @@ it('leaves out a department that was deleted, and the ones that hang from it, fo
 it('asks each list for its own permission, not for the one of the other', function () {
     $world = ScopeFixtures::world();
     [, $employeesOnly] = listPerson($world, 'E-hq', ['employee.view' => 'TENANT']);
-    [, $departmentsOnly] = listPerson($world, 'E-hq', ['department.view' => 'TENANT']);
+    [, $departmentsOnly] = listPerson($world, 'E-sales1', ['department.view' => 'TENANT']);
 
     listAs($employeesOnly, $world['tenant'], EMPLOYEES_URI)->assertOk();
     listAs($employeesOnly, $world['tenant'], DEPARTMENTS_URI)->assertForbidden();

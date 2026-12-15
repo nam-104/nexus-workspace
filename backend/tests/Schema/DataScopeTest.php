@@ -30,7 +30,7 @@ function scopeWorld(): array
  */
 function scopePerson(string $tenant, ?string $employee, array $grants): User
 {
-    return ScopeFixtures::person($tenant, $employee, $grants);
+    return ScopeFixtures::person($tenant, $employee, $grants, takeOver: true);
 }
 
 /**

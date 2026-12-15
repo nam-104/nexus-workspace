@@ -418,7 +418,7 @@ it('lets a response leave out a guarded field it documents, and nothing else', f
 it('answers the employee and department lists as documented', function () {
     $world = ScopeFixtures::world();
     $viewer = ScopeFixtures::person($world['tenant'], $world['emp']['E-hq'], ScopeFixtures::viewGrants('TENANT'));
-    $stranger = ScopeFixtures::person($world['tenant'], $world['emp']['E-hq'], []);
+    $stranger = ScopeFixtures::person($world['tenant'], null, []);
     $headers = fn ($user) => ['Authorization' => 'Bearer '.ScopeFixtures::token($user), 'X-Tenant-ID' => $world['tenant']];
 
     foreach (['/api/v1/employees', '/api/v1/departments'] as $uri) {
@@ -440,7 +440,7 @@ it('answers the department endpoints as documented', function () {
     $all = array_fill_keys(['department.view', 'department.create', 'department.update', 'department.delete'], 'TENANT');
     $writer = $headers(ScopeFixtures::person($world['tenant'], $world['emp']['E-hq'], $all));
     $narrow = $headers(ScopeFixtures::person($world['tenant'], $world['emp']['E-sales1'], array_fill_keys(array_keys($all), 'DEPARTMENT')));
-    $stranger = $headers(ScopeFixtures::person($world['tenant'], $world['emp']['E-hq'], []));
+    $stranger = $headers(ScopeFixtures::person($world['tenant'], null, []));
     $anonymous = ['X-Tenant-ID' => $world['tenant']];
     $missing = '0198a1c2-0000-7000-8000-0000000000ff';
     $base = '/api/v1/departments';
@@ -776,7 +776,7 @@ it('answers the team endpoints as documented', function () {
     $narrow = $headers(ScopeFixtures::person($tenant, $world['emp']['E-sales1'], [
         'team.view' => 'DEPARTMENT', 'team.create' => 'DEPARTMENT', 'team.update' => 'DEPARTMENT', 'team.delete' => 'DEPARTMENT', 'team.manage_members' => 'DEPARTMENT',
     ]));
-    $stranger = $headers(ScopeFixtures::person($tenant, $world['emp']['E-hq'], []));
+    $stranger = $headers(ScopeFixtures::person($tenant, null, []));
     $anonymous = ['X-Tenant-ID' => $tenant];
     $missing = '0198a1c2-0000-7000-8000-0000000000ff';
     $base = '/api/v1/teams';

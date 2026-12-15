@@ -243,7 +243,7 @@ it('matches a naive walk of the memberships in memory on random data, for lists 
 
     $live = array_keys(array_filter($employees, fn ($employee) => ! $employee['deleted']));
     foreach ([mt_rand(0, 11), mt_rand(0, 11), mt_rand(0, 11), mt_rand(0, 11)] as $me) {
-        $person = ScopeFixtures::person($tenant, $employees[$me]['id'], ['employee.view' => 'TEAM']);
+        $person = ScopeFixtures::person($tenant, $employees[$me]['id'], ['employee.view' => 'TEAM'], takeOver: true);
 
         $want = [];
         if (! $employees[$me]['deleted']) {

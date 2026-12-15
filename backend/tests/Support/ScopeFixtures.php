@@ -37,11 +37,17 @@ final class ScopeFixtures
      * A person of the tenant, linked to an employee (or not), holding the given grants (or nothing). Their password is
      * "password", so they can get a token.
      *
+     * An employee belongs to one member, so two people cannot share one: with $takeOver the employee is taken from its
+     * holder (for tests that make a new person per round), without it a second person on the same employee is an error.
+     *
      * @param  array<string, string>  $grants  permission => scope
      */
-    public static function person(string $tenant, ?string $employee, array $grants): User
+    public static function person(string $tenant, ?string $employee, array $grants, bool $takeOver = false): User
     {
         $user = User::factory()->state(['password_hash' => 'password'])->create();
+        if ($takeOver && $employee !== null) {
+            Fx::releaseEmployee($tenant, $employee);
+        }
         Fx::membership($tenant, (string) $user->id, 'ACTIVE', $employee);
         if ($grants !== []) {
             $role = Fx::role($tenant, 'scope_'.substr(md5((string) $user->id), 0, 8));

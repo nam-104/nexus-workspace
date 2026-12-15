@@ -21,7 +21,8 @@ const DEPARTMENT_TREE_URI = '/api/v1/departments/tree';
 function departmentTreeFor(array $world, ?string $own, ?string $scope): TestResponse
 {
     $grants = $scope === null ? [] : ['department.view' => $scope];
-    $token = ScopeFixtures::token(ScopeFixtures::person($world['tenant'], $own === null ? null : $world['emp'][$own], $grants));
+    // A new person per call; the one of the call before is done with, so the employee passes to the new one.
+    $token = ScopeFixtures::token(ScopeFixtures::person($world['tenant'], $own === null ? null : $world['emp'][$own], $grants, takeOver: true));
 
     return Http::send('GET', DEPARTMENT_TREE_URI, ['Authorization' => 'Bearer '.$token, 'X-Tenant-ID' => $world['tenant']]);
 }

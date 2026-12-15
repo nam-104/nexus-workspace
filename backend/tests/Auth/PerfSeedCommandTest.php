@@ -58,6 +58,9 @@ it('links members to employees and gives everyone but the owner a role, some of 
         ->count();
 
     expect(Fx::db()->table('tenant_users')->where('tenant_id', $large)->whereNull('employee_id')->count())->toBe(0)
+        // the link is two-way: every employee of a member points back at that member
+        ->and(Fx::db()->table('employees as e')->join('tenant_users as t', fn ($j) => $j->on('t.tenant_id', 'e.tenant_id')->on('t.employee_id', 'e.id')->on('t.user_id', 'e.user_id'))->where('e.tenant_id', $large)->count())->toBe(12)
+        ->and(Fx::db()->table('employees')->where('tenant_id', $large)->whereNotNull('user_id')->count())->toBe(12)
         ->and($role('member'))->toBe(11)
         // every tenth member (the tenth of twelve) also holds a role of the workspace's own
         ->and($role('perf_lead'))->toBe(1)

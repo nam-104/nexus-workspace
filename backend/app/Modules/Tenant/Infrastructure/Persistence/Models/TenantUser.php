@@ -34,8 +34,8 @@ class TenantUser extends Model
 
     protected $table = 'tenant_users';
 
-    /** The status, ownership and tenant are set by the invitation/membership flows, not by mass assignment. */
-    protected $fillable = ['user_id', 'employee_id'];
+    /** The status, ownership, tenant and employee link are set by the invitation/membership flows, not by mass assignment. */
+    protected $fillable = ['user_id'];
 
     /**
      * @return array<string, string>

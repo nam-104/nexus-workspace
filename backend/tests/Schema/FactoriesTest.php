@@ -20,6 +20,8 @@ it('builds a whole tenant without violating any constraint', function () {
         $child = Department::factory()->childOf($root)->create();
         $employees = Employee::factory()->count(3)->inDepartment($child->id)->create();
         $owner = TenantUser::factory()->owner()->create(['employee_id' => $employees->first()?->id]);
+        // The link is two-way: employees.user_id mirrors tenant_users.employee_id.
+        $employees->first()?->forceFill(['user_id' => $owner->user_id])->save();
         Role::factory()->count(2)->create();
 
         expect($child->parent_id)->toBe($root->id)

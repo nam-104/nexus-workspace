@@ -104,6 +104,7 @@ CREATE UNIQUE INDEX uq_employees_national_id ON employees (tenant_id, national_i
 CREATE INDEX idx_employees_tenant_department ON employees (tenant_id, department_id);
 CREATE INDEX idx_employees_tenant_position ON employees (tenant_id, position_id);
 CREATE INDEX idx_employees_user ON employees (user_id);
+CREATE UNIQUE INDEX uq_employees_user ON employees (tenant_id, user_id) WHERE deleted_at IS NULL AND user_id IS NOT NULL;
 
 -- 4a. TEAMS TABLES (P2-04: a team belongs to one department; an employee can be in many teams, of any department)
 CREATE TABLE teams (
@@ -165,6 +166,8 @@ CREATE TABLE tenant_users (
     CONSTRAINT fk_tenant_users_employee FOREIGN KEY (tenant_id, employee_id) REFERENCES employees(tenant_id, id)
 );
 CREATE UNIQUE INDEX uq_tenant_user ON tenant_users (tenant_id, user_id) WHERE deleted_at IS NULL;
+-- P2-06: one member, one employee record; employees.user_id mirrors it and both are written in one transaction.
+CREATE UNIQUE INDEX uq_tenant_users_employee ON tenant_users (tenant_id, employee_id) WHERE deleted_at IS NULL AND employee_id IS NOT NULL;
 CREATE INDEX idx_tenant_users_user ON tenant_users (user_id);
 CREATE INDEX idx_tenant_users_tenant_employee ON tenant_users (tenant_id, employee_id);
 
@@ -227,6 +230,7 @@ CREATE TABLE invitations (
     accepted_at TIMESTAMP(6) WITH TIME ZONE,
     revoked_at TIMESTAMP(6) WITH TIME ZONE,
     invited_by_user_id UUID REFERENCES users(id) ON DELETE SET NULL,
+    link_employee_by_email BOOLEAN NOT NULL DEFAULT FALSE,
     created_at TIMESTAMP(6) WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP(6) WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
     CONSTRAINT uq_invitations_tenant_id_id UNIQUE (tenant_id, id),

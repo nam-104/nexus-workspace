@@ -152,8 +152,8 @@ it('lets the application role run the function and nobody else, and owns it with
 })->group('db', 'sec');
 
 it('has a password_set_at that is empty for an account made without one, and filled for every account that existed', function () {
-    // Back to before the migration of invitations, with two accounts of that time ...
-    expect(Artisan::call('migrate:rollback', ['--database' => 'pgsql_migrate', '--step' => 1, '--force' => true]))->toBe(0);
+    // Back to before the migration of invitations (and every one after it, which build on its table), with two accounts of that time ...
+    expect(Fx::rollbackFrom('2026_12_03_000001_create_invitations_tables'))->toBe(0);
     $created = '2026-01-15 08:30:00+00';
     foreach (['first', 'second'] as $name) {
         Fx::db()->table('users')->insert(['id' => (string) Str::uuid(), 'email' => "{$name}@example.test", 'password_hash' => 'x', 'full_name' => $name, 'created_at' => $created]);
