@@ -1,6 +1,6 @@
 # Kế hoạch P2-07 · Offboarding tự động
 
-> Trạng thái: **Đã duyệt (16/12/2026), đang triển khai.** Ba điểm thiết kế đã chốt với user ở mục 6. Làm trên nhánh `feature/p2-07-offboarding`, chia ba bước, mỗi bước một commit sau khi user duyệt.
+> Trạng thái: **Đã triển khai xong local, chờ CI (16/12/2026).** Ba điểm thiết kế đã chốt với user ở mục 6. Làm trên nhánh `feature/p2-07-offboarding`, ba bước 7.1 `cbe11cc`, 7.2 `871bca4`, 7.3 (commit cuối của nhánh); bằng chứng ở [docs/evidence/P2-07/index.md](../evidence/P2-07/index.md). Điều khác so với bản kế hoạch này ghi ở mục 7.
 
 ## 1. Mục tiêu và phạm vi
 
@@ -50,3 +50,11 @@ Khi một nhân viên chuyển sang `TERMINATED`, thành viên đang liên kết
 4. **Phục hồi (`TERMINATED` sang `ACTIVE`/`LEAVE`):** tự chuyển thành viên đang liên kết từ `SUSPENDED` về `ACTIVE` kèm audit; token đã thu hồi không tự phục hồi, phải cấp mới. Đình chỉ vì lý do khác (chưa có ở P2-07) được giữ.
 5. **Token thiết bị và phiên đa workspace:** không thu hồi token thiết bị, không đăng xuất toàn cục; workspace bị `SUSPENDED` trả `403` ngay ở request kế tiếp và cache quyền của workspace được vô hiệu.
 6. **Ranh giới module:** HRM gọi Tenant qua contract trong `Shared\Contracts`, trong cùng transaction.
+
+## 7. Điều khác so với kế hoạch khi triển khai (16/12/2026)
+
+1. **Mã lỗi mới `409 employee_status_conflict`**: khi liên kết thành viên-nhân viên đổi đúng khe giữa lúc khoá thành viên và lúc khoá nhân viên, `changeStatus` rollback và thử lại (tối đa 3 lần); quá số lần đó mới trả mã này.
+2. **Thu token cả khi thành viên đã bị đình chỉ sẵn**: nghỉ việc thì token họ tạo phải mất, nhưng trạng thái và lý do đình chỉ cũ được giữ nguyên (`suspension_reason` vẫn `NULL`), nên khi nhân viên quay lại họ không tự được bật.
+3. **Khoá audit số token thu hồi tên là `revoked_count`**: `AuditLogger` che mọi khoá có chữ "token".
+4. **`PermissionCache` là hợp đồng riêng của Authorization**, không phải gọi thẳng `PermissionCacheVersion`, để module Tenant không phụ thuộc Authorization; bump cả workspace (một lần miss cache cho mọi thành viên) vì offboarding hiếm.
+5. **`ManageEmployees::changeStatus` làm việc trên bản ghi nhân viên đọc lại dưới khoá** (không dùng bản của route binding), để quyết định theo trạng thái hiện tại thay vì trạng thái lúc request bắt đầu.

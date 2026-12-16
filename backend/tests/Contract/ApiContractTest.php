@@ -618,6 +618,20 @@ it('answers the employee write endpoints as documented', function () {
     expectDocumented('POST', $status, Http::send('POST', "{$base}/{$id}/status", $stranger, ['status' => 'LEAVE']));
     expectDocumented('POST', $status, Http::send('POST', "{$base}/{$missing}/status", $writer, ['status' => 'LEAVE']));
     expectDocumented('POST', $status, Http::send('POST', "{$base}/{$id}/status", $writer, ['status' => 'RETIRED']));
+    // ... leaving takes the linked member out of the workspace, in the same shape; the owner of the workspace cannot leave.
+    $leaving = Fx::employee($tenant, 'E-leaving');
+    Fx::membership($tenant, Fx::user(), 'ACTIVE', $leaving);
+    $left = Http::send('POST', "{$base}/{$leaving}/status", $writer, ['status' => 'TERMINATED', 'reason' => 'Resigned']);
+    expectDocumented('POST', $status, $left);
+    expect(itemFields($left->json('data')))->toBe(OpenApiSpec::dataFields('POST', $status, 200));
+    $ownersEmployee = Fx::employee($tenant, 'E-owners');
+    Fx::db()->table('tenant_users')->where('id', Fx::membership($tenant, Fx::user(), 'ACTIVE', $ownersEmployee))->update(['is_owner' => true]);
+    $refused = Http::send('POST', "{$base}/{$ownersEmployee}/status", $writer, ['status' => 'TERMINATED']);
+    expectDocumented('POST', $status, $refused);
+    // The shape alone would pass for a 200 too: the answer must be the refusal, and the documentation must name it.
+    expect($refused->getStatusCode())->toBe(409)->and($refused->json('error.code'))->toBe('owner_cannot_be_offboarded')
+        ->and(json_encode(OpenApiSpec::operation('POST', $status)))->toContain('owner_cannot_be_offboarded');
+    expectDocumented('POST', $status, Http::send('POST', "{$base}/{$world['emp']['E-support']}/status", $narrow, ['status' => 'TERMINATED']));
 
     // DELETE /employees/{employee}
     expectDocumented('DELETE', $one, Http::send('DELETE', "{$base}/{$id}", $anonymous));

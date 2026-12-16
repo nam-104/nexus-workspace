@@ -578,3 +578,83 @@ it('does not let a client write the link, or the tenant, through the bodies that
         ->and(Fx::db()->table('invitations')->where('id', $inv)->whereNotNull('accepted_at')->exists())->toBeTrue()
         ->and(Fx::db()->table('tenant_users')->where('id', $acceptedMember)->value('employee_id'))->toBeNull();
 })->group('sec', 'tenant');
+
+// --- Offboarding (task P2-07, step 7.3) --------------------------------------------------------------------------
+
+/**
+ * Workspace B with an employee linked to a member of B who made an integration token there.
+ *
+ * @param  array{b: string, bMember: User}  $world
+ * @return array{employee: string, token: string}
+ */
+function attackOffboardingTarget(array $world): array
+{
+    $employee = Fx::employee($world['b'], 'E-B-LEAVER');
+    attackLink($world['b'], (string) $world['bMember']->id, $employee);
+
+    return ['employee' => $employee, 'token' => Fx::integrationToken($world['b'], 'ERP B', (string) $world['bMember']->id, 'secret-b')];
+}
+
+/** @return array{status: string, reason: string|null} */
+function attackMemberState(string $tenant, string $user): array
+{
+    $row = Fx::db()->table('tenant_users')->where('tenant_id', $tenant)->where('user_id', $user)->sole();
+
+    return ['status' => $row->status, 'reason' => $row->suspension_reason];
+}
+
+it('does not let a forged tenant header, or the id of an employee of another workspace, offboard anybody there', function () {
+    $world = attackWorld();
+    $target = attackOffboardingTarget($world);
+    $forged = ['Authorization' => $world['headers']['Authorization'], 'X-Tenant-ID' => $world['b']];
+    $before = [attackMemberState($world['b'], (string) $world['bMember']->id), Fx::db()->table('personal_access_tokens')->count(), Fx::db()->table('audit_logs')->count()];
+
+    attack('POST', "/api/v1/employees/{$target['employee']}/status", $forged, ['status' => 'TERMINATED'])->assertForbidden()->assertJsonPath('error.code', 'not_a_member');
+    attack('POST', "/api/v1/employees/{$target['employee']}/status", $world['headers'], ['status' => 'TERMINATED'])->assertNotFound();
+
+    expect([attackMemberState($world['b'], (string) $world['bMember']->id), Fx::db()->table('personal_access_tokens')->count(), Fx::db()->table('audit_logs')->count()])->toBe($before)
+        ->and(Fx::db()->table('employees')->where('id', $target['employee'])->value('status'))->toBe('ACTIVE')
+        ->and(Fx::db()->table('personal_access_tokens')->where('id', $target['token'])->exists())->toBeTrue();
+})->group('sec', 'tenant');
+
+it('leaves the membership and the tokens of the same person in another workspace as they are when they leave this one', function () {
+    $world = attackWorld();
+    $mine = Fx::employee($world['a'], 'E-A-LEAVER');
+    attackLink($world['a'], (string) $world['aMember']->id, $mine);
+    $elsewhere = Fx::employee($world['b'], 'E-B-SAME');
+    Fx::membership($world['b'], (string) $world['aMember']->id, 'ACTIVE', $elsewhere);
+    $madeHere = Fx::integrationToken($world['a'], 'Here', (string) $world['aMember']->id, 'secret-here');
+    $madeThere = Fx::integrationToken($world['b'], 'There', (string) $world['aMember']->id, 'secret-there');
+    $theirs = Fx::integrationToken($world['b'], 'Other', (string) $world['bMember']->id, 'secret-other');
+
+    attack('POST', "/api/v1/employees/{$mine}/status", $world['headers'], ['status' => 'TERMINATED'])->assertOk();
+
+    expect(attackMemberState($world['a'], (string) $world['aMember']->id))->toBe(['status' => 'SUSPENDED', 'reason' => 'EMPLOYEE_TERMINATED'])
+        ->and(attackMemberState($world['b'], (string) $world['aMember']->id))->toBe(['status' => 'ACTIVE', 'reason' => null])
+        ->and(Fx::db()->table('personal_access_tokens')->where('id', $madeHere)->exists())->toBeFalse()
+        ->and(Fx::db()->table('personal_access_tokens')->whereIn('id', [$madeThere, $theirs])->count())->toBe(2)
+        ->and(Fx::db()->table('employees')->where('id', $elsewhere)->value('status'))->toBe('ACTIVE')
+        ->and(Fx::db()->table('audit_logs')->where('tenant_id', $world['b'])->whereIn('action', ['member.suspended', 'employee.status_changed', 'integration_token.revoked'])->exists())->toBeFalse();
+})->group('sec', 'tenant');
+
+it('treats SQL in the status and in the reason as plain text, and takes no id or workspace from the body', function () {
+    $world = attackWorld();
+    $target = attackOffboardingTarget($world);
+    $mine = Fx::employee($world['a'], 'E-A-SQL');
+    $before = attackFingerprint();
+
+    attack('POST', "/api/v1/employees/{$mine}/status", $world['headers'], ['status' => "TERMINATED'; DROP TABLE employees;--"])->assertUnprocessable()->assertJsonPath('error.code', 'validation_failed');
+    $left = attack('POST', "/api/v1/employees/{$mine}/status", $world['headers'], [
+        'status' => 'TERMINATED', 'reason' => "Robert'); DROP TABLE tenant_users;--",
+        // Ids and a workspace in the body are not read.
+        'tenant_id' => $world['b'], 'employee_id' => $target['employee'], 'user_id' => (string) $world['bMember']->id, 'id' => $target['employee'],
+    ])->assertOk();
+
+    $reason = json_decode((string) Fx::db()->table('audit_logs')->where('action', 'employee.status_changed')->where('resource_id', $mine)->value('new_values'), true)['reason'];
+    expect($left->json('data.id'))->toBe($mine)
+        ->and($reason)->toBe("Robert'); DROP TABLE tenant_users;--")
+        ->and(attackFingerprint())->toBe($before)
+        ->and(attackMemberState($world['b'], (string) $world['bMember']->id))->toBe(['status' => 'ACTIVE', 'reason' => null])
+        ->and(Fx::db()->table('employees')->where('id', $target['employee'])->value('status'))->toBe('ACTIVE')
+        ->and(Fx::db()->table('personal_access_tokens')->where('id', $target['token'])->exists())->toBeTrue();
+})->group('sec', 'tenant');

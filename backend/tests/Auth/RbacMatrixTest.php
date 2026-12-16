@@ -10,6 +10,7 @@ use Symfony\Component\HttpFoundation\Response;
 use Tests\Support\AuthFlow;
 use Tests\Support\Http;
 use Tests\Support\SchemaFixtures as Fx;
+use Tests\Support\ScopeFixtures;
 use Tests\Support\TenantRun;
 
 // Task P1-10 (step 10.7): the role x permission matrix. What each kind of person may do is written out by hand below,
@@ -397,4 +398,82 @@ it('asks for member.update and employee.view as well when an invitation wants th
     }
 
     expect($wrong)->toBe([]);
+})->group('auth', 'rbac', 'sec');
+
+it('lets only employee.update, in its scope, change the status of an employee, and takes the member out only when that was allowed', function () {
+    $tenant = matrixWorkspace();
+    [, $owner] = matrixPerson($tenant, owner: true);
+    $people = [
+        'owner' => $owner,
+        'admin' => matrixPerson($tenant, ['admin'])[1],
+        'member' => matrixPerson($tenant, ['member'])[1],
+        'no role' => matrixPerson($tenant)[1],
+        'only employee.view' => matrixPerson($tenant, grants: ['employee.view' => 'TENANT'])[1],
+        'only member.update' => matrixPerson($tenant, grants: ['member.update' => 'TENANT'])[1],
+        'employee.update' => matrixPerson($tenant, grants: ['employee.update' => 'TENANT'])[1],
+        'employee.update, narrow scope, no employee' => matrixPerson($tenant, grants: ['employee.update' => 'DEPARTMENT'])[1],
+    ];
+    $allowed = ['owner', 'admin', 'employee.update'];
+    $secret = (string) matrixCall($owner, $tenant, 'POST', '/api/v1/integration-tokens', ['name' => 'ERP', 'abilities' => ['*']])->assertCreated()->json('data.token');
+    $serial = 0;
+
+    // An employee of their own, with an active member linked, for every call.
+    $fresh = function () use ($tenant, &$serial): array {
+        $employee = Fx::employee($tenant, 'E-off-'.(++$serial));
+        $membership = Fx::membership($tenant, Fx::user(), 'ACTIVE', $employee);
+
+        return ["/api/v1/employees/{$employee}/status", $membership];
+    };
+    $stateOf = fn (string $membership): string => (string) Fx::db()->table('tenant_users')->where('id', $membership)->value('status');
+
+    $wrong = [];
+    foreach ($people as $who => $token) {
+        [$uri, $membership] = $fresh();
+        $expected = in_array($who, $allowed, true) ? 200 : 403;
+        $status = matrixCall($token, $tenant, 'POST', $uri, ['status' => 'TERMINATED'])->getStatusCode();
+        if ($status !== $expected) {
+            $wrong[] = "{$who}: expected {$expected}, got {$status}";
+        }
+        // The member is out exactly when the change was allowed, never because of a refused one.
+        $expectedMember = $expected === 200 ? 'SUSPENDED' : 'ACTIVE';
+        if ($stateOf($membership) !== $expectedMember) {
+            $wrong[] = "{$who}: the member should be {$expectedMember}, is {$stateOf($membership)}";
+        }
+    }
+
+    [$uri, $membership] = $fresh();
+    $integration = Http::send('POST', $uri, ['Authorization' => 'Bearer '.$secret], ['status' => 'TERMINATED'])->getStatusCode();
+    $anonymous = Http::send('POST', $uri, ['X-Tenant-ID' => $tenant], ['status' => 'TERMINATED'])->getStatusCode();
+    if ($integration !== 403) {
+        $wrong[] = "integration token: expected 403, got {$integration}";
+    }
+    if ($anonymous !== 401) {
+        $wrong[] = "anonymous: expected 401, got {$anonymous}";
+    }
+    if ($stateOf($membership) !== 'ACTIVE') {
+        $wrong[] = 'the member should be ACTIVE after a refused call, is '.$stateOf($membership);
+    }
+
+    expect($wrong)->toBe([]);
+})->group('auth', 'rbac', 'sec');
+
+it('lets employee.update reach only the employees of its scope, and offboards only for those', function () {
+    $world = ScopeFixtures::world();
+    $tenant = $world['tenant'];
+    $token = ScopeFixtures::token(ScopeFixtures::person($tenant, $world['emp']['E-sales1'], ['employee.update' => 'DEPARTMENT', 'employee.view' => 'DEPARTMENT']));
+    $link = function (string $code) use ($tenant, $world): string {
+        return Fx::membership($tenant, Fx::user(), 'ACTIVE', $world['emp'][$code]);
+    };
+    $inside = $link('E-sales2');
+    $below = $link('E-north');
+    $outside = $link('E-support');
+
+    $answers = [];
+    foreach (['E-sales2', 'E-north', 'E-support'] as $code) {
+        $answers[$code] = matrixCall($token, $tenant, 'POST', "/api/v1/employees/{$world['emp'][$code]}/status", ['status' => 'TERMINATED'])->getStatusCode();
+    }
+
+    expect($answers)->toBe(['E-sales2' => 200, 'E-north' => 200, 'E-support' => 403])
+        ->and(Fx::db()->table('tenant_users')->whereIn('id', [$inside, $below])->pluck('status')->unique()->all())->toBe(['SUSPENDED'])
+        ->and(Fx::db()->table('tenant_users')->where('id', $outside)->value('status'))->toBe('ACTIVE');
 })->group('auth', 'rbac', 'sec');
