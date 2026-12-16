@@ -1,6 +1,6 @@
 # Kế hoạch P2-06 · Liên kết User – Employee
 
-> Trạng thái: **Đã triển khai xong local, chờ CI (16/12/2026).** Kế hoạch đã duyệt ngày 14/12/2026 (3 điểm thiết kế ở mục 7). P2-05 đã đóng `Xong` ở `main` trước khi tách nhánh. Điều khác so với bản kế hoạch này ghi ở mục 8; bằng chứng ở [docs/evidence/P2-06/index.md](../evidence/P2-06/index.md).
+> Trạng thái: **Xong (16/12/2026): đã vào `main`, CI run `49714597794` xanh.** Kế hoạch đã duyệt ngày 14/12/2026 (3 điểm thiết kế ở mục 7). P2-05 đã đóng `Xong` ở `main` trước khi tách nhánh. Điều khác so với bản kế hoạch này ghi ở mục 8; bằng chứng ở [docs/evidence/P2-06/index.md](../evidence/P2-06/index.md).
 
 ## 1. Mục tiêu và phạm vi
 

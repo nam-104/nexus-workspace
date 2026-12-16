@@ -1,6 +1,6 @@
 # Bằng chứng P2-06 · Liên kết User - Employee
 
-Trạng thái: **Xong local, chờ CI (16/12/2026).** Làm trên nhánh `feature/p2-06-user-employee-link` (tách từ `main` `d8642cd`), bốn bước theo [kế hoạch](../../plan/p2-06-user-employee-link-ke-hoach.md): 6.1 `d9076ff` (ràng buộc CSDL), 6.2 `823e758` (gán/gỡ hai chiều), 6.3 `22d4a66` (API và liên kết theo email khi chấp nhận lời mời), 6.4 (kiểm thử hợp đồng, bảo mật, ma trận quyền và tài liệu, commit cuối của nhánh). Mỗi bước đạt toàn bộ Pest và lint trên máy local trước khi commit; CI chạy khi nhánh được merge vào `main`.
+Trạng thái: **Xong (16/12/2026).** Đã fast-forward merge vào `main` ở `84564ba`; CI `main` run **`49714597794`** xanh toàn bộ (Backend, Frontend, e2e thật, e2e, webkit, firefox). Làm trên nhánh `feature/p2-06-user-employee-link` (tách từ `main` `d8642cd`), bốn bước theo [kế hoạch](../../plan/p2-06-user-employee-link-ke-hoach.md): 6.1 `d9076ff` (ràng buộc CSDL), 6.2 `823e758` (gán/gỡ hai chiều), 6.3 `22d4a66` (API và liên kết theo email khi chấp nhận lời mời), 6.4 (kiểm thử hợp đồng, bảo mật, ma trận quyền và tài liệu, commit cuối của nhánh). Mỗi bước đạt toàn bộ Pest và lint trên máy local trước khi commit; CI chạy một lượt khi nhánh được merge vào `main`.
 
 ## Làm gì
 
@@ -77,7 +77,6 @@ Trạng thái: **Xong local, chờ CI (16/12/2026).** Làm trên nhánh `feature
 
 ## Việc còn lại
 
-- Chờ CI trên `main`; khi xanh đổi trạng thái P2-06 sang `Xong`.
 - Giao diện quản lý liên kết và màn hình mời: P2-11.
 - Tự đình chỉ thành viên khi nhân viên nghỉ việc: P2-07 (cần liên kết này).
 - Chưa thử migration trên dữ liệu thật của một workspace đang chạy: chỉ thử trên CSDL test với ba ca bị chặn và ca đồng bộ.
