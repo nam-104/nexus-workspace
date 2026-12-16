@@ -906,6 +906,7 @@ it('answers the invitation endpoints as documented', function () {
     expectDocumented('POST', $base, Http::send('POST', $base, $anonymous, ['email' => 'x@example.test', 'full_name' => 'X']));
     expectDocumented('POST', $base, Http::send('POST', $base, $stranger, ['email' => 'x@example.test', 'full_name' => 'X']));
     expectDocumented('POST', $base, Http::send('POST', $base, $inviteOnly, ['email' => 'x@example.test', 'full_name' => 'X', 'role_ids' => [$roleId('member')]]));
+    expectDocumented('POST', $base, Http::send('POST', $base, $inviteOnly, ['email' => 'x@example.test', 'full_name' => 'X', 'link_employee_by_email' => true]));
     expectDocumented('POST', $base, Http::send('POST', $base, $admin, ['email' => 'x@example.test', 'full_name' => 'X', 'role_ids' => [$roleId('admin')]]));
     $payroll = Fx::role($tenant, 'payroll_contract');
     Fx::db()->table('role_permissions')->insert([
@@ -1005,3 +1006,45 @@ it('answers the invitation endpoints as documented', function () {
     expectDocumented('DELETE', $one, Http::send('DELETE', "{$base}/{$missing}", $owner));
     expectDocumented('DELETE', $one, Http::send('DELETE', "{$base}/{$lapsed}", $owner));
 })->group('contract', 'auth');
+
+it('answers the member employee link endpoints as documented', function () {
+    $world = ScopeFixtures::world();
+    $tenant = $world['tenant'];
+    $headersOf = fn (array $grants) => ['Authorization' => 'Bearer '.ScopeFixtures::token(ScopeFixtures::person($tenant, null, $grants)), 'X-Tenant-ID' => $tenant];
+    $writer = $headersOf(['member.update' => 'TENANT', 'employee.view' => 'TENANT']);
+    $noUpdate = $headersOf(['employee.view' => 'TENANT']);
+    $noView = $headersOf(['member.update' => 'TENANT']);
+    $anonymous = ['X-Tenant-ID' => $tenant];
+    $missing = '0198a1c2-0000-7000-8000-0000000000ff';
+    $path = '/api/v1/members/{user}/employee';
+    $uri = fn (string $user) => "/api/v1/members/{$user}/employee";
+    $member = fn (string $status = 'ACTIVE') => (string) tap(ScopeFixtures::person($tenant, null, []), fn (User $user) => Fx::db()->table('tenant_users')->where('tenant_id', $tenant)->where('user_id', $user->id)->update(['status' => $status]))->id;
+    $link = fn (?string $employee) => ['employee_id' => $employee];
+    $employee = $world['emp']['E-sales1'];
+
+    // PUT /members/{user}/employee
+    $target = $member();
+    $linked = Http::send('PUT', $uri($target), $writer, $link($employee));
+    expectDocumented('PUT', $path, $linked);
+    expect(itemFields($linked->json('data')))->toBe(OpenApiSpec::dataFields('PUT', $path, 200));
+
+    expectDocumented('PUT', $path, Http::send('PUT', $uri($member()), $anonymous, $link($world['emp']['E-sales2'])));
+    expectDocumented('PUT', $path, Http::send('PUT', $uri($member()), $noUpdate, $link($world['emp']['E-sales2'])));
+    expectDocumented('PUT', $path, Http::send('PUT', $uri($member()), $noView, $link($world['emp']['E-sales2'])));
+    expectDocumented('PUT', $path, Http::send('PUT', $uri($missing), $writer, $link($world['emp']['E-sales2'])));
+    expectDocumented('PUT', $path, Http::send('PUT', $uri($member('INVITED')), $writer, $link($world['emp']['E-sales2'])));
+    expectDocumented('PUT', $path, Http::send('PUT', $uri($target), $writer, $link($world['emp']['E-sales2'])));
+    expectDocumented('PUT', $path, Http::send('PUT', $uri($member()), $writer, $link($employee)));
+    expectDocumented('PUT', $path, Http::send('PUT', $uri($member()), $writer, $link($missing)));
+    Fx::db()->table('employees')->where('id', $world['emp']['E-north'])->update(['status' => 'TERMINATED']);
+    expectDocumented('PUT', $path, Http::send('PUT', $uri($member()), $writer, $link($world['emp']['E-north'])));
+    expectDocumented('PUT', $path, Http::send('PUT', $uri($member()), $writer, []));
+    expectDocumented('PUT', $path, Http::send('PUT', $uri($member()), $writer, $link('not-an-id')));
+
+    // DELETE /members/{user}/employee
+    expectDocumented('DELETE', $path, Http::send('DELETE', $uri($target), $anonymous));
+    expectDocumented('DELETE', $path, Http::send('DELETE', $uri($target), $noUpdate));
+    expectDocumented('DELETE', $path, Http::send('DELETE', $uri($missing), $writer));
+    expectDocumented('DELETE', $path, Http::send('DELETE', $uri($member()), $writer));
+    expectDocumented('DELETE', $path, Http::send('DELETE', $uri($target), $writer));
+})->group('contract', 'rbac');

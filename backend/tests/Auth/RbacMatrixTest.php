@@ -311,3 +311,90 @@ it('gates every workspace invitation endpoint on member.invite, requires role.as
 
     expect($wrong)->toBe([]);
 })->group('auth', 'rbac', 'sec');
+
+it('gates linking a member to an employee on member.update and employee.view together, ending the link on member.update alone, and refuses integration tokens', function () {
+    $tenant = matrixWorkspace();
+    [, $owner] = matrixPerson($tenant, owner: true);
+    $people = [
+        'owner' => $owner,
+        'admin' => matrixPerson($tenant, ['admin'])[1],
+        'member' => matrixPerson($tenant, ['member'])[1],
+        'no role' => matrixPerson($tenant)[1],
+        'only member.update' => matrixPerson($tenant, grants: ['member.update' => 'TENANT'])[1],
+        'only employee.view' => matrixPerson($tenant, grants: ['employee.view' => 'TENANT'])[1],
+        'member.update and employee.view' => matrixPerson($tenant, grants: ['member.update' => 'TENANT', 'employee.view' => 'TENANT'])[1],
+    ];
+    $secret = (string) matrixCall($owner, $tenant, 'POST', '/api/v1/integration-tokens', ['name' => 'ERP', 'abilities' => ['*']])->assertCreated()->json('data.token');
+    $serial = 0;
+
+    // A member of their own and an employee of their own for every call, linked or not as the call needs.
+    $fresh = function (bool $linked) use ($tenant, &$serial): array {
+        $n = ++$serial;
+        $employee = Fx::employee($tenant, "E-link-{$n}");
+        $user = Fx::user();
+        Fx::membership($tenant, $user, 'ACTIVE', $linked ? $employee : null);
+
+        return ["/api/v1/members/{$user}/employee", ['employee_id' => $employee]];
+    };
+
+    $endpoints = [
+        ['link', 'PUT', false, ['owner', 'admin', 'member.update and employee.view'], 200],
+        ['unlink', 'DELETE', true, ['owner', 'admin', 'only member.update', 'member.update and employee.view'], 204],
+    ];
+
+    $wrong = [];
+    foreach ($endpoints as [$label, $method, $linked, $allowedHolders, $allowedStatus]) {
+        foreach ($people as $who => $token) {
+            [$uri, $body] = $fresh($linked);
+            $expected = in_array($who, $allowedHolders, true) ? $allowedStatus : 403;
+            $status = matrixCall($token, $tenant, $method, $uri, $method === 'PUT' ? $body : [])->getStatusCode();
+            if ($status !== $expected) {
+                $wrong[] = "{$who} on {$label}: expected {$expected}, got {$status}";
+            }
+        }
+
+        [$uri, $body] = $fresh($linked);
+        $integration = Http::send($method, $uri, ['Authorization' => 'Bearer '.$secret], $method === 'PUT' ? $body : [])->getStatusCode();
+        $anonymous = Http::send($method, $uri, ['X-Tenant-ID' => $tenant], $method === 'PUT' ? $body : [])->getStatusCode();
+        if ($integration !== 403) {
+            $wrong[] = "integration token on {$label}: expected 403, got {$integration}";
+        }
+        if ($anonymous !== 401) {
+            $wrong[] = "anonymous on {$label}: expected 401, got {$anonymous}";
+        }
+    }
+
+    expect($wrong)->toBe([]);
+})->group('auth', 'rbac', 'sec');
+
+it('asks for member.update and employee.view as well when an invitation wants the link, and for nothing more otherwise', function () {
+    $tenant = matrixWorkspace();
+    [, $owner] = matrixPerson($tenant, owner: true);
+    $people = [
+        'owner' => $owner,
+        'admin' => matrixPerson($tenant, ['admin'])[1],
+        'only member.invite' => matrixPerson($tenant, grants: ['member.invite' => 'TENANT'])[1],
+        'invite and update' => matrixPerson($tenant, grants: ['member.invite' => 'TENANT', 'member.update' => 'TENANT'])[1],
+        'invite and view' => matrixPerson($tenant, grants: ['member.invite' => 'TENANT', 'employee.view' => 'TENANT'])[1],
+        'invite, update and view' => matrixPerson($tenant, grants: ['member.invite' => 'TENANT', 'member.update' => 'TENANT', 'employee.view' => 'TENANT'])[1],
+        'update and view, no invite' => matrixPerson($tenant, grants: ['member.update' => 'TENANT', 'employee.view' => 'TENANT'])[1],
+    ];
+    $serial = 0;
+    $invite = function (string $token, bool $link) use ($tenant, &$serial): int {
+        return matrixCall($token, $tenant, 'POST', '/api/v1/invitations', ['email' => 'link-matrix-'.(++$serial).'@example.test', 'full_name' => 'Guest', 'link_employee_by_email' => $link])->getStatusCode();
+    };
+
+    $wrong = [];
+    foreach ($people as $who => $token) {
+        $mayInvite = in_array($who, ['owner', 'admin', 'only member.invite', 'invite and update', 'invite and view', 'invite, update and view'], true);
+        $mayAskForLink = in_array($who, ['owner', 'admin', 'invite, update and view'], true);
+        foreach ([[false, $mayInvite ? 201 : 403], [true, $mayAskForLink ? 201 : 403]] as [$link, $expected]) {
+            $status = $invite($token, $link);
+            if ($status !== $expected) {
+                $wrong[] = $who.($link ? ' asking for the link' : ' without it').": expected {$expected}, got {$status}";
+            }
+        }
+    }
+
+    expect($wrong)->toBe([]);
+})->group('auth', 'rbac', 'sec');

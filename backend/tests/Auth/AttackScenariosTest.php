@@ -471,3 +471,110 @@ it('does not let accepting an invitation grant ownership, switch workspaces or s
         ->and(Fx::db()->table('tenant_users')->where('tenant_id', $world['b'])->where('user_id', $invitee->id)->exists())->toBeFalse()
         ->and(Fx::db()->table('user_roles')->where('user_id', $invitee->id)->count())->toBe(0);
 })->group('sec', 'tenant');
+
+// --- The link between a member and an employee (task P2-06, step 6.4) ---------------------------------------------
+
+/** Links an existing member to an employee on both sides, the way the link does. */
+function attackLink(string $tenant, string $user, string $employee): void
+{
+    Fx::db()->table('tenant_users')->where('tenant_id', $tenant)->where('user_id', $user)->update(['employee_id' => $employee]);
+    Fx::db()->table('employees')->where('id', $employee)->update(['user_id' => $user]);
+}
+
+/** @return array<int, string> the links of every workspace, as "tenant|user|employee" from both sides: what an attack must not change */
+function attackLinks(): array
+{
+    $members = Fx::db()->table('tenant_users')->whereNotNull('employee_id')->get(['tenant_id', 'user_id', 'employee_id'])->map(fn ($r) => "m:{$r->tenant_id}|{$r->user_id}|{$r->employee_id}");
+    $employees = Fx::db()->table('employees')->whereNotNull('user_id')->get(['tenant_id', 'user_id', 'id'])->map(fn ($r) => "e:{$r->tenant_id}|{$r->user_id}|{$r->id}");
+
+    return $members->merge($employees)->sort()->values()->all();
+}
+
+it('does not link a member to an employee of another workspace, and answers as for one that does not exist', function () {
+    $world = attackWorld();
+    $foreign = Fx::employee($world['b'], 'E-FOREIGN');
+    $before = attackLinks();
+
+    $foreignAnswer = attack('PUT', "/api/v1/members/{$world['aMember']->id}/employee", $world['headers'], ['employee_id' => $foreign])
+        ->assertUnprocessable()->assertJsonPath('error.code', 'employee_not_found');
+    $missingAnswer = attack('PUT', "/api/v1/members/{$world['aMember']->id}/employee", $world['headers'], ['employee_id' => (string) Str::uuid()])->assertUnprocessable();
+
+    expect($foreignAnswer->json())->toBe($missingAnswer->json())
+        ->and(attackLinks())->toBe($before)
+        ->and(Fx::db()->table('employees')->where('id', $foreign)->value('user_id'))->toBeNull();
+})->group('sec', 'tenant');
+
+it('does not link a member of another workspace, nor end the link of one', function () {
+    $world = attackWorld();
+    $mine = Fx::employee($world['a'], 'E-MINE');
+    $theirs = Fx::employee($world['b'], 'E-THEIRS');
+    attackLink($world['b'], (string) $world['bMember']->id, $theirs);
+    $before = attackLinks();
+
+    // The member of B is nobody in A: 404 to link them to an employee of A, and to end the link they have in B.
+    attack('PUT', "/api/v1/members/{$world['bMember']->id}/employee", $world['headers'], ['employee_id' => $mine])->assertNotFound();
+    attack('DELETE', "/api/v1/members/{$world['bMember']->id}/employee", $world['headers'])->assertNotFound();
+
+    expect(attackLinks())->toBe($before);
+})->group('sec', 'tenant');
+
+it('treats SQL in the employee id, and in the member id of the path, as plain text', function (string $payload) {
+    $world = attackWorld();
+    $before = attackFingerprint();
+    $links = attackLinks();
+
+    attack('PUT', "/api/v1/members/{$world['aMember']->id}/employee", $world['headers'], ['employee_id' => $payload])
+        ->assertUnprocessable()->assertJsonPath('error.code', 'validation_failed');
+    attack('PUT', '/api/v1/members/'.rawurlencode($payload).'/employee', $world['headers'], ['employee_id' => (string) Str::uuid()])->assertNotFound();
+    attack('DELETE', '/api/v1/members/'.rawurlencode($payload).'/employee', $world['headers'])->assertNotFound();
+
+    expect(attackFingerprint())->toBe($before)->and(attackLinks())->toBe($links);
+})->with(["' OR '1'='1", '1; DROP TABLE employees;--', "' UNION SELECT user_id FROM tenant_users--", '00000000-0000-0000-0000-000000000000\' OR 1=1'])->group('sec', 'tenant');
+
+it('does not let a forged tenant header link or unlink a member, and writes nothing', function () {
+    $world = attackWorld();
+    $theirs = Fx::employee($world['b'], 'E-THEIRS');
+    attackLink($world['b'], (string) $world['bMember']->id, $theirs);
+    $forged = ['Authorization' => $world['headers']['Authorization'], 'X-Tenant-ID' => $world['b']];
+    $before = attackLinks();
+
+    attack('PUT', "/api/v1/members/{$world['aMember']->id}/employee", $forged, ['employee_id' => Fx::employee($world['b'], 'E-PLANT')])->assertForbidden()->assertJsonPath('error.code', 'not_a_member');
+    attack('PUT', "/api/v1/members/{$world['bMember']->id}/employee", $forged, ['employee_id' => Fx::employee($world['b'], 'E-PLANT2')])->assertForbidden()->assertJsonPath('error.code', 'not_a_member');
+    attack('DELETE', "/api/v1/members/{$world['bMember']->id}/employee", $forged)->assertForbidden()->assertJsonPath('error.code', 'not_a_member');
+
+    expect(attackLinks())->toBe($before);
+})->group('sec', 'tenant');
+
+it('does not let a client write the link, or the tenant, through the bodies that create or change an invitation or an employee', function () {
+    $world = attackWorld();
+    $mine = Fx::employee($world['a'], 'E-MINE');
+    $other = Fx::employee($world['a'], 'E-OTHER');
+    $foreignUser = (string) $world['bMember']->id;
+    $before = attackLinks();
+    $planted = ['employee_id' => $mine, 'user_id' => $foreignUser, 'tenant_id' => $world['b']];
+
+    // An invitation does not take an employee or a user: the member it makes is not linked.
+    $invited = attack('POST', '/api/v1/invitations', $world['headers'], ['email' => 'planted@example.test', 'full_name' => 'Planted'] + $planted)->assertCreated();
+    $member = Fx::db()->table('tenant_users')->where('id', Fx::db()->table('invitations')->where('id', $invited->json('data.id'))->value('tenant_user_id'))->sole();
+    expect($member->employee_id)->toBeNull()->and($member->tenant_id)->toBe($world['a'])->and($member->user_id)->not->toBe($foreignUser);
+
+    // Neither does an employee: it is made, and changed, with no user and in the workspace of the caller.
+    $created = attack('POST', '/api/v1/employees', $world['headers'], ['employee_code' => 'E-NEW', 'full_name' => 'New Person', 'email' => 'new.person@example.test'] + $planted)->assertCreated();
+    $row = Fx::db()->table('employees')->where('id', $created->json('data.id'))->sole();
+    expect($row->user_id)->toBeNull()->and($row->tenant_id)->toBe($world['a']);
+
+    attack('PATCH', "/api/v1/employees/{$other}", $world['headers'], ['full_name' => 'Renamed'] + $planted)->assertOk();
+    expect(Fx::db()->table('employees')->where('id', $other)->value('user_id'))->toBeNull()
+        ->and(Fx::db()->table('employees')->where('id', $other)->value('full_name'))->toBe('Renamed');
+
+    // Accepting an invitation does not take them either.
+    $token = bin2hex(random_bytes(32));
+    $acceptedMember = Fx::membership($world['a'], Fx::user(), 'INVITED');
+    $inv = Fx::invitation($world['a'], $acceptedMember, 'accept.planted@example.test', hash('sha256', $token));
+    Fx::db()->table('users')->where('id', Fx::db()->table('tenant_users')->where('id', $acceptedMember)->value('user_id'))->update(['password_set_at' => null]);
+    attack('POST', '/api/v1/invitations/accept', [], ['token' => $token, 'password' => 'a password of my own', 'password_confirmation' => 'a password of my own'] + $planted)->assertOk();
+
+    expect(attackLinks())->toBe($before)
+        ->and(Fx::db()->table('invitations')->where('id', $inv)->whereNotNull('accepted_at')->exists())->toBeTrue()
+        ->and(Fx::db()->table('tenant_users')->where('id', $acceptedMember)->value('employee_id'))->toBeNull();
+})->group('sec', 'tenant');

@@ -66,6 +66,8 @@ Danh sách dưới đây là **bản đồ**, không phải checklist phải xon
 | `Security/Hashing` | Băm không phải mật khẩu (token một lần, HMAC cho blind index). **Mật khẩu dùng thẳng `Hash` của Laravel (Argon2id)**, không bọc | P2-05 |
 | `Security/Token` | Sinh token một lần 32 byte ngẫu nhiên (`make`, `hash`, `isWellFormed`, `equals`) cho lời mời/xác minh, chỉ lưu SHA-256 | P2-05 (xong local) |
 | `Contracts/RoleAssignmentGuard` | Interface để module Tenant kiểm tra quyền gán role lúc mời và cấp role lúc chấp nhận mà không chạm bảng của Authorization | P2-05 (xong local) |
+| `Contracts/EmployeeAccountLink`, `Contracts/EmployeeLinkTarget` | Phía nhân viên của liên kết thành viên-nhân viên (`lockForLinking`, `lockMatchingEmail`, `assignUser`, `clearUser`) để module Tenant giữ `tenant_users.employee_id` mà không chạm bảng `employees`; HRM cài (`EloquentEmployeeAccountLink`). Khoá luôn theo thứ tự thành viên trước, nhân viên sau. `EmployeeLinkTarget` cài `ScopedRecord` nên kiểm data scope được như với chính nhân viên | P2-06 (xong local) |
+| `Contracts/DataScopeFilter::coversForUser` | Cùng câu trả lời với `covers()` nhưng cho một người gọi theo id, khi không có `Request` của họ (route công khai làm việc thay người khác, như chấp nhận lời mời kiểm lại quyền của người mời); không cache, `false` nếu không có tenant context | P2-06 (xong local) |
 | `Security/Masking` | Che email, số điện thoại, số tài khoản trong log, audit, giao diện | P1-12 |
 | `Security/Encryption` | Cast mã hoá, phiên bản khoá, blind index | P2-03 |
 | `Support/Formatters` | Chỉ cho xuất file, email, PDF (xem mục 5) | P2-08 |

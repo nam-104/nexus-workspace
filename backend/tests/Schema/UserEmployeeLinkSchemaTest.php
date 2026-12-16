@@ -1,5 +1,6 @@
 <?php
 
+use App\Modules\HRM\Infrastructure\Persistence\Models\Employee;
 use App\Modules\Tenant\Infrastructure\Persistence\Models\TenantUser;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Str;
@@ -164,6 +165,12 @@ it('stops, naming the rows, when the old links cannot be settled without a guess
         migrateForward();
     }
 })->group('db');
+
+it('does not let mass assignment choose the user of an employee', function () {
+    $employee = new Employee(['user_id' => (string) Str::uuid(), 'full_name' => 'Someone']);
+
+    expect($employee->user_id)->toBeNull()->and($employee->full_name)->toBe('Someone');
+});
 
 it('does not let mass assignment choose the employee of a member', function () {
     $member = new TenantUser(['user_id' => (string) Str::uuid(), 'employee_id' => (string) Str::uuid()]);

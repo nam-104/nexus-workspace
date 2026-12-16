@@ -11,7 +11,7 @@ Mục tiêu: cây phòng ban, vị trí, hồ sơ nhân viên, team (mở khoá 
 | P2-03 | API nhân viên | P2-01, P2-02 | Xong | [bằng chứng](../evidence/P2-03/index.md) (vào `main` 01/12/2026, CI xanh, Infection Covered MSI 82%) |
 | P2-04 | Team và scope `TEAM` | P2-03 | Xong | [bằng chứng](../evidence/P2-04/index.md) (vào `main` 02/12/2026, CI run 46837167349 xanh) |
 | P2-05 | Mời và chấp nhận thành viên | P2-03 | Xong | [bằng chứng](../evidence/P2-05/index.md) (vào `main` 14/12/2026; CI xanh run 49449472922 sau khi nâng Composer) |
-| P2-06 | Liên kết User - Employee | P2-05 | Chưa làm | [kế hoạch đã duyệt](p2-06-user-employee-link-ke-hoach.md) (14/12/2026) |
+| P2-06 | Liên kết User - Employee | P2-05 | Xong local, chờ CI | [kế hoạch](p2-06-user-employee-link-ke-hoach.md); [bằng chứng](../evidence/P2-06/index.md) (nhánh `feature/p2-06-user-employee-link`, 4 commit, chưa vào `main`) |
 | P2-07 | Offboarding tự động | P2-06 | Chưa làm | |
 | P2-08 | Import / export nhân viên (CSV) | P2-03 | Chưa làm | |
 | P2-09 | Giao diện phòng ban và sơ đồ tổ chức | P2-01, P2-02 | Xong | [bằng chứng](../evidence/P2-09/index.md) (vào `main` 02/12/2026, CI xanh) |
@@ -61,12 +61,13 @@ Mục tiêu: cây phòng ban, vị trí, hồ sơ nhân viên, team (mở khoá 
 - **Xong khi:** luồng mời đến chấp nhận chạy end-to-end bằng API.
 - **Tình trạng (14/12/2026):** mọi bước (5.1–5.5) đã làm xong, đạt trên máy local (backend 1621/1621 test, 8283 assertion; 79 phép làm hỏng có chủ đích trên 5 bước) và đã vào `main` (`bb9f1b9`). CI run `49249264105` dừng ở `composer audit --locked` do 39 advisory mới công bố (02–14/12/2026) trên 7 gói phụ thuộc; đã nâng bản vá Composer ở `608560b` (0 advisory, Pest 1621/1621) và CI `main` run `49449472922` xanh toàn bộ (`Backend`, `Frontend e2e (real backend)`), nên P2-05 đóng `Xong` ngày 15/12/2026. Thêm cột `users.password_set_at` (đặt mật khẩu lần đầu nguyên tử khi `NULL`, backfill `= created_at` cho tài khoản cũ), bảng `invitations` và `invitation_roles` (RLS FORCE, composite FK, hàm `find_invitation_by_token` `SECURITY DEFINER`), `Shared/Security/Token`, 4 endpoint quản trị (`member.invite`, kèm `role.assign` khi gắn role) và 2 endpoint công khai (`inspect`, `accept`, trả cùng 404 cho mọi token không hợp lệ, kiểm lại quyền gán role lúc chấp nhận), job gửi mail `SendInvitationMail` (`TenantScopedJob`, `ShouldBeEncrypted`, `afterCommit`) và giới hạn tốc độ hai tầng. Tự liên kết nhân viên theo email để P2-06, giao diện để P2-11. Chi tiết ở [bằng chứng](../evidence/P2-05/index.md).
 
-### P2-06 · Liên kết User - Employee — `Chưa làm` (kế hoạch chi tiết: [p2-06-user-employee-link-ke-hoach.md](p2-06-user-employee-link-ke-hoach.md), đã duyệt)
+### P2-06 · Liên kết User - Employee — `Xong local, chờ CI` (kế hoạch chi tiết: [p2-06-user-employee-link-ke-hoach.md](p2-06-user-employee-link-ke-hoach.md))
 - **Phụ thuộc:** P2-05.
 - **Việc làm:** gán/gỡ liên kết giữa `TenantUser` và `Employee` (nguồn chính `tenant_users.employee_id`, đồng bộ `employees.user_id` trong cùng transaction); một nhân viên chỉ liên kết một thành viên; hỗ trợ tạo hồ sơ nhân viên trước khi có tài khoản.
 - **Kiểm tra task:** liên kết/gỡ đúng và hai cột luôn nhất quán (test bất biến); không liên kết hai lần; liên kết chéo tenant bị composite FK chặn; gỡ liên kết không xoá User.
 - **Kiểm tra chéo:** `scope` `OWN` dùng liên kết này để biết "của tôi"; P2-05 (chấp nhận lời mời tự liên kết khi khớp email nếu chọn); `db`.
 - **Xong khi:** test bất biến hai chiều xanh.
+- **Tình trạng (16/12/2026):** bốn bước 6.1–6.4 xong và đạt trên máy local (Pest, Pint, PHPStan, Deptrac, Vitest, `vue-tsc`), chưa vào `main` nên chưa có CI. Hai chỉ mục duy nhất một phần chặn trùng ở hai chiều và migration đồng bộ dữ liệu cũ (dừng nếu gặp ca phải đoán); `PUT`/`DELETE /api/v1/members/{user}/employee`; `GET /members` trả `employee_id`; lời mời có `link_employee_by_email`, tự liên kết theo email lúc chấp nhận và kiểm lại quyền của người mời (`DataScopeFilter::coversForUser`), không đủ điều kiện thì vẫn chấp nhận và ghi lý do vào audit. Giao diện ở P2-11, đình chỉ tự động ở P2-07. Chi tiết ở [bằng chứng](../evidence/P2-06/index.md).
 
 ### P2-07 · Offboarding tự động — `Chưa làm`
 - **Phụ thuộc:** P2-06.

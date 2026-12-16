@@ -1,6 +1,6 @@
 # Kế hoạch P2-06 · Liên kết User – Employee
 
-> Trạng thái: **Đã duyệt kế hoạch (14/12/2026), chưa triển khai code.** User đã chốt 3 điểm thiết kế ở mục 7. Trước khi tách nhánh code P2-06 cần cập nhật bản vá Composer trên `main` để khép nốt bước `composer audit` của CI P2-05 (run `49249264105`).
+> Trạng thái: **Đã triển khai xong local, chờ CI (16/12/2026).** Kế hoạch đã duyệt ngày 14/12/2026 (3 điểm thiết kế ở mục 7). P2-05 đã đóng `Xong` ở `main` trước khi tách nhánh. Điều khác so với bản kế hoạch này ghi ở mục 8; bằng chứng ở [docs/evidence/P2-06/index.md](../evidence/P2-06/index.md).
 
 ## 1. Mục tiêu và phạm vi
 
@@ -115,3 +115,13 @@ Thứ tự kiểm tra trên `DELETE /api/v1/members/{user}/employee`:
 1. **Quyền gán/gỡ liên kết:** cả gán và gỡ đều cần `member.update`; khi gán đòi thêm người gọi có `employee.view` phủ tới nhân viên được gán.
 2. **Tự liên kết khi chấp nhận lời mời:** dùng cờ tuỳ chọn `link_employee_by_email` (boolean, mặc định `false`) khi tạo lời mời (đòi người mời có `member.update` + `employee.view`); khi `accept` nếu hồ sơ khớp và hợp lệ thì tự gắn, nếu không khớp/đã gắn người khác thì vẫn cho `accept` thành công.
 3. **Trạng thái khi gán thủ công:** chặn gán cho thành viên đang `INVITED` (`409 member_not_active`), chặn gán vào nhân viên `TERMINATED` (`422 employee_terminated`), muốn đổi nhân viên phải gỡ liên kết cũ trước (`409 member_already_linked` / `employee_already_linked`), và gỡ liên kết (`DELETE`) cho phép ở mọi trạng thái.
+
+## 8. Điều khác so với kế hoạch khi triển khai (16/12/2026)
+
+1. **Migration có bước đồng bộ dữ liệu cũ** (mục 4.1 chưa nói tới): ghi lại `employees.user_id` từ liên kết còn sống, dọn con trỏ mồ côi, và dừng có nêu rõ dòng nào ở ba ca không quyết được nếu không đoán (hai thành viên sống một nhân viên, thành viên sống nối nhân viên đã xoá, nhân viên trỏ sang user khác).
+2. **Dọn chiều ngược bằng `TenantUserObserver`** thay vì gọi tay ở từng đường xoá (mục 4.1): sự kiện `deleted` nhả nhân viên, sự kiện `restoring` đặt `employee_id = null` cho dòng đang bị xoá mềm (nếu không, khôi phục làm sống lại con trỏ cũ trong khi `employees.user_id` đang `NULL`). Xoá bằng query builder bỏ qua sự kiện model nên không được dùng; `E2eRevokeMembershipCommand` đã đổi theo.
+3. **`DataScopeFilter::coversForUser(userId, permission, record)`** thêm vào hợp đồng để route công khai `accept` kiểm lại scope của người mời mà không dựng `Request` giả (mục 4.4).
+4. **Hợp đồng `EmployeeAccountLink`** có thêm DTO `EmployeeLinkTarget` (cài `ScopedRecord`); `lockMatchingEmailForInvite` đổi tên thành `lockMatchingEmail`.
+5. **Giao diện của API**: `DELETE` trả `204`; `PUT` trả `{user_id, employee_id}`; `{user}` là user id của thành viên (đúng `id` trong danh sách); body được kiểm sau khi tìm thành viên để thành viên không có luôn ra `404` trước `422`.
+6. **Lý do bỏ qua lúc chấp nhận** là năm mã: `no_matching_employee`, `employee_terminated`, `employee_already_linked`, `inviter_cannot_link` (người mời không còn là thành viên hoạt động giữ `member.update`), `inviter_cannot_reach_employee`.
+7. **Fixture và dữ liệu seed** theo bất biến hai chiều (`SchemaFixtures`, `ScopeFixtures`, `LargeDataset`), và vài test gán trùng một nhân viên cho nhiều người đã sửa; `ManageEmployees::delete()` khoá hàng nhân viên như mục 4.2.
