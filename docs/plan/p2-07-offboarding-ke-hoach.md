@@ -1,6 +1,6 @@
 # Kế hoạch P2-07 · Offboarding tự động
 
-> Trạng thái: **Đã triển khai xong local, chờ CI (16/12/2026).** Ba điểm thiết kế đã chốt với user ở mục 6. Làm trên nhánh `feature/p2-07-offboarding`, ba bước 7.1 `cbe11cc`, 7.2 `871bca4`, 7.3 (commit cuối của nhánh); bằng chứng ở [docs/evidence/P2-07/index.md](../evidence/P2-07/index.md). Điều khác so với bản kế hoạch này ghi ở mục 7.
+> Trạng thái: **Xong (16/12/2026): đã vào `main`, CI run `49759460046` xanh.** Ba điểm thiết kế đã chốt với user ở mục 6. Làm trên nhánh `feature/p2-07-offboarding`, ba bước 7.1 `cbe11cc`, 7.2 `871bca4`, 7.3 (commit cuối của nhánh); bằng chứng ở [docs/evidence/P2-07/index.md](../evidence/P2-07/index.md). Điều khác so với bản kế hoạch này ghi ở mục 7.
 
 ## 1. Mục tiêu và phạm vi
 

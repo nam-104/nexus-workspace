@@ -1,6 +1,6 @@
 # Bằng chứng P2-07 · Offboarding tự động
 
-Trạng thái: **Xong local, chờ CI (16/12/2026).** Làm trên nhánh `feature/p2-07-offboarding` (tách từ `main` `f73779c`), ba bước theo [kế hoạch](../../plan/p2-07-offboarding-ke-hoach.md): 7.1 `cbe11cc` (cột lý do đình chỉ, hợp đồng `MemberOffboarding`, hợp đồng `PermissionCache`), 7.2 `871bca4` (nối vào `ManageEmployees::changeStatus`), 7.3 (kiểm thử hợp đồng, bảo mật, ma trận quyền và tài liệu, commit cuối của nhánh). Mỗi bước đạt toàn bộ Pest và lint trên máy local trước khi commit; CI chạy khi nhánh được merge vào `main`.
+Trạng thái: **Xong (16/12/2026).** Đã fast-forward merge vào `main` ở `98a01dc`; CI `main` run **`49759460046`** xanh (Backend, Frontend e2e thật; các job frontend khác bỏ qua vì không đổi `frontend/`). Làm trên nhánh `feature/p2-07-offboarding` (tách từ `main` `f73779c`), ba bước theo [kế hoạch](../../plan/p2-07-offboarding-ke-hoach.md): 7.1 `cbe11cc` (cột lý do đình chỉ, hợp đồng `MemberOffboarding`, hợp đồng `PermissionCache`), 7.2 `871bca4` (nối vào `ManageEmployees::changeStatus`), 7.3 (kiểm thử hợp đồng, bảo mật, ma trận quyền và tài liệu, commit cuối của nhánh). Mỗi bước đạt toàn bộ Pest và lint trên máy local trước khi commit; CI chạy một lượt khi nhánh được merge vào `main`.
 
 ## Làm gì
 
@@ -58,5 +58,4 @@ Trạng thái: **Xong local, chờ CI (16/12/2026).** Làm trên nhánh `feature
 
 ## Việc còn lại
 
-- Chờ CI trên `main`; khi xanh đổi trạng thái P2-07 sang `Xong`.
 - Giao diện quản lý thành viên và kích hoạt lại thành viên bằng tay: P2-11.
