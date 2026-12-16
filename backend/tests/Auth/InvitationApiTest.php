@@ -106,7 +106,7 @@ it('invites an address that has no account: an account for it, a waiting member,
     $member = Fx::db()->table('tenant_users')->where('tenant_id', $w['tenant'])->where('user_id', $user->id)->sole();
     $invitation = Fx::db()->table('invitations')->where('id', $response->json('data.id'))->sole();
 
-    expect(array_keys($response->json('data')))->toBe(['id', 'email', 'status', 'expires_at', 'invited_by_user_id', 'role_ids', 'created_at'])
+    expect(array_keys($response->json('data')))->toBe(['id', 'email', 'status', 'expires_at', 'invited_by_user_id', 'role_ids', 'link_employee_by_email', 'created_at'])
         ->and($response->json('data.email'))->toBe('binh@example.test')
         ->and($response->json('data.status'))->toBe('open')
         ->and($response->json('data.invited_by_user_id'))->toBe($w['user'])
@@ -414,7 +414,7 @@ it('lists the invitations, newest first, by state, with nothing secret in them',
     $all = $list();
     expect($all->json('meta.total'))->toBe(4)
         ->and($all->json('data.*.id'))->toBe([$accepted, $withdrawn, $lapsed, $open])
-        ->and(array_keys($all->json('data.0')))->toBe(['id', 'email', 'status', 'expires_at', 'invited_by_user_id', 'role_ids', 'created_at'])
+        ->and(array_keys($all->json('data.0')))->toBe(['id', 'email', 'status', 'expires_at', 'invited_by_user_id', 'role_ids', 'link_employee_by_email', 'created_at'])
         ->and($all->getContent())->not->toContain('token')
         ->and($list('?filter[status]=open')->json('data.*.id'))->toBe([$open])
         ->and($list('?filter[status]=expired')->json('data.*.id'))->toBe([$lapsed])
@@ -555,3 +555,48 @@ it('keeps the address in lower case in the use case itself, for a caller that is
         ->and(Fx::db()->table('users')->where('email', 'mixed.case@example.test')->exists())->toBeTrue()
         ->and(Fx::db()->table('users')->where('email', 'Mixed.Case@Example.TEST')->exists())->toBeFalse();
 })->group('auth', 'tenant');
+
+// --- Asking to link the person to the employee with their email (task P2-06, step 6.3) -----------------------------
+
+it('keeps the request to link with the invitation: off unless it is asked, and kept when the invitation is sent again', function () {
+    inviteNotifier();
+    $w = inviteWorkspace(['member.invite' => 'TENANT', 'member.update' => 'TENANT', 'employee.view' => 'TENANT']);
+
+    $plain = inviteCall($w['token'], $w['tenant'], 'POST', INVITATIONS_URI, inviteBody('plain@example.test'))->assertCreated();
+    $asked = inviteCall($w['token'], $w['tenant'], 'POST', INVITATIONS_URI, inviteBody('asked@example.test') + ['link_employee_by_email' => true])->assertCreated();
+
+    expect($plain->json('data.link_employee_by_email'))->toBeFalse()
+        ->and($asked->json('data.link_employee_by_email'))->toBeTrue()
+        ->and(Fx::db()->table('invitations')->where('id', $asked->json('data.id'))->value('link_employee_by_email'))->toBeTrue()
+        ->and(json_decode((string) Fx::db()->table('audit_logs')->where('resource_id', $asked->json('data.id'))->where('action', 'invitation.created')->value('new_values'), true)['link_employee_by_email'])->toBeTrue();
+
+    $again = inviteCall($w['token'], $w['tenant'], 'POST', INVITATIONS_URI.'/'.$asked->json('data.id').'/resend')->assertOk();
+    $list = inviteCall($w['token'], $w['tenant'], 'GET', INVITATIONS_URI)->assertOk();
+
+    expect($again->json('data.link_employee_by_email'))->toBeTrue()
+        ->and(collect((array) $list->json('data'))->pluck('link_employee_by_email', 'email')->all())->toBe(['plain@example.test' => false, 'asked@example.test' => true]);
+})->group('auth', 'tenant');
+
+it('needs member.update and employee.view to ask for the link, and refuses without them, creating nothing', function (array $grants) {
+    $notifier = inviteNotifier();
+    $w = inviteWorkspace($grants);
+
+    inviteCall($w['token'], $w['tenant'], 'POST', INVITATIONS_URI, inviteBody() + ['link_employee_by_email' => true])->assertForbidden();
+
+    expect(Fx::db()->table('invitations')->where('tenant_id', $w['tenant'])->count())->toBe(0)
+        ->and($notifier->sent)->toBe([])
+        // Without asking, the same person invites as before.
+        ->and(inviteCall($w['token'], $w['tenant'], 'POST', INVITATIONS_URI, inviteBody())->assertCreated()->json('data.link_employee_by_email'))->toBeFalse();
+})->with([
+    'only member.invite' => [['member.invite' => 'TENANT']],
+    'no member.update' => [['member.invite' => 'TENANT', 'employee.view' => 'TENANT']],
+    'no employee.view' => [['member.invite' => 'TENANT', 'member.update' => 'TENANT']],
+])->group('auth', 'tenant', 'sec');
+
+it('answers 422 to a request to link that is not true or false', function (mixed $value) {
+    inviteNotifier();
+    $w = inviteWorkspace(['member.invite' => 'TENANT', 'member.update' => 'TENANT', 'employee.view' => 'TENANT']);
+
+    inviteCall($w['token'], $w['tenant'], 'POST', INVITATIONS_URI, inviteBody() + ['link_employee_by_email' => $value])
+        ->assertStatus(422)->assertJsonStructure(['error' => ['details' => ['fields' => ['link_employee_by_email']]]]);
+})->with(['a word' => ['yes please'], 'an array' => [[true]], 'a number' => [7]])->group('auth', 'tenant', 'sec');

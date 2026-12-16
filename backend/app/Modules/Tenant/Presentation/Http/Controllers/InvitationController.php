@@ -37,7 +37,7 @@ class InvitationController
      * @queryParam page integer Page number. Example: 1
      * @queryParam per_page integer Invitations per page, at most 100. Example: 20
      *
-     * @response 200 {"data": [{"id": "0198a1c2-0000-7000-8000-000000000050", "email": "binh@example.com", "status": "open", "expires_at": "2026-11-11T00:00:00+00:00", "invited_by_user_id": "0198a1c2-0000-7000-8000-000000000001", "role_ids": ["0198a1c2-0000-7000-8000-000000000010"], "created_at": "2026-11-04T00:00:00+00:00"}], "meta": {"current_page": 1, "per_page": 20, "total": 1}}
+     * @response 200 {"data": [{"id": "0198a1c2-0000-7000-8000-000000000050", "email": "binh@example.com", "status": "open", "expires_at": "2026-11-11T00:00:00+00:00", "invited_by_user_id": "0198a1c2-0000-7000-8000-000000000001", "role_ids": ["0198a1c2-0000-7000-8000-000000000010"], "link_employee_by_email": false, "created_at": "2026-11-04T00:00:00+00:00"}], "meta": {"current_page": 1, "per_page": 20, "total": 1}}
      * @response 401 {"error": {"code": "unauthenticated", "message": "Authentication is required."}}
      * @response 403 {"error": {"code": "forbidden", "message": "This action is not permitted."}}
      * @response 422 {"error": {"code": "validation_failed", "message": "The given data was invalid.", "details": {"fields": {"filter.status": ["The selected filter.status is invalid."]}}}}
@@ -83,9 +83,11 @@ class InvitationController
      * and the rules of the role screens apply (nobody gives a role that reaches further than their own permissions; only
      * the owner gives the admin role). The roles are given when the invitation is accepted. At most 100 invitations
      * can be open at once (`INVITATION_MAX_OPEN`); one that has expired does not count, and a person whose invitation
-     * expired can be invited again.
+     * expired can be invited again. With `link_employee_by_email` the person is linked, when they accept, to the employee
+     * who has the same e-mail address (needs `member.update` and `employee.view` besides `member.invite`); if there is none,
+     * or they cannot be linked then, the invitation is accepted all the same.
      *
-     * @response 201 {"data": {"id": "0198a1c2-0000-7000-8000-000000000050", "email": "binh@example.com", "status": "open", "expires_at": "2026-11-11T00:00:00+00:00", "invited_by_user_id": "0198a1c2-0000-7000-8000-000000000001", "role_ids": ["0198a1c2-0000-7000-8000-000000000010"], "created_at": "2026-11-04T00:00:00+00:00"}}
+     * @response 201 {"data": {"id": "0198a1c2-0000-7000-8000-000000000050", "email": "binh@example.com", "status": "open", "expires_at": "2026-11-11T00:00:00+00:00", "invited_by_user_id": "0198a1c2-0000-7000-8000-000000000001", "role_ids": ["0198a1c2-0000-7000-8000-000000000010"], "link_employee_by_email": false, "created_at": "2026-11-04T00:00:00+00:00"}}
      * @response 401 {"error": {"code": "unauthenticated", "message": "Authentication is required."}}
      * @response 403 {"error": {"code": "forbidden", "message": "This action is not permitted."}}
      * @response 403 {"error": {"code": "role_exceeds_your_permissions", "message": "This role reaches further than your own permissions.", "details": {"permissions": ["employee.salary.view"]}}}
@@ -109,6 +111,7 @@ class InvitationController
             (string) $request->validated('email'),
             (string) $request->validated('full_name'),
             array_values(array_map('strval', (array) $request->validated('role_ids', []))),
+            $request->boolean('link_employee_by_email'),
         );
 
         return (new InvitationResource($invitation))->response()->setStatusCode(201);
@@ -122,7 +125,7 @@ class InvitationController
      *
      * @urlParam invitation string required The invitation id. Example: 0198a1c2-0000-7000-8000-000000000050
      *
-     * @response 200 {"data": {"id": "0198a1c2-0000-7000-8000-000000000050", "email": "binh@example.com", "status": "open", "expires_at": "2026-11-18T00:00:00+00:00", "invited_by_user_id": "0198a1c2-0000-7000-8000-000000000001", "role_ids": [], "created_at": "2026-11-04T00:00:00+00:00"}}
+     * @response 200 {"data": {"id": "0198a1c2-0000-7000-8000-000000000050", "email": "binh@example.com", "status": "open", "expires_at": "2026-11-18T00:00:00+00:00", "invited_by_user_id": "0198a1c2-0000-7000-8000-000000000001", "role_ids": [], "link_employee_by_email": false, "created_at": "2026-11-04T00:00:00+00:00"}}
      * @response 401 {"error": {"code": "unauthenticated", "message": "Authentication is required."}}
      * @response 403 {"error": {"code": "forbidden", "message": "This action is not permitted."}}
      * @response 404 {"error": {"code": "not_found", "message": "The resource was not found."}}

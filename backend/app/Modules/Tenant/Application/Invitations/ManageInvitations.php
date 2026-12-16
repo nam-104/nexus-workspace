@@ -27,6 +27,8 @@ use Illuminate\Validation\ValidationException;
  *   never tells whether an address already had an account.
  * - Roles named in the invitation need role.assign as well and pass the rules of the role screens for the person who
  *   invites. They are stored with the invitation and given when it is accepted, so withdrawing it leaves nothing behind.
+ * - With $linkEmployeeByEmail the invitation asks to be linked, when it is accepted, to the employee who has the same
+ *   email (P2-06; see AcceptInvitation). Asking needs member.update and employee.view besides member.invite.
  * - A workspace has at most invitations.max_open open invitations; one that has expired no longer counts, and a person
  *   whose invitation lapsed can be invited again: the lapsed one is replaced.
  * - Making, renewing and counting take the workspace's invitation lock, so two requests cannot together pass the limit.
@@ -44,15 +46,20 @@ final class ManageInvitations
 
     /**
      * @param  list<string>  $roleIds  roles the person gets when they accept
+     * @param  bool  $linkEmployeeByEmail  link the person to the employee with their email when they accept
      *
      * @throws BusinessException already_member (409), invitation_exists (409), invitation_limit_reached (409), invitation_not_possible (422), and the rules of the role screens (403, 422)
-     * @throws AuthorizationException when roles are named and the person who invites does not hold role.assign
+     * @throws AuthorizationException when roles are named and the person who invites does not hold role.assign, or the link is asked and they hold neither member.update nor employee.view
      * @throws ValidationException when a role is not one of this workspace
      */
-    public function invite(string $actorId, string $email, string $fullName, array $roleIds): Invitation
+    public function invite(string $actorId, string $email, string $fullName, array $roleIds, bool $linkEmployeeByEmail = false): Invitation
     {
         $email = EmailNormalizer::normalize($email);
         $roleIds = array_values(array_unique($roleIds));
+
+        if ($linkEmployeeByEmail && ! ($this->permissions->allows($actorId, 'member.update') && $this->permissions->allows($actorId, 'employee.view'))) {
+            throw new AuthorizationException;
+        }
 
         if ($roleIds !== []) {
             if (! $this->permissions->allows($actorId, 'role.assign')) {
@@ -66,7 +73,7 @@ final class ManageInvitations
         }
 
         $sent = null;
-        $invitation = DB::transaction(function () use ($actorId, $email, $fullName, $roleIds, &$sent): Invitation {
+        $invitation = DB::transaction(function () use ($actorId, $email, $fullName, $roleIds, $linkEmployeeByEmail, &$sent): Invitation {
             $this->lock();
             $now = now();
 
@@ -100,6 +107,7 @@ final class ManageInvitations
                 'token_hash' => $token['hash'],
                 'expires_at' => $this->expiry($now),
                 'invited_by_user_id' => $actorId,
+                'link_employee_by_email' => $linkEmployeeByEmail,
             ])->save();
 
             foreach ($roleIds as $roleId) {
@@ -108,6 +116,7 @@ final class ManageInvitations
 
             $this->audit->record('invitation.created', 'invitation', $invitation->id, newValues: [
                 'email' => $email, 'role_ids' => $roleIds, 'expires_at' => $invitation->expires_at->toIso8601String(),
+                'link_employee_by_email' => $linkEmployeeByEmail,
             ]);
             $sent = $token['plain'];
 

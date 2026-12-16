@@ -30,6 +30,13 @@ interface DataScopeFilter
     public function covers(Request $request, string $permission, ScopedRecord $record): bool;
 
     /**
+     * Same answer as covers() for a person named by id, when there is no request of theirs (a public route that acts for
+     * someone who is not the caller, such as a person who accepts an invitation and the person who sent it). Not cached:
+     * it is asked once, for the moment it is asked. False without a tenant context.
+     */
+    public function coversForUser(string $userId, string $permission, ScopedRecord $record): bool;
+
+    /**
      * True when the caller reaches the whole workspace with the permission (scope TENANT, which an owner has for every
      * permission): for rules that need more than "this record is in my scope", such as who may create a root.
      * False for DEPARTMENT and OWN, and for everything that reaches nothing (see above).

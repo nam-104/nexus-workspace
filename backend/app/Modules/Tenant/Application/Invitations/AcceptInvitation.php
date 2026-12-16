@@ -7,6 +7,10 @@ use App\Modules\Tenant\Infrastructure\Persistence\Models\InvitationRole;
 use App\Modules\Tenant\Infrastructure\Persistence\Models\Tenant;
 use App\Modules\Tenant\Infrastructure\Persistence\Models\TenantUser;
 use App\Shared\Contracts\AuditLogger;
+use App\Shared\Contracts\DataScopeFilter;
+use App\Shared\Contracts\EmployeeAccountLink;
+use App\Shared\Contracts\EmployeeLinkTarget;
+use App\Shared\Contracts\PermissionChecker;
 use App\Shared\Contracts\RoleAssignmentGuard;
 use App\Shared\Contracts\UserDirectory;
 use App\Shared\Exceptions\BusinessException;
@@ -30,6 +34,10 @@ use Illuminate\Validation\ValidationException;
  *   An account that has one must not send another (422), and one that has none must send one (422).
  * - Somebody who is signed in must be the person invited (422 otherwise): the invitation is for one account.
  * - The roles of the invitation are given here, asked again of the person who invited, because time has passed.
+ * - An invitation that asked for it links the person to the employee with the same email (P2-06). That is also asked
+ *   again of the person who invited: they must still hold member.update, and employee.view over that employee. Whatever is
+ *   not so (no such employee, one who left, one already linked, the inviter lost a right) leaves the person unlinked and the
+ *   invitation accepted, with the reason in the audit log (invitation.employee_link_skipped).
  */
 final class AcceptInvitation
 {
@@ -38,6 +46,9 @@ final class AcceptInvitation
         private readonly UserDirectory $users,
         private readonly RoleAssignmentGuard $roles,
         private readonly AuditLogger $audit,
+        private readonly EmployeeAccountLink $employees,
+        private readonly DataScopeFilter $scope,
+        private readonly PermissionChecker $permissions,
     ) {}
 
     /**
@@ -97,6 +108,10 @@ final class AcceptInvitation
                 ]);
             }
 
+            if ($invitation->link_employee_by_email) {
+                $this->linkEmployeeByEmail($invitation, $member);
+            }
+
             $workspace = Tenant::query()->findOrFail($invitation->tenant_id);
 
             return new AcceptedInvitation($workspace->id, $workspace->name, $workspace->slug);
@@ -136,6 +151,49 @@ final class AcceptInvitation
 
             return $callback($invitation);
         });
+    }
+
+    /**
+     * Links the member that has just accepted to the employee with the email of the invitation, or says why not. The member
+     * row was written first and the employee row is locked now: the same order as ManageMemberEmployeeLink.
+     */
+    private function linkEmployeeByEmail(Invitation $invitation, TenantUser $member): void
+    {
+        $found = $this->employeeToLink($invitation);
+
+        if (is_string($found)) {
+            $this->audit->record('invitation.employee_link_skipped', 'invitation', $invitation->id, newValues: [
+                'user_id' => $member->user_id, 'reason' => $found,
+            ]);
+
+            return;
+        }
+
+        $member->forceFill(['employee_id' => $found->id])->save();
+        $this->employees->assignUser($found->id, $member->user_id);
+
+        $this->audit->record('member.employee_linked', 'member', $member->id, newValues: [
+            'user_id' => $member->user_id, 'employee_id' => $found->id, 'source' => 'invitation', 'invitation_id' => $invitation->id,
+        ]);
+    }
+
+    /** The employee to link (locked), or the reason there is none to link. */
+    private function employeeToLink(Invitation $invitation): EmployeeLinkTarget|string
+    {
+        $inviter = $invitation->invited_by_user_id;
+        if ($inviter === null || ! $this->permissions->allows($inviter, 'member.update')) {
+            return 'inviter_cannot_link';
+        }
+
+        $target = $this->employees->lockMatchingEmail($invitation->email);
+
+        return match (true) {
+            $target === null => 'no_matching_employee',
+            $target->isTerminated() => 'employee_terminated',
+            $target->userId !== null => 'employee_already_linked',
+            ! $this->scope->coversForUser($inviter, 'employee.view', $target) => 'inviter_cannot_reach_employee',
+            default => $target,
+        };
     }
 
     /** The membership the invitation is for, which must still be waiting. */

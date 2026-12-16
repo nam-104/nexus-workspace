@@ -19,6 +19,7 @@ final readonly class MemberRow
         public string $email,
         public string $membershipStatus,
         public bool $isOwner,
+        public ?string $employeeId,
         public Carbon $joinedAt,
         public array $roles,
     ) {}

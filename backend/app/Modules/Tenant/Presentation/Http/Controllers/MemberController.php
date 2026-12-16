@@ -2,16 +2,20 @@
 
 namespace App\Modules\Tenant\Presentation\Http\Controllers;
 
+use App\Modules\Tenant\Application\Members\ManageMemberEmployeeLink;
+use App\Modules\Tenant\Infrastructure\Persistence\Models\TenantUser;
 use App\Modules\Tenant\Infrastructure\Services\MemberQuery;
 use App\Modules\Tenant\Presentation\Http\Resources\MemberResource;
 use App\Shared\Database\Query\ListResponse;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 
 /**
  * @group Members
  *
- * The people of the workspace named by `X-Tenant-ID`. Needs a signed-in person with the `member.view` permission.
+ * The people of the workspace named by `X-Tenant-ID`. Listing them needs a signed-in person with the `member.view`
+ * permission; linking a member to an employee record needs `member.update`.
  */
 class MemberController
 {
@@ -31,7 +35,7 @@ class MemberController
      * @queryParam page integer Page number. Example: 1
      * @queryParam per_page integer Members per page, at most 100. Example: 20
      *
-     * @response 200 {"data": [{"id": "0198a1c2-0000-7000-8000-000000000020", "full_name": "Binh Tran", "email": "binh@example.com", "membership_status": "ACTIVE", "is_owner": false, "roles": [{"id": "0198a1c2-0000-7000-8000-000000000010", "name": "HR manager", "code": "hr_manager"}], "joined_at": "2026-11-04T00:00:00+00:00"}], "meta": {"current_page": 1, "per_page": 20, "total": 1}}
+     * @response 200 {"data": [{"id": "0198a1c2-0000-7000-8000-000000000020", "full_name": "Binh Tran", "email": "binh@example.com", "membership_status": "ACTIVE", "is_owner": false, "employee_id": "0198a1c2-0000-7000-8000-000000000030", "roles": [{"id": "0198a1c2-0000-7000-8000-000000000010", "name": "HR manager", "code": "hr_manager"}], "joined_at": "2026-11-04T00:00:00+00:00"}], "meta": {"current_page": 1, "per_page": 20, "total": 1}}
      * @response 401 {"error": {"code": "unauthenticated", "message": "Authentication is required."}}
      * @response 403 {"error": {"code": "forbidden", "message": "This action is not permitted."}}
      * @response 422 {"error": {"code": "validation_failed", "message": "The given data was invalid.", "details": {"fields": {"filter.role_id": ["The role must be a role id."]}}}}
@@ -39,5 +43,65 @@ class MemberController
     public function index(Request $request, MemberQuery $members): JsonResponse
     {
         return response()->json(ListResponse::of($members->page($request->query()), MemberResource::class));
+    }
+
+    /**
+     * Link a member to an employee
+     *
+     * Ties the member (`{user}` is the `id` of the member list) to one employee record of the workspace, on both sides at
+     * once. A member has at most one employee and an employee at most one member. Needs `member.update`, and `employee.view`
+     * over the employee: an employee outside what the caller may see answers like one that does not exist. The member must
+     * have accepted their invitation. To change the employee of a member, remove the link first.
+     *
+     * @urlParam user string required The member's id, as in the member list. Example: 0198a1c2-0000-7000-8000-000000000020
+     *
+     * @bodyParam employee_id string required The employee to link. Example: 0198a1c2-0000-7000-8000-000000000030
+     *
+     * @response 200 {"data": {"user_id": "0198a1c2-0000-7000-8000-000000000020", "employee_id": "0198a1c2-0000-7000-8000-000000000030"}}
+     * @response 401 {"error": {"code": "unauthenticated", "message": "Authentication is required."}}
+     * @response 403 {"error": {"code": "forbidden", "message": "This action is not permitted."}}
+     * @response 404 {"error": {"code": "not_found", "message": "The resource was not found."}}
+     * @response 409 {"error": {"code": "member_not_active", "message": "This person has not accepted the invitation yet."}}
+     * @response 409 {"error": {"code": "member_already_linked", "message": "This member is already linked to an employee. Unlink them first."}}
+     * @response 409 {"error": {"code": "employee_already_linked", "message": "This employee is already linked to a member."}}
+     * @response 422 {"error": {"code": "employee_not_found", "message": "The employee does not exist."}}
+     * @response 422 {"error": {"code": "employee_terminated", "message": "This employee has left. A member cannot be linked to them."}}
+     * @response 422 {"error": {"code": "validation_failed", "message": "The given data was invalid.", "details": {"fields": {"employee_id": ["The employee id field is required."]}}}}
+     */
+    public function linkEmployee(Request $request, string $user, ManageMemberEmployeeLink $links): JsonResponse
+    {
+        $member = $this->memberOf($user);
+        $request->validate(['employee_id' => ['required', 'string', 'uuid']]);
+
+        $linked = $links->link($request, $member, (string) $request->input('employee_id'));
+
+        return response()->json(['data' => ['user_id' => $linked->user_id, 'employee_id' => $linked->employee_id]]);
+    }
+
+    /**
+     * Unlink a member from their employee
+     *
+     * Ends the link on both sides. The account, the member and the employee record are all left as they are. Works for a
+     * member in any status, and for an employee who has left. Needs `member.update`.
+     *
+     * @urlParam user string required The member's id, as in the member list. Example: 0198a1c2-0000-7000-8000-000000000020
+     *
+     * @response 204
+     * @response 401 {"error": {"code": "unauthenticated", "message": "Authentication is required."}}
+     * @response 403 {"error": {"code": "forbidden", "message": "This action is not permitted."}}
+     * @response 404 {"error": {"code": "not_found", "message": "The resource was not found."}}
+     * @response 409 {"error": {"code": "member_not_linked", "message": "This member is not linked to an employee."}}
+     */
+    public function unlinkEmployee(string $user, ManageMemberEmployeeLink $links): Response
+    {
+        $links->unlink($this->memberOf($user));
+
+        return response()->noContent();
+    }
+
+    /** The member of the workspace with this user id (not removed); 404 for anyone else, also for another workspace's. */
+    private function memberOf(string $userId): TenantUser
+    {
+        return TenantUser::query()->where('user_id', $userId)->firstOrFail();
     }
 }

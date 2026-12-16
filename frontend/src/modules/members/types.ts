@@ -1,4 +1,4 @@
-// One person of the workspace as the member list shows them (GET /members): who they are, their status and their roles.
+// One person of the workspace as the member list shows them (GET /members): who they are, their status, their roles and the employee record they are linked to.
 export interface MemberRole {
   id: string
   name: string
@@ -12,6 +12,8 @@ export interface Member {
   // ACTIVE, INVITED or SUSPENDED.
   membership_status: string
   is_owner: boolean
+  // The employee record the member is linked to (its id), or null when they are not linked.
+  employee_id: string | null
   roles: MemberRole[]
   joined_at: string
 }

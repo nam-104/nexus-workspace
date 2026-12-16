@@ -6,6 +6,7 @@ export const member = (overrides: Partial<Member> = {}): Member => ({
   email: 'hoa@acme.test',
   membership_status: 'ACTIVE',
   is_owner: false,
+  employee_id: null,
   roles: [{ id: 'r1', name: 'Quản lý nhân sự', code: 'hr_manager' }],
   joined_at: '2026-11-04T01:00:00+00:00',
   ...overrides,

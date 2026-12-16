@@ -21,6 +21,7 @@ use Illuminate\Support\Carbon;
  * @property Carbon|null $accepted_at
  * @property Carbon|null $revoked_at
  * @property string|null $invited_by_user_id
+ * @property bool $link_employee_by_email
  * @property Carbon $created_at
  * @property Carbon $updated_at
  */
@@ -40,7 +41,7 @@ class Invitation extends Model
      */
     protected function casts(): array
     {
-        return ['expires_at' => 'datetime', 'accepted_at' => 'datetime', 'revoked_at' => 'datetime'];
+        return ['expires_at' => 'datetime', 'accepted_at' => 'datetime', 'revoked_at' => 'datetime', 'link_employee_by_email' => 'boolean'];
     }
 
     /**

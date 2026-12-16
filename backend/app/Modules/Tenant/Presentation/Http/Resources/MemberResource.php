@@ -8,7 +8,7 @@ use Illuminate\Http\Resources\Json\JsonResource;
 
 /**
  * A member of the workspace as the member list shows them: who they are, whether they own the workspace, their status
- * and their roles. Nothing else about the person is here (phone, ID number and the like belong to the HR profile).
+ * and their roles, and the employee record they are linked to (its id only; the profile is HR's). Nothing else about the person is here (phone, ID number and the like belong to the HR profile).
  *
  * @property MemberRow $resource
  */
@@ -27,6 +27,7 @@ class MemberResource extends JsonResource
             'email' => $member->email,
             'membership_status' => $member->membershipStatus,
             'is_owner' => $member->isOwner,
+            'employee_id' => $member->employeeId,
             'roles' => $member->roles,
             'joined_at' => $member->joinedAt->toIso8601String(),
         ];

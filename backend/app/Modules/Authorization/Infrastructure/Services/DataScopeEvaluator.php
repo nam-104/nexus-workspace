@@ -66,8 +66,23 @@ class DataScopeEvaluator implements DataScopeFilter
 
     public function covers(Request $request, string $permission, ScopedRecord $record): bool
     {
-        $reach = $this->reach($request, $permission);
+        return $this->reaches($this->reach($request, $permission), $permission, $record);
+    }
 
+    public function coversForUser(string $userId, string $permission, ScopedRecord $record): bool
+    {
+        $tenantId = $this->context->current();
+
+        return $tenantId !== null && $this->reaches($this->work($tenantId, $userId, $permission), $permission, $record);
+    }
+
+    public function coversTenant(Request $request, string $permission): bool
+    {
+        return $this->reach($request, $permission)->scope === DataScope::Tenant;
+    }
+
+    private function reaches(ScopeReach $reach, string $permission, ScopedRecord $record): bool
+    {
         return match ($reach->scope) {
             DataScope::Tenant => true,
             DataScope::Own => $this->ownCovers($reach, $record),
@@ -75,11 +90,6 @@ class DataScopeEvaluator implements DataScopeFilter
             DataScope::Team => $this->teamCovers($reach, $record, $permission),
             default => false,
         };
-    }
-
-    public function coversTenant(Request $request, string $permission): bool
-    {
-        return $this->reach($request, $permission)->scope === DataScope::Tenant;
     }
 
     /**

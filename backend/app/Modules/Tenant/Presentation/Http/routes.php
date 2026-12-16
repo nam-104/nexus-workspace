@@ -17,6 +17,13 @@ Route::middleware(['auth:sanctum', 'human'])->get('workspaces', [WorkspaceContro
 // The people of the workspace named by X-Tenant-ID (profile and roles come from the other modules through contracts).
 Route::middleware(['auth:sanctum', 'human', 'tenant'])->get('members', [MemberController::class, 'index'])->middleware('permission:member.view');
 
+// A member and their employee record: one to one, written on both sides (member.update; the employee is checked against the
+// data scope of employee.view inside).
+Route::middleware(['auth:sanctum', 'human', 'tenant', 'permission:member.update'])->prefix('members/{user}/employee')->whereUuid('user')->group(function () {
+    Route::put('/', [MemberController::class, 'linkEmployee']);
+    Route::delete('/', [MemberController::class, 'unlinkEmployee']);
+});
+
 // What a person does with the invitation they were sent: no sign-in and no workspace chosen, the token is the key.
 Route::post('invitations/inspect', [InvitationAcceptanceController::class, 'inspect']);
 Route::post('invitations/accept', [InvitationAcceptanceController::class, 'accept']);

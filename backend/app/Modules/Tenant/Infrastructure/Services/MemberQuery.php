@@ -75,6 +75,7 @@ class MemberQuery
                 email: $profiles[$id]['email'] ?? '',
                 membershipStatus: $member->status,
                 isOwner: (bool) $member->is_owner,
+                employeeId: $member->employee_id,
                 joinedAt: $member->created_at,
                 roles: $roles[$id] ?? [],
             );

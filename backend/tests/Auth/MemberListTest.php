@@ -77,7 +77,7 @@ it('lists the members with who they are, their status, whether they own the work
     $byId = collect((array) $response->json('data'))->keyBy('id');
 
     expect($response->json('meta'))->toBe(['current_page' => 1, 'per_page' => 20, 'total' => 3])
-        ->and(array_keys($byId[$ownerId]))->toBe(['id', 'full_name', 'email', 'membership_status', 'is_owner', 'roles', 'joined_at'])
+        ->and(array_keys($byId[$ownerId]))->toBe(['id', 'full_name', 'email', 'membership_status', 'is_owner', 'employee_id', 'roles', 'joined_at'])
         ->and([$byId[$ownerId]['full_name'], $byId[$ownerId]['email'], $byId[$ownerId]['is_owner'], $byId[$ownerId]['roles'], $byId[$ownerId]['membership_status']])
         ->toBe(['Olivia Owner', 'olivia@acme.test', true, [], 'ACTIVE'])
         ->and($byId[$hrId]['is_owner'])->toBeFalse()
@@ -86,13 +86,13 @@ it('lists the members with who they are, their status, whether they own the work
         ->and($byId[$hrId]['joined_at'])->toMatch('/^\d{4}-\d{2}-\d{2}T/');
 })->group('auth', 'tenant');
 
-it('shows nothing but the profile of the membership: no phone, no password hash, no employee data', function () {
+it('shows nothing but the profile of the membership: no phone, no password hash, no employee data (only the id of the employee record)', function () {
     $tenant = memberListWorkspace();
     [, $viewer] = memberListPerson($tenant, ['member']);
 
     $member = (array) memberListGet($viewer, $tenant, MEMBERS)->assertOk()->json('data.0');
 
-    expect(array_keys($member))->toBe(['id', 'full_name', 'email', 'membership_status', 'is_owner', 'roles', 'joined_at']);
+    expect(array_keys($member))->toBe(['id', 'full_name', 'email', 'membership_status', 'is_owner', 'employee_id', 'roles', 'joined_at']);
 })->group('auth', 'tenant', 'sec');
 
 it('is for people with member.view only', function () {

@@ -28,6 +28,7 @@ class InvitationResource extends JsonResource
             'expires_at' => $invitation->expires_at->toIso8601String(),
             'invited_by_user_id' => $invitation->invited_by_user_id,
             'role_ids' => $invitation->roles->map(fn (InvitationRole $role) => $role->role_id)->sort()->values()->all(),
+            'link_employee_by_email' => (bool) $invitation->link_employee_by_email,
             'created_at' => $invitation->created_at->toIso8601String(),
         ];
     }

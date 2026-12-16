@@ -531,3 +531,117 @@ it('reads the invitation for update when it accepts, and not when it only looks'
     acceptCall(ACCEPT_URI, acceptBody($inv['token']))->assertOk();
     expect($locked())->toBe(1);
 })->group('auth', 'tenant');
+
+// --- Linking the person to the employee with their email (task P2-06, step 6.3) -----------------------------------
+
+/**
+ * A workspace with an employee whose email is the one of an open invitation that asked to link, sent by a person who may
+ * link (the grants of the inviter can be narrowed).
+ *
+ * @param  array<string, string>  $grants  what the inviter holds: permission => scope
+ * @return array{tenant: string, inviter: User, employee: string, inv: array{tenant: string, token: string, invitation: string, member: string, user: string, email: string, hash: string}}
+ */
+function acceptLinkWorld(array $grants = ['member.invite' => 'TENANT', 'member.update' => 'TENANT', 'employee.view' => 'TENANT'], bool $ask = true): array
+{
+    $tenant = acceptWorkspace();
+    $inviter = acceptInviter($tenant, $grants);
+    $employee = Fx::employee($tenant, 'E-1');
+    Fx::db()->table('employees')->where('id', $employee)->update(['email' => 'invited@example.test']);
+    $inv = acceptInvitation($tenant, (string) $inviter->id);
+    Fx::db()->table('invitations')->where('id', $inv['invitation'])->update(['link_employee_by_email' => $ask]);
+
+    return ['tenant' => $tenant, 'inviter' => $inviter, 'employee' => $employee, 'inv' => $inv];
+}
+
+/** Takes a permission from everyone of the workspace who holds it through a role, and makes the change count at once. */
+function acceptWithdraw(string $tenant, string $permission): void
+{
+    Fx::db()->table('role_permissions')->where('tenant_id', $tenant)
+        ->where('permission_id', Fx::db()->table('permissions')->where('action', $permission)->value('id'))->delete();
+    app(PermissionCacheVersion::class)->bumpGlobal();
+}
+
+it('links the person to the employee who has their email when the invitation asked for it', function () {
+    $w = acceptLinkWorld();
+    // The comparison is in lower case, on both sides.
+    Fx::db()->table('employees')->where('id', $w['employee'])->update(['email' => 'Invited@Example.TEST']);
+
+    acceptCall(ACCEPT_URI, acceptBody($w['inv']['token']))->assertOk();
+
+    $linked = json_decode((string) Fx::db()->table('audit_logs')->where('action', 'member.employee_linked')->value('new_values'), true);
+    expect(Fx::db()->table('tenant_users')->where('id', $w['inv']['member'])->value('employee_id'))->toBe($w['employee'])
+        ->and(Fx::db()->table('employees')->where('id', $w['employee'])->value('user_id'))->toBe($w['inv']['user'])
+        ->and($linked)->toEqual(['user_id' => $w['inv']['user'], 'employee_id' => $w['employee'], 'source' => 'invitation', 'invitation_id' => $w['inv']['invitation']])
+        ->and(Fx::db()->table('audit_logs')->where('action', 'invitation.employee_link_skipped')->exists())->toBeFalse();
+})->group('auth', 'tenant');
+
+it('does not link when the invitation did not ask for it, even if an employee has that email', function () {
+    $w = acceptLinkWorld(ask: false);
+
+    acceptCall(ACCEPT_URI, acceptBody($w['inv']['token']))->assertOk();
+
+    expect(Fx::db()->table('tenant_users')->where('id', $w['inv']['member'])->value('employee_id'))->toBeNull()
+        ->and(Fx::db()->table('employees')->where('id', $w['employee'])->value('user_id'))->toBeNull()
+        ->and(Fx::db()->table('audit_logs')->whereIn('action', ['member.employee_linked', 'invitation.employee_link_skipped'])->exists())->toBeFalse();
+})->group('auth', 'tenant');
+
+it('accepts all the same, with no link and the reason in the audit log, when the person cannot be linked', function (string $case, string $reason) {
+    $grants = ['member.invite' => 'TENANT', 'member.update' => 'TENANT', 'employee.view' => $case === 'inviter reaches only their own department' ? 'DEPARTMENT' : 'TENANT'];
+    $w = acceptLinkWorld($grants);
+    $tenant = $w['tenant'];
+
+    match ($case) {
+        'no employee has that email' => Fx::db()->table('employees')->where('id', $w['employee'])->update(['email' => 'someone.else@example.test']),
+        'the employee was deleted' => Fx::db()->table('employees')->where('id', $w['employee'])->update(['deleted_at' => now()]),
+        'the employee has left' => Fx::db()->table('employees')->where('id', $w['employee'])->update(['status' => 'TERMINATED']),
+        'the employee is linked to someone else' => Fx::membership($tenant, Fx::user(), 'ACTIVE', $w['employee']),
+        'the inviter lost member.update' => acceptWithdraw($tenant, 'member.update'),
+        'the inviter lost employee.view' => acceptWithdraw($tenant, 'employee.view'),
+        'the inviter is suspended' => Fx::db()->table('tenant_users')->where('tenant_id', $tenant)->where('user_id', $w['inviter']->id)->update(['status' => 'SUSPENDED']),
+        'the inviter left the workspace' => Fx::db()->table('tenant_users')->where('tenant_id', $tenant)->where('user_id', $w['inviter']->id)->update(['deleted_at' => now()]),
+        'there is no inviter any more' => Fx::db()->table('invitations')->where('id', $w['inv']['invitation'])->update(['invited_by_user_id' => null]),
+        'inviter reaches only their own department' => null,
+        default => throw new LogicException("Unknown case [{$case}]."),
+    };
+
+    acceptCall(ACCEPT_URI, acceptBody($w['inv']['token']))->assertOk();
+
+    $skipped = json_decode((string) Fx::db()->table('audit_logs')->where('action', 'invitation.employee_link_skipped')->value('new_values'), true);
+    expect(Fx::db()->table('tenant_users')->where('id', $w['inv']['member'])->value('status'))->toBe('ACTIVE')
+        ->and(Fx::db()->table('tenant_users')->where('id', $w['inv']['member'])->value('employee_id'))->toBeNull()
+        ->and($skipped)->toEqual(['user_id' => $w['inv']['user'], 'reason' => $reason])
+        ->and(Fx::db()->table('audit_logs')->where('action', 'member.employee_linked')->exists())->toBeFalse()
+        ->and(Fx::db()->table('employees')->where('id', $w['employee'])->whereNotNull('user_id')->count())->toBe($case === 'the employee is linked to someone else' ? 1 : 0);
+})->with([
+    'no employee has that email' => ['no employee has that email', 'no_matching_employee'],
+    'the employee was deleted' => ['the employee was deleted', 'no_matching_employee'],
+    'the employee has left' => ['the employee has left', 'employee_terminated'],
+    'the employee is linked to someone else' => ['the employee is linked to someone else', 'employee_already_linked'],
+    'the inviter lost member.update' => ['the inviter lost member.update', 'inviter_cannot_link'],
+    'the inviter lost employee.view' => ['the inviter lost employee.view', 'inviter_cannot_reach_employee'],
+    'the inviter is suspended' => ['the inviter is suspended', 'inviter_cannot_link'],
+    'the inviter left the workspace' => ['the inviter left the workspace', 'inviter_cannot_link'],
+    'there is no inviter any more' => ['there is no inviter any more', 'inviter_cannot_link'],
+    'inviter reaches only their own department' => ['inviter reaches only their own department', 'inviter_cannot_reach_employee'],
+])->group('auth', 'tenant', 'sec');
+
+it('lets an inviter with department scope link an employee of their own department, and no other', function () {
+    $tenant = acceptWorkspace();
+    $mine = Fx::department($tenant, 'MINE');
+    $other = Fx::department($tenant, 'OTHER');
+    $own = Fx::employee($tenant, 'E-own', $mine);
+    $inviter = ScopeFixtures::person($tenant, $own, ['member.invite' => 'TENANT', 'member.update' => 'TENANT', 'employee.view' => 'DEPARTMENT']);
+
+    $linked = [];
+    foreach ([['mine@example.test', $mine], ['other@example.test', $other]] as [$email, $department]) {
+        $employee = Fx::employee($tenant, 'E-'.$email, $department);
+        Fx::db()->table('employees')->where('id', $employee)->update(['email' => $email]);
+        $inv = acceptInvitation($tenant, (string) $inviter->id, false, [], $email);
+        Fx::db()->table('invitations')->where('id', $inv['invitation'])->update(['link_employee_by_email' => true]);
+
+        acceptCall(ACCEPT_URI, acceptBody($inv['token']))->assertOk();
+        $linked[$email] = Fx::db()->table('tenant_users')->where('id', $inv['member'])->value('employee_id') === $employee;
+    }
+
+    expect($linked)->toBe(['mine@example.test' => true, 'other@example.test' => false]);
+})->group('auth', 'tenant', 'sec');
