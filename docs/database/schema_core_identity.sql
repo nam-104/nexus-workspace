@@ -159,9 +159,12 @@ CREATE TABLE tenant_users (
     employee_id UUID,
     status VARCHAR(50) NOT NULL DEFAULT 'INVITED' CHECK (status IN ('INVITED', 'ACTIVE', 'SUSPENDED')),
     is_owner BOOLEAN NOT NULL DEFAULT FALSE,
+    -- P2-07: why the member is suspended when the offboarding did it (NULL: not decided by the offboarding).
+    suspension_reason VARCHAR(30),
     created_at TIMESTAMP(6) WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP(6) WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
     deleted_at TIMESTAMP(6) WITH TIME ZONE,
+    CONSTRAINT chk_tenant_users_suspension_reason CHECK (suspension_reason IS NULL OR (status = 'SUSPENDED' AND suspension_reason IN ('EMPLOYEE_TERMINATED'))),
     CONSTRAINT uq_tenant_users_tenant_id_id UNIQUE (tenant_id, id),
     CONSTRAINT fk_tenant_users_employee FOREIGN KEY (tenant_id, employee_id) REFERENCES employees(tenant_id, id)
 );

@@ -8,6 +8,7 @@ use App\Modules\Authorization\Infrastructure\Services\DataScopeEvaluator;
 use App\Modules\Authorization\Infrastructure\Services\EloquentMemberRoles;
 use App\Modules\Authorization\Infrastructure\Services\EloquentRoleSeeding;
 use App\Modules\Authorization\Infrastructure\Services\GuardedRoleAssignments;
+use App\Modules\Authorization\Infrastructure\Services\PermissionCacheInvalidation;
 use App\Modules\Authorization\Infrastructure\Services\RolePermissionChecker;
 use App\Modules\Authorization\Infrastructure\Services\ScopedSensitiveDataAccess;
 use App\Modules\Authorization\Infrastructure\Services\SystemRoleProvisioner;
@@ -15,6 +16,7 @@ use App\Modules\Authorization\Presentation\Console\ProvisionSystemRolesCommand;
 use App\Modules\Authorization\Presentation\Console\SyncPermissionsCommand;
 use App\Shared\Contracts\DataScopeFilter;
 use App\Shared\Contracts\MemberRoles;
+use App\Shared\Contracts\PermissionCache;
 use App\Shared\Contracts\PermissionChecker;
 use App\Shared\Contracts\RoleAssignmentGuard;
 use App\Shared\Contracts\RoleProvisioner;
@@ -35,6 +37,7 @@ class ModuleServiceProvider extends ServiceProvider
     public function register(): void
     {
         $this->app->bind(PermissionChecker::class, RolePermissionChecker::class);
+        $this->app->bind(PermissionCache::class, PermissionCacheInvalidation::class);
         $this->app->bind(MemberRoles::class, EloquentMemberRoles::class);
         $this->app->bind(SensitiveDataAccess::class, ScopedSensitiveDataAccess::class);
         $this->app->bind(DataScopeFilter::class, DataScopeEvaluator::class);

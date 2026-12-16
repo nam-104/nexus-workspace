@@ -20,6 +20,7 @@ use Illuminate\Support\Carbon;
  * @property string $user_id
  * @property string|null $employee_id
  * @property string $status
+ * @property string|null $suspension_reason
  * @property bool $is_owner
  * @property Carbon $created_at
  * @property Carbon $updated_at

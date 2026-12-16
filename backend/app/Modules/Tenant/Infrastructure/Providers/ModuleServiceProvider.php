@@ -8,6 +8,7 @@ use App\Modules\Tenant\Infrastructure\Persistence\Models\TenantUser;
 use App\Modules\Tenant\Infrastructure\Persistence\Observers\TenantUserObserver;
 use App\Modules\Tenant\Infrastructure\Services\EloquentEmployeeMembership;
 use App\Modules\Tenant\Infrastructure\Services\EloquentMemberEmployee;
+use App\Modules\Tenant\Infrastructure\Services\EloquentMemberOffboarding;
 use App\Modules\Tenant\Infrastructure\Services\EloquentMembershipVerifier;
 use App\Modules\Tenant\Infrastructure\Services\EloquentTenantLister;
 use App\Modules\Tenant\Infrastructure\Services\EloquentTenantResolver;
@@ -19,6 +20,7 @@ use App\Modules\Tenant\Presentation\Console\PerfSeedCommand;
 use App\Modules\Tenant\Presentation\Console\RevokePlatformAdminCommand;
 use App\Shared\Contracts\EmployeeMembership;
 use App\Shared\Contracts\MemberEmployee;
+use App\Shared\Contracts\MemberOffboarding;
 use App\Shared\Contracts\MembershipVerifier;
 use App\Shared\Contracts\TenantLister;
 use App\Shared\Contracts\TenantResolver;
@@ -38,6 +40,7 @@ class ModuleServiceProvider extends ServiceProvider
         $this->app->bind(TenantLister::class, EloquentTenantLister::class);
         $this->app->bind(MemberEmployee::class, EloquentMemberEmployee::class);
         $this->app->bind(EmployeeMembership::class, EloquentEmployeeMembership::class);
+        $this->app->bind(MemberOffboarding::class, EloquentMemberOffboarding::class);
         $this->app->bind(InvitationNotifier::class, QueueInvitationNotifier::class);
     }
 

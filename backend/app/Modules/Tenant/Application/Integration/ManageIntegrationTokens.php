@@ -55,6 +55,25 @@ final class ManageIntegrationTokens
         });
     }
 
+    /**
+     * Revokes the tokens that a person made in this workspace (their creator was them), for when they leave it. The tokens
+     * of other people are left alone. Returns how many were revoked; each one is audited with the reason.
+     */
+    public function revokeCreatedBy(string $tenantId, string $userId): int
+    {
+        return DB::transaction(function () use ($tenantId, $userId): int {
+            $revoked = 0;
+
+            foreach (Tenant::query()->findOrFail($tenantId)->tokens()->where('created_by_user_id', $userId)->get() as $token) {
+                $token->delete();
+                $this->audit->record('integration_token.revoked', 'personal_access_token', (string) $token->getKey(), ['name' => $token->getAttribute('name')], ['reason' => 'creator_left']);
+                $revoked++;
+            }
+
+            return $revoked;
+        });
+    }
+
     private function iso(mixed $date): ?string
     {
         return $date instanceof DateTimeInterface ? $date->format(DateTimeInterface::ATOM) : null;
