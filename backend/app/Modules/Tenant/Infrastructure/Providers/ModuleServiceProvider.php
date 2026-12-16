@@ -4,6 +4,8 @@ namespace App\Modules\Tenant\Infrastructure\Providers;
 
 use App\Modules\Tenant\Application\Invitations\InvitationNotifier;
 use App\Modules\Tenant\Infrastructure\Persistence\Models\Tenant;
+use App\Modules\Tenant\Infrastructure\Persistence\Models\TenantUser;
+use App\Modules\Tenant\Infrastructure\Persistence\Observers\TenantUserObserver;
 use App\Modules\Tenant\Infrastructure\Services\EloquentEmployeeMembership;
 use App\Modules\Tenant\Infrastructure\Services\EloquentMemberEmployee;
 use App\Modules\Tenant\Infrastructure\Services\EloquentMembershipVerifier;
@@ -44,6 +46,9 @@ class ModuleServiceProvider extends ServiceProvider
         if ($this->app->runningInConsole()) {
             $this->commands([GrantPlatformAdminCommand::class, RevokePlatformAdminCommand::class, E2eSeedCommand::class, E2eRevokeMembershipCommand::class, PerfSeedCommand::class]);
         }
+
+        // A removed member lets go of their employee in the same transaction.
+        TenantUser::observe(TenantUserObserver::class);
 
         // The owner of an integration token is stored as the alias "tenant", not as a class name.
         Relation::morphMap(['tenant' => Tenant::class]);

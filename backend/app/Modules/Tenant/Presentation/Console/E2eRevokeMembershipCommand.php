@@ -7,6 +7,7 @@ use App\Modules\Tenant\Infrastructure\Persistence\Models\TenantUser;
 use App\Shared\Contracts\UserDirectory;
 use App\Shared\MultiTenancy\TenantContext;
 use Illuminate\Console\Command;
+use Illuminate\Support\Facades\DB;
 
 /**
  * Takes an account out of a workspace, as an administrator would, so a browser test can watch what a person sees when
@@ -35,7 +36,8 @@ final class E2eRevokeMembershipCommand extends Command
             return self::FAILURE;
         }
 
-        $ended = $context->run($tenant->id, fn (): int => TenantUser::query()->where('user_id', $user['id'])->delete());
+        // One by one, in a transaction: removing a member also lets go of their employee (a query delete would skip that).
+        $ended = $context->run($tenant->id, fn (): int => DB::transaction(fn (): int => TenantUser::query()->where('user_id', $user['id'])->get()->each->delete()->count()));
 
         if ($ended === 0) {
             $this->components->error('The account is not a member of this workspace.');

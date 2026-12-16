@@ -130,6 +130,10 @@ final class ManageEmployees
     public function delete(Employee $employee): void
     {
         DB::transaction(function () use ($employee): void {
+            // The employee row is held while the members are read, so a link made at the same moment (it locks the
+            // member and then this row) waits for the delete and is refused, or is seen here and refuses the delete.
+            Employee::query()->whereKey($employee->id)->lockForUpdate()->firstOrFail();
+
             if ($this->memberships->isLinked($employee->id)) {
                 throw new BusinessException('employee_linked_to_member', 'A member of this workspace is linked to this employee. Unlink them first.', 409);
             }
