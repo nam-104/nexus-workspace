@@ -15,6 +15,8 @@ interface AuditLogger
     /**
      * @param  array<string, mixed>  $oldValues  what changed, before (field => value)
      * @param  array<string, mixed>  $newValues  what changed, after (field => value)
+     * @param  string|null  $actorId  who did it, when it is not the caller of the request: work that runs in the queue has no
+     *                                caller, and says on whose behalf it runs. Without it the caller of the request is the actor.
      */
     public function record(
         string $action,
@@ -23,5 +25,6 @@ interface AuditLogger
         array $oldValues = [],
         array $newValues = [],
         ?string $connection = null,
+        ?string $actorId = null,
     ): void;
 }

@@ -147,12 +147,12 @@ it('fails closed: when the read entry cannot be written, nobody gets the data', 
     {
         public function __construct(private readonly AuditLogger $inner) {}
 
-        public function record(string $action, ?string $resourceType = null, ?string $resourceId = null, array $oldValues = [], array $newValues = [], ?string $connection = null): void
+        public function record(string $action, ?string $resourceType = null, ?string $resourceId = null, array $oldValues = [], array $newValues = [], ?string $connection = null, ?string $actorId = null): void
         {
             if ($action === 'employee.confidential_read') {
                 throw new RuntimeException('the audit log is down');
             }
-            $this->inner->record($action, $resourceType, $resourceId, $oldValues, $newValues, $connection);
+            $this->inner->record($action, $resourceType, $resourceId, $oldValues, $newValues, $connection, $actorId);
         }
     });
 
@@ -178,12 +178,12 @@ it('rolls back the change when its response cannot be audited', function () {
     {
         public function __construct(private readonly AuditLogger $inner) {}
 
-        public function record(string $action, ?string $resourceType = null, ?string $resourceId = null, array $oldValues = [], array $newValues = [], ?string $connection = null): void
+        public function record(string $action, ?string $resourceType = null, ?string $resourceId = null, array $oldValues = [], array $newValues = [], ?string $connection = null, ?string $actorId = null): void
         {
             if ($action === 'employee.confidential_read') {
                 throw new RuntimeException('the audit log is down');
             }
-            $this->inner->record($action, $resourceType, $resourceId, $oldValues, $newValues, $connection);
+            $this->inner->record($action, $resourceType, $resourceId, $oldValues, $newValues, $connection, $actorId);
         }
     });
 

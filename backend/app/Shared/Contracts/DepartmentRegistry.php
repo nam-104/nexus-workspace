@@ -14,4 +14,30 @@ namespace App\Shared\Contracts;
 interface DepartmentRegistry
 {
     public function isLiveUnderLock(string $departmentId): bool;
+
+    /**
+     * The live departments of the workspace with these codes, as code => id; a code nobody has is not in the answer. One
+     * query for any number of codes (split inside), no lock: for checking a file before anything is written.
+     *
+     * @param  list<string>  $codes
+     * @return array<string, string>
+     */
+    public function idsByCodes(array $codes): array;
+
+    /**
+     * The codes of these departments, as id => code; a department that is gone or is not the workspace's is not in the answer.
+     *
+     * @param  list<string>  $ids
+     * @return array<string, string>
+     */
+    public function codesByIds(array $ids): array;
+
+    /**
+     * Which of these departments are still live, under the same advisory lock as isLiveUnderLock, taken once for the lot
+     * (an import gives many employees a department in one transaction).
+     *
+     * @param  list<string>  $ids
+     * @return list<string>
+     */
+    public function liveIdsUnderLock(array $ids): array;
 }

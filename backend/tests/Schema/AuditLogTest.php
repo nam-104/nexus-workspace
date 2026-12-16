@@ -177,3 +177,23 @@ it('writes on the connection of the action, inside its transaction', function ()
 
     expect($inside)->toBe(1)->and(Fx::db()->table('audit_logs')->count())->toBe(0);
 })->group('audit');
+
+it('records the actor it is given over the caller of the request, and the caller when none is given', function () {
+    $tenant = Fx::tenant();
+    [$caller, $onBehalfOf] = [Fx::user(), Fx::user()];
+    $request = Request::create('/', 'POST');
+    app()->instance('request', $request);
+    $request->setUserResolver(fn () => User::query()->find($caller));
+
+    TenantRun::as($tenant, function () use ($onBehalfOf) {
+        app(AuditLogger::class)->record('employee.imported', 'import_job', 'j-1');
+        app(AuditLogger::class)->record('employee.imported', 'import_job', 'j-2', actorId: $onBehalfOf);
+    });
+    // Work in the queue has no caller at all: the actor it names is the only one there is.
+    $request->setUserResolver(fn () => null);
+    TenantRun::as($tenant, fn () => app(AuditLogger::class)->record('employee.imported', 'import_job', 'j-3', actorId: $onBehalfOf));
+    TenantRun::as($tenant, fn () => app(AuditLogger::class)->record('employee.imported', 'import_job', 'j-4'));
+
+    $actors = Fx::db()->table('audit_logs')->where('tenant_id', $tenant)->orderBy('resource_id')->pluck('actor_id', 'resource_id')->all();
+    expect($actors)->toBe(['j-1' => $caller, 'j-2' => $onBehalfOf, 'j-3' => $onBehalfOf, 'j-4' => null]);
+})->group('audit');

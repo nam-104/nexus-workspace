@@ -230,7 +230,7 @@ it('leaves nothing behind, and mails nobody, when a step fails half way', functi
     // The last step of the transaction (the audit entry) fails, after the tenant, roles, account and membership exist.
     app()->bind(AuditLogger::class, fn () => new class implements AuditLogger
     {
-        public function record(string $action, ?string $resourceType = null, ?string $resourceId = null, array $oldValues = [], array $newValues = [], ?string $connection = null): void
+        public function record(string $action, ?string $resourceType = null, ?string $resourceId = null, array $oldValues = [], array $newValues = [], ?string $connection = null, ?string $actorId = null): void
         {
             throw new RuntimeException('the audit log is down');
         }

@@ -255,6 +255,37 @@ CREATE TABLE invitation_roles (
     CONSTRAINT fk_invitation_roles_invitation FOREIGN KEY (tenant_id, invitation_id) REFERENCES invitations(tenant_id, id) ON DELETE CASCADE,
     CONSTRAINT fk_invitation_roles_role FOREIGN KEY (tenant_id, role_id) REFERENCES roles(tenant_id, id) ON DELETE CASCADE
 );
+
+-- 9c. IMPORT_JOBS (P2-08): one per file somebody asked to import. file_path points at the upload in the temporary area of the
+-- workspace and is cleared as soon as the file has been dealt with (it may hold salaries and ID numbers); errors is the report
+-- (at most 500 entries: the row, the column and what is wrong, never a value); one import at a time for a workspace.
+CREATE TABLE import_jobs (
+    id UUID PRIMARY KEY DEFAULT uuidv7(),
+    tenant_id UUID NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+    kind VARCHAR(30) NOT NULL,
+    mode VARCHAR(10) NOT NULL,
+    status VARCHAR(20) NOT NULL DEFAULT 'PENDING',
+    file_path VARCHAR(255),
+    total_rows INTEGER,
+    created_count INTEGER NOT NULL DEFAULT 0,
+    error_count INTEGER NOT NULL DEFAULT 0,
+    errors JSONB,
+    created_by_user_id UUID REFERENCES users(id) ON DELETE SET NULL,
+    started_at TIMESTAMP(6) WITH TIME ZONE,
+    finished_at TIMESTAMP(6) WITH TIME ZONE,
+    created_at TIMESTAMP(6) WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP(6) WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT uq_import_jobs_tenant_id_id UNIQUE (tenant_id, id),
+    CONSTRAINT chk_import_jobs_kind CHECK (kind IN ('EMPLOYEES')),
+    CONSTRAINT chk_import_jobs_mode CHECK (mode IN ('DRY_RUN', 'COMMIT')),
+    CONSTRAINT chk_import_jobs_status CHECK (status IN ('PENDING', 'RUNNING', 'SUCCEEDED', 'FAILED')),
+    CONSTRAINT chk_import_jobs_counts CHECK ((total_rows IS NULL OR total_rows >= 0) AND created_count >= 0 AND error_count >= 0),
+    CONSTRAINT chk_import_jobs_errors CHECK (errors IS NULL OR (jsonb_typeof(errors) = 'array' AND jsonb_array_length(errors) <= 500)),
+    CONSTRAINT chk_import_jobs_finished CHECK ((status IN ('SUCCEEDED', 'FAILED')) = (finished_at IS NOT NULL))
+);
+CREATE UNIQUE INDEX uq_import_jobs_active ON import_jobs (tenant_id, kind) WHERE status IN ('PENDING', 'RUNNING');
+CREATE INDEX idx_import_jobs_tenant_created ON import_jobs (tenant_id, created_at DESC);
+CREATE INDEX idx_import_jobs_created_by ON import_jobs (created_by_user_id);
 CREATE INDEX idx_invitation_roles_tenant_role ON invitation_roles (tenant_id, role_id);
 
 -- =============================================================================
@@ -295,6 +326,9 @@ ALTER TABLE invitations FORCE ROW LEVEL SECURITY;
 ALTER TABLE invitation_roles ENABLE ROW LEVEL SECURITY;
 ALTER TABLE invitation_roles FORCE ROW LEVEL SECURITY;
 
+ALTER TABLE import_jobs ENABLE ROW LEVEL SECURITY;
+ALTER TABLE import_jobs FORCE ROW LEVEL SECURITY;
+
 -- Create RLS Policies using Session Variable
 CREATE POLICY tenant_isolation_departments ON departments
     USING (tenant_id = NULLIF(current_setting('app.current_tenant_id', true), '')::uuid);
@@ -324,6 +358,9 @@ CREATE POLICY tenant_isolation_invitations ON invitations
     USING (tenant_id = NULLIF(current_setting('app.current_tenant_id', true), '')::uuid);
 
 CREATE POLICY tenant_isolation_invitation_roles ON invitation_roles
+    USING (tenant_id = NULLIF(current_setting('app.current_tenant_id', true), '')::uuid);
+
+CREATE POLICY tenant_isolation_import_jobs ON import_jobs
     USING (tenant_id = NULLIF(current_setting('app.current_tenant_id', true), '')::uuid);
 
 CREATE POLICY tenant_isolation_user_roles ON user_roles

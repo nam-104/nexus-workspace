@@ -30,6 +30,7 @@ class DatabaseAuditLogger implements AuditLogger
         array $oldValues = [],
         array $newValues = [],
         ?string $connection = null,
+        ?string $actorId = null,
     ): void {
         $caller = $this->request->user();
 
@@ -37,7 +38,7 @@ class DatabaseAuditLogger implements AuditLogger
             'id' => (string) Str::uuid7(),
             'tenant_id' => $this->context->current(),
             // An integration token acts for the workspace, not for a person: no actor.
-            'actor_id' => $caller !== null && RequireHumanUser::isPerson($caller) ? (string) $caller->getAuthIdentifier() : null,
+            'actor_id' => $actorId ?? ($caller !== null && RequireHumanUser::isPerson($caller) ? (string) $caller->getAuthIdentifier() : null),
             'action' => $action,
             'resource_type' => $resourceType,
             'resource_id' => $resourceId,

@@ -8,7 +8,7 @@ use Tests\Support\SchemaFixtures as Fx;
 // Task P1-03: row-level security as seen by the application role. Rows are seeded by the BYPASSRLS connection;
 // nexus_app reads them back with and without a tenant context. Rules: docs/security/tenant-isolation.md.
 
-const TENANT_TABLES = ['departments', 'positions', 'employees', 'teams', 'team_members', 'invitations', 'invitation_roles', 'tenant_users', 'roles', 'role_permissions', 'user_roles', 'personal_access_tokens'];
+const TENANT_TABLES = ['departments', 'positions', 'employees', 'teams', 'team_members', 'invitations', 'invitation_roles', 'import_jobs', 'tenant_users', 'roles', 'role_permissions', 'user_roles', 'personal_access_tokens'];
 
 /**
  * One row in every tenant table for $tenantId.
@@ -24,6 +24,7 @@ function seedTenantRows(string $tenantId): void
     $membership = Fx::membership($tenantId, $user, 'ACTIVE', $employee);
     $invitation = Fx::invitation($tenantId, $membership);
     Fx::invitationRole($tenantId, $invitation, $role);
+    Fx::importJob($tenantId);
     Fx::db()->table('role_permissions')->insert(['tenant_id' => $tenantId, 'role_id' => $role, 'permission_id' => Fx::permission()]);
     Fx::db()->table('user_roles')->insert(['tenant_id' => $tenantId, 'user_id' => $user, 'role_id' => $role]);
     Fx::integrationToken($tenantId);

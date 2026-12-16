@@ -108,6 +108,20 @@ final class SchemaFixtures
         return $id;
     }
 
+    /**
+     * An import of employees that was asked for and has not started (the status and the mode can be given).
+     */
+    public static function importJob(string $tenantId, string $status = 'PENDING', string $mode = 'COMMIT', ?string $createdBy = null): string
+    {
+        $id = (string) Str::uuid();
+        self::db()->table('import_jobs')->insert([
+            'id' => $id, 'tenant_id' => $tenantId, 'kind' => 'EMPLOYEES', 'mode' => $mode, 'status' => $status,
+            'created_by_user_id' => $createdBy, 'finished_at' => in_array($status, ['SUCCEEDED', 'FAILED'], true) ? now() : null,
+        ]);
+
+        return $id;
+    }
+
     public static function invitationRole(string $tenantId, string $invitationId, string $roleId): void
     {
         self::db()->table('invitation_roles')->insert(['tenant_id' => $tenantId, 'invitation_id' => $invitationId, 'role_id' => $roleId]);

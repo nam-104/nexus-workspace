@@ -94,6 +94,19 @@ final class TenantStorage
     }
 
     /**
+     * Deletes one temporary file of the tenant (an uploaded file that has been dealt with and must not stay on the disk).
+     * True when it was there and is gone.
+     */
+    public function deleteTemporary(string $path): bool
+    {
+        $full = $this->area().self::TEMPORARY.'/'.StoragePath::file($path);
+        $this->guardLocation($full);
+
+        // The disk calls the deletion of a file that is not there a success; this says whether there was a file to delete.
+        return $this->disk()->exists($full) && $this->disk()->delete($full);
+    }
+
+    /**
      * Deletes the tenant's temporary files not modified for at least $olderThanSeconds. Returns how many.
      */
     public function purgeTemporary(int $olderThanSeconds): int

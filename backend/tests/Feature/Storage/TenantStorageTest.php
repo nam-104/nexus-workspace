@@ -77,6 +77,7 @@ it('throws when there is no tenant context', function (Closure $call) {
     'putTemporary' => [fn (TenantStorage $s) => $s->putTemporary('a.txt', 'x')],
     'getTemporary' => [fn (TenantStorage $s) => $s->getTemporary('a.txt')],
     'purgeTemporary' => [fn (TenantStorage $s) => $s->purgeTemporary(0)],
+    'deleteTemporary' => [fn (TenantStorage $s) => $s->deleteTemporary('a.txt')],
 ])->throws(TenantContextNotFoundException::class)->group('tenant', 'sec');
 
 it('refuses a context whose tenant id is not a UUID', function (string $badId) {
@@ -106,6 +107,7 @@ it('refuses every path that could leave the tenant folder, and writes nothing', 
             fn () => $storage->exists($path),
             fn () => $storage->delete($path),
             fn () => $storage->putTemporary($path, 'x'),
+            fn () => $storage->deleteTemporary($path),
         ] as $attempt) {
             expect($attempt)->toThrow(InvalidArgumentException::class);
         }
@@ -224,6 +226,34 @@ it('keeps temporary files apart from normal files and purges only old ones of th
     });
 
     TenantRun::as(STORAGE_TENANT_B, fn () => expect(app(TenantStorage::class)->getTemporary('old.tmp'))->toBe('B old'));
+})->group('tenant', 'sec');
+
+it('deletes one temporary file of the current tenant, and only that one', function () {
+    TenantRun::as(STORAGE_TENANT_A, function () {
+        $storage = app(TenantStorage::class);
+        $storage->put('keep.txt', 'normal');
+        $storage->putTemporary('imports/one.csv', 'salaries');
+        $storage->putTemporary('imports/two.csv', 'more');
+    });
+    TenantRun::as(STORAGE_TENANT_B, fn () => app(TenantStorage::class)->putTemporary('imports/one.csv', 'B salaries'));
+
+    TenantRun::as(STORAGE_TENANT_A, function () {
+        $storage = app(TenantStorage::class);
+
+        expect($storage->deleteTemporary('imports/one.csv'))->toBeTrue()
+            ->and($storage->getTemporary('imports/one.csv'))->toBeNull()
+            ->and(file_exists(ThrowawayDisk::path('tenants/'.STORAGE_TENANT_A.'/_tmp/imports/one.csv')))->toBeFalse()
+            // The other temporary file and the normal one are still there; a file that is gone is not deleted twice.
+            ->and($storage->getTemporary('imports/two.csv'))->toBe('more')
+            ->and($storage->get('keep.txt'))->toBe('normal')
+            ->and($storage->deleteTemporary('imports/one.csv'))->toBeFalse()
+            // A normal file is not a temporary one: the same name in the other area is not reached.
+            ->and($storage->deleteTemporary('keep.txt'))->toBeFalse()
+            ->and($storage->get('keep.txt'))->toBe('normal');
+    });
+
+    // The same name in another tenant's area was not touched.
+    TenantRun::as(STORAGE_TENANT_B, fn () => expect(app(TenantStorage::class)->getTemporary('imports/one.csv'))->toBe('B salaries'));
 })->group('tenant', 'sec');
 
 it('keeps the shared area apart from every tenant', function () {
