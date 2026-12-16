@@ -24,7 +24,9 @@ class IntegrationTokenController
      *
      * For another system (ERP, a script) to call this workspace's API. Needs `X-Tenant-ID` and a signed-in person who
      * holds the `integration_token.manage` permission (the owner, or a role with it). The token belongs to the workspace, not to
-     * you: it keeps working if you leave, while the workspace is active. It works only in this workspace and only
+     * you: it keeps working if you lose a role or are removed from the workspace, while the workspace is active. The one
+     * exception is leaving the company: when the employee record you are linked to becomes `TERMINATED`, the tokens you made
+     * in this workspace are revoked (other people's tokens are not). It works only in this workspace and only
      * for the `abilities` given. The token is shown **only in this answer**.
      *
      * @response 201 {"data": {"id": "0198a1c2-0000-7000-8000-000000000003", "name": "ERP sync", "token": "0198a1c2-0000-7000-8000-000000000003|secret", "token_type": "Bearer", "abilities": ["employees:read"], "expires_at": "2027-11-01T00:00:00+00:00"}}

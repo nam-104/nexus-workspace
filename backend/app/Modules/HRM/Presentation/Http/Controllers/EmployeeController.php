@@ -173,8 +173,14 @@ class EmployeeController
      * Change the status of an employee
      *
      * `ACTIVE`, `LEAVE` or `TERMINATED`, with an optional `reason` that goes to the audit log. The employee has to lie in
-     * the scope of the person's `employee.update`. The status of an employee who already has it is left alone. This does
-     * not touch the person's account or membership (offboarding, P2-07).
+     * the scope of the person's `employee.update`. The status of an employee who already has it is left alone.
+     *
+     * Offboarding: when the employee becomes `TERMINATED`, the member linked to them is suspended in the same step (their
+     * next request in this workspace is refused with `not_a_member`; their account, their device tokens and their other
+     * workspaces are untouched) and the integration tokens that member made in this workspace are revoked. When the
+     * employee comes back (`ACTIVE` or `LEAVE`), a member who was suspended because the employee left is active again;
+     * revoked tokens are not restored, and a member suspended for another reason stays suspended. `LEAVE` does not suspend
+     * anyone. The owner of the workspace cannot be offboarded (409): unlink the member first.
      *
      * @urlParam employee string required The employee id. Example: 0198a1c2-0000-7000-8000-000000000030
      *
@@ -182,6 +188,8 @@ class EmployeeController
      * @response 401 {"error": {"code": "unauthenticated", "message": "Authentication is required."}}
      * @response 403 {"error": {"code": "forbidden", "message": "This action is not permitted."}}
      * @response 404 {"error": {"code": "not_found", "message": "The resource was not found."}}
+     * @response 409 {"error": {"code": "owner_cannot_be_offboarded", "message": "This employee is the owner of the workspace. Unlink the member first, or hand the workspace over."}}
+     * @response 409 {"error": {"code": "employee_status_conflict", "message": "The employee was being linked or unlinked at the same time. Try again."}}
      * @response 422 {"error": {"code": "validation_failed", "message": "The given data was invalid.", "details": {"fields": {"status": ["The selected status is invalid."]}}}}
      */
     public function status(ChangeEmployeeStatusRequest $request, Employee $employee, ManageEmployees $employees, ConfidentialReadAudit $audit): JsonResponse

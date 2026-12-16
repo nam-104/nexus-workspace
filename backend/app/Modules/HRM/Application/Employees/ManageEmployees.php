@@ -7,6 +7,7 @@ use App\Modules\HRM\Infrastructure\Persistence\Models\Employee;
 use App\Shared\Contracts\AuditLogger;
 use App\Shared\Contracts\DepartmentRegistry;
 use App\Shared\Contracts\EmployeeMembership;
+use App\Shared\Contracts\MemberOffboarding;
 use App\Shared\Contracts\PositionRegistry;
 use App\Shared\Exceptions\BusinessException;
 use App\Shared\Support\Normalizers\EmailNormalizer;
@@ -27,6 +28,9 @@ final class ManageEmployees
 
     private const STATUSES = ['ACTIVE', 'LEAVE', 'TERMINATED'];
 
+    /** How many times a status change starts again when the member linked to the employee changed under it. */
+    private const LINK_ATTEMPTS = 3;
+
     private const REDACTED = '[redacted]';
 
     public function __construct(
@@ -34,6 +38,7 @@ final class ManageEmployees
         private readonly DepartmentRegistry $departments,
         private readonly PositionRegistry $positions,
         private readonly EmployeeMembership $memberships,
+        private readonly MemberOffboarding $offboarding,
     ) {}
 
     /**
@@ -99,8 +104,18 @@ final class ManageEmployees
     }
 
     /**
-     * Nothing happens, and nothing is audited, when the employee already has the status. A status change does not touch
-     * the person's account: that belongs to the offboarding of P2-07.
+     * Nothing happens, and nothing is audited, when the employee already has the status.
+     *
+     * Leaving (TERMINATED) takes the linked member out of the workspace in the same transaction: they are suspended and the
+     * integration tokens they made are revoked (MemberOffboarding). Coming back (from TERMINATED to ACTIVE or LEAVE) lets the
+     * member in again if the employee leaving was why they were out. A change between ACTIVE and LEAVE does not touch the
+     * member. If the member cannot be taken out (the owner of the workspace, 409), nothing changes, not even the status.
+     *
+     * The member row is locked before the employee row, as everywhere (EmployeeAccountLink). The member is found first, so
+     * the link is read again once the employee row is locked; if somebody linked or unlinked in between, the change starts
+     * again from the top (the transaction rolled back, nothing held).
+     *
+     * @throws BusinessException invalid_status (422), owner_cannot_be_offboarded (409), employee_status_conflict (409)
      */
     public function changeStatus(Employee $employee, string $status, ?string $reason): Employee
     {
@@ -108,19 +123,43 @@ final class ManageEmployees
             throw new BusinessException('invalid_status', 'The status must be ACTIVE, LEAVE or TERMINATED.', 422);
         }
 
-        return DB::transaction(function () use ($employee, $status, $reason): Employee {
-            if ($employee->status === $status) {
-                return $employee;
+        for ($attempt = 1; $attempt <= self::LINK_ATTEMPTS; $attempt++) {
+            try {
+                return DB::transaction(fn (): Employee => $this->applyStatus($employee, $status, $reason));
+            } catch (LinkChangedWhileLocking) {
+                // The transaction is gone, with its locks: look at the link again.
             }
+        }
 
-            $before = $employee->status;
-            // status is not mass assignable on purpose: it changes here, through this use case, and nowhere else.
-            $employee->forceFill(['status' => $status])->save();
+        throw new BusinessException('employee_status_conflict', 'The employee was being linked or unlinked at the same time. Try again.', 409);
+    }
 
-            $this->audit->record('employee.status_changed', 'employee', $employee->id, ['status' => $before], array_filter(['status' => $status, 'reason' => $reason], fn (?string $v): bool => $v !== null));
+    /** @throws LinkChangedWhileLocking */
+    private function applyStatus(Employee $employee, string $status, ?string $reason): Employee
+    {
+        $memberId = $this->offboarding->lockMemberOf($employee->id);
+        $current = Employee::query()->whereKey($employee->id)->lockForUpdate()->firstOrFail();
+        if ($this->offboarding->linkedMemberId($employee->id) !== $memberId) {
+            throw new LinkChangedWhileLocking;
+        }
 
-            return $employee;
-        });
+        if ($current->status === $status) {
+            return $current;
+        }
+
+        $before = $current->status;
+        // status is not mass assignable on purpose: it changes here, through this use case, and nowhere else.
+        $current->forceFill(['status' => $status])->save();
+
+        $this->audit->record('employee.status_changed', 'employee', $current->id, ['status' => $before], array_filter(['status' => $status, 'reason' => $reason], fn (?string $v): bool => $v !== null));
+
+        if ($status === 'TERMINATED') {
+            $this->offboarding->suspend($current->id);
+        } elseif ($before === 'TERMINATED') {
+            $this->offboarding->reinstate($current->id);
+        }
+
+        return $current;
     }
 
     /**
