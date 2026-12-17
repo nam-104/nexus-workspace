@@ -1,6 +1,10 @@
 # Bằng chứng P2-08 · Import / export nhân viên (CSV)
 
-Trạng thái: **Xong local, chờ CI (17/12/2026).** Làm trên nhánh `feature/p2-08-employee-csv` (chưa push), bốn bước theo [kế hoạch](../../plan/p2-08-employee-csv-ke-hoach.md): 8.1 `09aed8d` (nền tảng CSV), 8.2 `44ce49d` (import), 8.3 `c68dc2d` (export), 8.4 (kiểm thử hợp đồng, bảo mật, ma trận quyền, hiệu năng và tài liệu, commit cuối của nhánh). Mỗi bước đạt toàn bộ Pest và lint trên máy local trước khi commit; CI chạy một lượt khi nhánh được merge vào `main`.
+Trạng thái: **Xong (17/12/2026).** Làm trên nhánh `feature/p2-08-employee-csv`, bốn bước theo [kế hoạch](../../plan/p2-08-employee-csv-ke-hoach.md): 8.1 `09aed8d` (nền tảng CSV), 8.2 `44ce49d` (import), 8.3 `c68dc2d` (export), 8.4 `d41722e` (kiểm thử hợp đồng, bảo mật, ma trận quyền, hiệu năng và tài liệu). Mỗi bước đạt toàn bộ Pest và lint trên máy local trước khi commit; đã merge fast-forward vào `main`.
+
+CI trên `main`:
+- Run `49968254264` (`d41722e`): các job frontend xanh; `Backend` đỏ ở `composer audit --locked` do 27 advisory mới trên 7 gói Composer, không liên quan code P2-08.
+- Run `49974378439` (`a17a252`, `chore(deps)` cập nhật `composer.lock`, `composer.json` giữ nguyên, không gói nào bị lùi phiên bản): `Backend` và `Frontend e2e (real backend)` xanh; `composer audit` báo "No security vulnerability advisories found"; Pest 1915 passed (10162 assertions), khớp máy local.
 
 ## Làm gì
 
@@ -81,4 +85,4 @@ Không có truy vấn theo từng nhân viên: import kiểm và ghi theo lô 50
 ## Việc còn lại
 
 - Giao diện nhân viên và team, có import/export: P2-10.
-- Chờ CI sau khi merge vào `main`; đánh dấu `Xong` khi CI xanh và số test khớp máy local.
+- CI đã xanh và số test khớp máy local (xem đầu tài liệu); P2-08 đóng.
