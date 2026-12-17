@@ -1,4 +1,5 @@
 import { ApiError } from '@/services/http/ApiError'
+import { filenameOf } from '@/services/http/disposition'
 
 // The one way the application talks to the API: same-origin /api/v1 with the Sanctum cookie session.
 //   - writes carry the CSRF token (X-XSRF-TOKEN from the XSRF-TOKEN cookie); a missing cookie is fetched first, and a
@@ -19,6 +20,7 @@ export interface HttpHooks {
 }
 
 export interface RequestOptions {
+  // A FormData goes as it is (multipart, with the boundary the browser writes); anything else goes as JSON.
   body?: unknown
   query?: Record<string, string | number | boolean | null | undefined>
   signal?: AbortSignal
@@ -26,6 +28,14 @@ export interface RequestOptions {
   tenantless?: boolean
   // Runs no hook, so the caller handles the failure itself (the first /me of a page load, a background refresh).
   silent?: boolean
+  // What the caller is ready to read; JSON unless the call is a download.
+  accept?: string
+}
+
+// A file the API answered with, and the name it suggested (from Content-Disposition), when it gave one.
+export interface Download {
+  blob: Blob
+  filename: string | null
 }
 
 export interface HttpClientOptions {
@@ -83,10 +93,12 @@ export function createHttpClient(options: HttpClientOptions = {}) {
   }
 
   function attempt(method: string, path: string, opts: RequestOptions): Promise<Response> {
-    const headers: Record<string, string> = { Accept: 'application/json', 'X-Request-ID': newRequestId() }
+    const headers: Record<string, string> = { Accept: opts.accept ?? 'application/json', 'X-Request-ID': newRequestId() }
     const tenantId = opts.tenantless ? null : hooks.tenantId()
     if (tenantId !== null) headers['X-Tenant-ID'] = tenantId
-    if (opts.body !== undefined) headers['Content-Type'] = 'application/json'
+    const multipart = opts.body instanceof FormData
+    // Never set the type of a multipart body: the browser adds it, with the boundary that separates the parts.
+    if (opts.body !== undefined && !multipart) headers['Content-Type'] = 'application/json'
     if (!SAFE_METHODS.has(method)) {
       const token = xsrfToken()
       if (token !== null) headers['X-XSRF-TOKEN'] = token
@@ -96,7 +108,7 @@ export function createHttpClient(options: HttpClientOptions = {}) {
       headers,
       credentials: 'include',
       signal: opts.signal,
-      body: opts.body === undefined ? undefined : JSON.stringify(opts.body),
+      body: opts.body === undefined ? undefined : multipart ? (opts.body as FormData) : JSON.stringify(opts.body),
     })
   }
 
@@ -137,7 +149,8 @@ export function createHttpClient(options: HttpClientOptions = {}) {
     else if (error.status === 0 || error.status >= 500) hooks.onServerError(error)
   }
 
-  async function request<T>(method: string, path: string, opts: RequestOptions = {}): Promise<T> {
+  // Sends the request and answers with the response of a success; anything else is an ApiError, after the hooks of its kind.
+  async function exchange(method: string, path: string, opts: RequestOptions): Promise<Response> {
     const verb = method.toUpperCase()
     let response: Response
     try {
@@ -154,14 +167,26 @@ export function createHttpClient(options: HttpClientOptions = {}) {
       throw error
     }
 
-    if (response.ok) return (response.status === 204 ? undefined : await response.json()) as T
+    if (response.ok) return response
     const error = await toError(response)
     if (!opts.silent) runHooks(error)
     throw error
   }
 
+  async function request<T>(method: string, path: string, opts: RequestOptions = {}): Promise<T> {
+    const response = await exchange(method, path, opts)
+    return (response.status === 204 ? undefined : await response.json()) as T
+  }
+
+  // A file instead of JSON. A failure is still an ApiError read from the JSON the API sends (a 422 `export_too_large`).
+  async function download(path: string, opts: RequestOptions = {}): Promise<Download> {
+    const response = await exchange('GET', path, { accept: 'text/csv, application/json', ...opts })
+    return { blob: await response.blob(), filename: filenameOf(response.headers.get('Content-Disposition')) }
+  }
+
   return {
     request,
+    download,
     get: <T>(path: string, opts?: RequestOptions) => request<T>('GET', path, opts),
     post: <T>(path: string, body?: unknown, opts?: RequestOptions) => request<T>('POST', path, { ...opts, body }),
     put: <T>(path: string, body?: unknown, opts?: RequestOptions) => request<T>('PUT', path, { ...opts, body }),

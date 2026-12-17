@@ -89,7 +89,7 @@ async function pick(employee: Employee): Promise<void> {
           <div class="break-words font-medium">{{ employee.full_name }}</div>
           <div class="text-sm text-content-muted">{{ employee.employee_code }}</div>
         </div>
-        <BaseButton variant="secondary" size="sm" :disabled="isIn(employee.id)" :loading="busy === employee.id" :aria-label="t('teams.addEmployeeOf', { name: employee.full_name })" @click="pick(employee)">
+        <BaseButton variant="secondary" size="sm" :disabled="isIn(employee.id)" :loading="busy === employee.id" :aria-label="isIn(employee.id) ? t('teams.alreadyInOf', { name: employee.full_name }) : t('teams.addEmployeeOf', { name: employee.full_name })" @click="pick(employee)">
           <UserPlus v-if="!isIn(employee.id)" class="size-4" aria-hidden="true" />
           {{ isIn(employee.id) ? t('teams.alreadyIn') : t('teams.add') }}
         </BaseButton>

@@ -1,5 +1,5 @@
 import { test } from '@playwright/test'
-import { OWNER_EMAIL, OWNER_SLUGS, SOLO_EMAIL, SOLO_SLUG, TEAM, TEAM_OWNER_EMAIL, basePassword, seed, seedTeam, setPasswordByMail } from './support'
+import { DEPT_EMAIL, OWNER_EMAIL, OWNER_SLUGS, SOLO_EMAIL, SOLO_SLUG, TEAM, TEAM_OWNER_EMAIL, basePassword, seed, seedDepartmentMember, seedTeam, setPasswordByMail } from './support'
 
 // Prepares the two accounts every other test signs in with: workspaces through the e2e command, then a password
 // chosen through the real invitation/reset mail (the same path a person takes), so nothing here writes a password.
@@ -16,4 +16,11 @@ test('the team workspace and its members exist, with the password of this run', 
   for (const email of [TEAM_OWNER_EMAIL, ...Object.values(TEAM).map((member) => member.email)]) {
     await setPasswordByMail(page, email, basePassword())
   }
+})
+
+// P2-10: one more member of the team workspace, whose reach (a role of department scope, given by the test) is one department.
+test('the department-scope member exists, with the password of this run', async ({ page }) => {
+  seedTeam()
+  seedDepartmentMember()
+  await setPasswordByMail(page, DEPT_EMAIL, basePassword())
 })

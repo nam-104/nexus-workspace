@@ -482,13 +482,21 @@ describe('TeamsPage: put a member in', () => {
     await settle()
     return page
   }
-  const addButton = (name: string) => dialog()!.querySelector(`button[aria-label="Thêm ${name} vào nhóm"]`) as HTMLButtonElement
+  const addButton = (name: string) => (dialog()!.querySelector(`button[aria-label="Thêm ${name} vào nhóm"]`) ?? dialog()!.querySelector(`button[aria-label="${name}: đã trong nhóm"]`)) as HTMLButtonElement
 
   it('shows the employees, marks the ones already in the team, and lets the others be added', async () => {
     await openPicker()
     expect(addButton('Nguyễn Văn An').disabled).toBe(true)
     expect(addButton('Nguyễn Văn An').textContent).toContain('Đã trong nhóm')
     expect(addButton('Trần Thị Bình').disabled).toBe(false)
+  })
+
+  it('names the locked button with the words it shows (a name that lacks the visible words fails assistive technology)', async () => {
+    await openPicker()
+    const locked = addButton('Nguyễn Văn An')
+    expect(locked.textContent).toContain('Đã trong nhóm')
+    expect((locked.getAttribute('aria-label') ?? '').toLowerCase()).toContain('đã trong nhóm')
+    expect(addButton('Trần Thị Bình').getAttribute('aria-label')).toContain('Thêm')
   })
 
   it('adds the person, says so with both names, and marks them at once', async () => {

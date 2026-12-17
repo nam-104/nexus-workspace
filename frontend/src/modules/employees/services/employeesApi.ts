@@ -1,6 +1,6 @@
-import { http } from '@/services/http'
+import { http, type Download } from '@/services/http'
 import type { Paginated } from '@/types/api'
-import type { Employee, EmployeeBody, EmployeeDetail, EmployeeStatus } from '@/modules/employees/types'
+import type { Employee, EmployeeBody, EmployeeDetail, EmployeeStatus, ImportJob, ImportMode } from '@/modules/employees/types'
 
 // The employee endpoints of the HRM module (docs/architecture/api-conventions.md). Which rows come back is decided by the
 // data scope of the person's `employee.view`, so the screen never filters by who may see what.
@@ -32,5 +32,23 @@ export const employeesApi = {
 
   async remove(id: string): Promise<void> {
     await http.delete<void>(`/employees/${id}`)
+  },
+
+  // The file goes as multipart. `dry_run` checks the whole file and writes nothing; `commit` writes every row or none. The answer
+  // is 202 with the import, which the queue works on: read it with `getImport` until it has ended.
+  async startImport(file: File, mode: ImportMode): Promise<ImportJob> {
+    const body = new FormData()
+    body.append('mode', mode)
+    body.append('file', file)
+    return (await http.post<{ data: ImportJob }>('/employees/imports', body)).data
+  },
+
+  async getImport(id: string): Promise<ImportJob> {
+    return (await http.get<{ data: ImportJob }>(`/employees/imports/${id}`)).data
+  },
+
+  // The employees of the list as a CSV file: the filters and the sort are the list's, the page is not (the whole result goes).
+  exportCsv(params: Record<string, string | number>): Promise<Download> {
+    return http.download('/employees/export', { query: params })
   },
 }

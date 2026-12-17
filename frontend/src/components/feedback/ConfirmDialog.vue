@@ -3,7 +3,9 @@ import { ref } from 'vue'
 import { AlertDialogContent, AlertDialogDescription, AlertDialogOverlay, AlertDialogPortal, AlertDialogRoot, AlertDialogTitle } from 'reka-ui'
 import BaseButton from '@/components/ui/BaseButton.vue'
 
-// Replaces window.confirm(). An alert dialog: the safe answer (cancel) takes the focus, Escape cancels, and a click on
+// Replaces window.confirm(). It sits above every other dialog and drawer (z-70 over their z-50, and over the toasts' z-60): a
+// question asked from inside a dialog (taking a person out of a team) would otherwise be covered by that dialog's own backdrop and
+// could not be answered. An alert dialog: the safe answer (cancel) takes the focus, Escape cancels, and a click on
 // the backdrop does not dismiss it, so an action is never confirmed or dropped by accident.
 withDefaults(
   defineProps<{
@@ -31,9 +33,9 @@ function focusCancel(event: Event): void {
 <template>
   <AlertDialogRoot :open="open" @update:open="(value) => !value && emit('cancel')">
     <AlertDialogPortal>
-      <AlertDialogOverlay class="fixed inset-0 z-50 bg-overlay" />
+      <AlertDialogOverlay class="fixed inset-0 z-70 bg-overlay" />
       <AlertDialogContent
-        class="fixed top-1/2 left-1/2 z-50 flex w-[calc(100%-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2 flex-col gap-4 rounded-xl border border-line bg-surface-raised p-5 text-content shadow-lg"
+        class="fixed top-1/2 left-1/2 z-70 flex w-[calc(100%-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2 flex-col gap-4 rounded-xl border border-line bg-surface-raised p-5 text-content shadow-lg"
         v-bind="message ? {} : { 'aria-describedby': undefined }"
         @open-auto-focus="focusCancel"
       >

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
-import { ArrowRightLeft, Ellipsis, Eye, Pencil, Plus, RotateCcw, Trash2 } from 'lucide-vue-next'
+import { ArrowRightLeft, Download, Ellipsis, Eye, Pencil, Plus, RotateCcw, Trash2, Upload } from 'lucide-vue-next'
 import { useI18n } from 'vue-i18n'
 import { useQueryClient } from '@tanstack/vue-query'
 import { useRouter } from 'vue-router'
@@ -18,6 +18,7 @@ import { usePermission } from '@/composables/usePermission'
 import { useTableQuery } from '@/composables/useTableQuery'
 import { useToast } from '@/composables/useToast'
 import EmployeeDrawer from '@/modules/employees/components/EmployeeDrawer.vue'
+import EmployeeImportDialog from '@/modules/employees/components/EmployeeImportDialog.vue'
 import EmployeeStatusDialog from '@/modules/employees/components/EmployeeStatusDialog.vue'
 import { useEmployeeList, useEmployeeMutations } from '@/modules/employees/composables/useEmployees'
 import { employeeErrorMessage } from '@/modules/employees/employeeErrors'
@@ -29,6 +30,7 @@ import { isApiError } from '@/services/http'
 import type { TableColumn } from '@/types/table'
 import { statusVariant } from '@/types/status'
 import { formatDate } from '@/utils/formatDate'
+import { saveFile } from '@/utils/saveFile'
 
 // The employees the person may see (the API narrows the list to the data scope of `employee.view`). Page, size, sort, the
 // search text (`filter[q]`: name, code and email) and the filters live in the URL, so F5 and a shared link keep them.
@@ -44,7 +46,7 @@ const query = useTableQuery({
   defaultSort: 'full_name',
 })
 const list = useEmployeeList(query.apiParams)
-const { remove } = useEmployeeMutations()
+const { remove, exportCsv } = useEmployeeMutations()
 
 const rows = computed(() => list.data.value?.data ?? [])
 const total = computed(() => list.data.value?.meta.total ?? 0)
@@ -66,6 +68,9 @@ const positionName = (employee: Employee): string | null => positionNames.value.
 const canCreate = computed(() => permission.can('employee.create'))
 const canUpdate = computed(() => permission.can('employee.update'))
 const canDelete = computed(() => permission.can('employee.delete'))
+// Import creates employees (so it needs employee.create as well); export holds what the list holds (employee.view, the page's own).
+const canImport = computed(() => permission.can('employee.import') && permission.can('employee.create'))
+const canExport = computed(() => permission.can('employee.export'))
 
 const ALL = '__all__'
 const INDENT = '  '
@@ -106,8 +111,9 @@ function resetFilters(): void {
 
 const hasActions = computed(() => canUpdate.value || canDelete.value || rows.value.length > 0)
 const columns = computed<TableColumn[]>(() => [
+  // The name stays in view while the table is scrolled sideways on a phone, so a row is never a set of cells with no name.
+  { key: 'full_name', label: t('employees.colName'), sortable: true, rowHeader: true, sticky: true },
   { key: 'employee_code', label: t('employees.colCode'), sortable: true },
-  { key: 'full_name', label: t('employees.colName'), sortable: true, rowHeader: true },
   { key: 'department_id', label: t('employees.colDepartment') },
   { key: 'position_id', label: t('employees.colPosition') },
   { key: 'status', label: t('employees.colStatus') },
@@ -173,6 +179,27 @@ async function askRemove(employee: Employee): Promise<void> {
   }
 }
 
+const importOpen = ref(false)
+
+// The file holds what the list holds: the same filters and sort, not the page (the whole result goes, up to the server's ceiling).
+async function exportFile(): Promise<void> {
+  if (exportCsv.isPending.value) return
+  const params = Object.fromEntries(Object.entries(query.apiParams.value).filter(([name]) => name !== 'page' && name !== 'per_page'))
+  try {
+    const file = await exportCsv.mutateAsync(params)
+    saveFile(file.blob, file.filename ?? 'employees.csv')
+    toast.success(t('employees.exported'))
+  } catch (error) {
+    if (!isApiError(error)) throw error
+    if (error.code === 'export_too_large') {
+      const count = Number(error.details.count)
+      const limit = Number(error.details.limit)
+      toast.error(t('employees.exportTooLarge', { count: Number.isFinite(count) ? count.toLocaleString('vi-VN') : '?', limit: Number.isFinite(limit) ? limit.toLocaleString('vi-VN') : '?' }))
+    } else if (error.status === 422 || error.status === 409) toast.error(t('employees.errorGeneric'))
+    // 401, a plain 403, 429, server trouble and a lost network were already announced by the shared hooks.
+  }
+}
+
 function statusSaved(name: string, status: string): void {
   toast.success(t('employees.statusChanged', { name, status: t(`status.${status}`) }))
 }
@@ -181,6 +208,14 @@ function statusSaved(name: string, status: string): void {
 <template>
   <PageHeader :description="t('employees.subtitle')">
     <template #actions>
+      <BaseButton v-if="canImport" variant="secondary" @click="importOpen = true">
+        <Upload class="size-4" aria-hidden="true" />
+        {{ t('employees.import') }}
+      </BaseButton>
+      <BaseButton v-if="canExport" variant="secondary" :loading="exportCsv.isPending.value" @click="exportFile">
+        <Download class="size-4" aria-hidden="true" />
+        {{ t('employees.export') }}
+      </BaseButton>
       <BaseButton v-if="canCreate" @click="router.push({ name: 'employee-new' })">
         <Plus class="size-4" aria-hidden="true" />
         {{ t('employees.create') }}
@@ -245,5 +280,6 @@ function statusSaved(name: string, status: string): void {
   />
 
   <EmployeeDrawer v-if="viewing" v-model:open="viewOpen" :employee="viewing" :department-name="departmentName(viewing)" :position-name="positionName(viewing)" @edit="startEdit" />
+  <EmployeeImportDialog v-if="canImport" v-model:open="importOpen" />
   <EmployeeStatusDialog v-if="statusFor" v-model:open="statusOpen" :employee="statusFor" @saved="statusSaved" />
 </template>

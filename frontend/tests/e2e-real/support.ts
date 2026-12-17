@@ -118,3 +118,38 @@ export async function signIn(page: Page, email: string, password: string, path =
 
 export const workspaceName = (slug: string): string => `E2E ${slug}`
 export const greeting = (slug: string): string => `Chào mừng đến ${workspaceName(slug)}`
+
+// P2-10: a member who holds a role of department scope, to look at the list as someone whose reach is one department.
+export const DEPT_EMAIL = 'dept@e2e.test'
+export const seedDepartmentMember = (): string => artisan('e2e:seed', TEAM_OWNER_EMAIL, TEAM_SLUG, `--member=${DEPT_EMAIL}:member`)
+
+// Sanctum treats a request as the application's own (cookie session) only when it names the application as its origin, as a
+// browser always does and a bare HTTP client does not.
+const ORIGIN = 'http://localhost:5173'
+
+export interface ApiAnswer {
+  status: number
+  body: any // eslint-disable-line @typescript-eslint/no-explicit-any -- the shape is the test's to check, call by call
+}
+
+// Asks the API from inside the signed-in browser session, as the person of the page is allowed to: the same cookies, the
+// workspace of the page and the CSRF token the application would send. Used to prepare and to clean up data that the
+// screens under test are then looked at with; what a test checks is done on the screen.
+export function apiOf(page: Page) {
+  async function call(method: string, path: string, data?: unknown): Promise<ApiAnswer> {
+    const tenant = await page.evaluate(() => sessionStorage.getItem('nexus.tenant'))
+    const cookies = await page.context().cookies()
+    const xsrf = decodeURIComponent(cookies.find((cookie) => cookie.name === 'XSRF-TOKEN')?.value ?? '')
+    const response = await page.request.fetch(`/api/v1${path}`, { method, data, headers: { Accept: 'application/json', Origin: ORIGIN, Referer: `${ORIGIN}/`, 'X-Tenant-ID': tenant ?? '', 'X-XSRF-TOKEN': xsrf } })
+    const text = await response.text()
+    return { status: response.status(), body: text === '' ? null : JSON.parse(text) }
+  }
+  return {
+    get: (path: string) => call('GET', path),
+    post: (path: string, data?: unknown) => call('POST', path, data),
+    put: (path: string, data?: unknown) => call('PUT', path, data),
+    patch: (path: string, data?: unknown) => call('PATCH', path, data),
+    delete: (path: string) => call('DELETE', path),
+  }
+}
+export type Api = ReturnType<typeof apiOf>

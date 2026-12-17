@@ -41,6 +41,29 @@ describe('employeesApi', () => {
     expect(post.mock.calls[1]).toEqual(['/employees/e-an/status', { status: 'ACTIVE' }])
   })
 
+  it('uploads an import as multipart with the mode and the file, and hands back the data', async () => {
+    const post = vi.spyOn(http, 'post').mockResolvedValue({ data: { id: 'job-1', status: 'PENDING' } })
+    const file = new File(['a,b'], 'staff.csv', { type: 'text/csv' })
+    expect(await employeesApi.startImport(file, 'dry_run')).toEqual({ id: 'job-1', status: 'PENDING' })
+    expect(post.mock.calls[0]?.[0]).toBe('/employees/imports')
+    const body = post.mock.calls[0]?.[1] as FormData
+    expect(body).toBeInstanceOf(FormData)
+    expect(body.get('mode')).toBe('dry_run')
+    expect((body.get('file') as File).name).toBe('staff.csv')
+  })
+
+  it('reads an import by id', async () => {
+    const get = vi.spyOn(http, 'get').mockResolvedValue({ data: { id: 'job-1', status: 'RUNNING' } })
+    expect(await employeesApi.getImport('job-1')).toEqual({ id: 'job-1', status: 'RUNNING' })
+    expect(get.mock.calls[0]?.[0]).toBe('/employees/imports/job-1')
+  })
+
+  it('exports with the parameters it is given, as a download', async () => {
+    const download = vi.spyOn(http, 'download').mockResolvedValue({ blob: new Blob(['a']), filename: 'employees.csv' })
+    await employeesApi.exportCsv({ 'filter[status]': 'ACTIVE', sort: 'employee_code' })
+    expect(download.mock.calls[0]).toEqual(['/employees/export', { query: { 'filter[status]': 'ACTIVE', sort: 'employee_code' } }])
+  })
+
   it('deletes by id', async () => {
     const remove = vi.spyOn(http, 'delete').mockResolvedValue(undefined)
     await employeesApi.remove('e-an')

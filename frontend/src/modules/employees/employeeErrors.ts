@@ -13,6 +13,14 @@ const KEYS: Record<string, string> = {
   owner_cannot_be_offboarded: 'employees.errorOwnerCannotLeave',
   employee_status_conflict: 'employees.errorStatusConflict',
   employee_linked_to_member: 'employees.errorLinkedToMember',
+  import_in_progress: 'employees.importInProgress',
+  csv_too_large: 'employees.importTooLarge',
+  csv_too_many_rows: 'employees.importTooManyRows',
+  csv_not_utf8: 'employees.importNotUtf8',
+  csv_binary: 'employees.importBinary',
+  csv_empty: 'employees.importEmpty',
+  csv_no_rows: 'employees.importNoRows',
+  csv_bad_header: 'employees.importBadHeader',
 }
 
 export function employeeErrorMessage(error: unknown, t: Translate): string | null {
