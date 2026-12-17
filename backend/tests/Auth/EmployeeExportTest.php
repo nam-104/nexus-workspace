@@ -321,3 +321,27 @@ it('reads a long list in chunks, with a few queries and not one for every employ
         ->and(count(array_unique($codes)))->toBe(1307)
         ->and($queries)->toBeLessThan(60);
 })->group('auth', 'tenant', 'perf');
+
+it('exports ten thousand employees, confidential columns included, with a few dozen queries and not one for every employee', function () {
+    $w = exportWorld(EXPORT_BASE_GRANTS + ['employee.salary.view' => 'TENANT', 'employee.personal_data.view' => 'TENANT']);
+    $rows = array_map(fn (int $n): array => [
+        'id' => (string) Str::uuid(), 'tenant_id' => $w['tenant'], 'department_id' => $n % 2 === 0 ? $w['dept']['SALES'] : $w['dept']['NORTH'],
+        'employee_code' => sprintf('BIG-%05d', $n), 'full_name' => sprintf('Big %05d', $n), 'email' => "big-{$n}@example.test",
+    ], range(1, 9993));
+    foreach (array_chunk($rows, 500) as $chunk) {
+        Fx::db()->table('employees')->insert($chunk);
+    }
+
+    $queries = 0;
+    DB::listen(function (QueryExecuted $query) use (&$queries): void {
+        $queries++;
+    });
+    $started = microtime(true);
+    $response = exportGet($w)->assertOk();
+    $seconds = microtime(true) - $started;
+
+    expect(exportTable($response))->toHaveCount(10000)
+        ->and($queries)->toBeLessThan(100)
+        ->and($seconds)->toBeLessThan(30)
+        ->and(exportAudit($w['tenant'], 'employee.exported'))->toHaveCount(1);
+})->group('auth', 'tenant', 'perf');

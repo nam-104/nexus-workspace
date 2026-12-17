@@ -1,12 +1,15 @@
 <?php
 
 use App\Modules\Identity\Infrastructure\Persistence\Models\User;
+use App\Shared\Support\Csv\CsvLimits;
+use App\Shared\Support\Csv\CsvReader;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use Symfony\Component\HttpFoundation\Response;
 use Tests\Support\Http;
 use Tests\Support\SchemaFixtures as Fx;
 use Tests\Support\ScopeFixtures;
+use Tests\Support\ThrowawayDisk;
 
 // Task P1-16 (step 16.2): the attacks of the Gate, played over real HTTP by a signed-in member of one workspace
 // against another: a forged tenant header, ids of another workspace in a body, SQL in the header and in list
@@ -657,4 +660,175 @@ it('treats SQL in the status and in the reason as plain text, and takes no id or
         ->and(attackMemberState($world['b'], (string) $world['bMember']->id))->toBe(['status' => 'ACTIVE', 'reason' => null])
         ->and(Fx::db()->table('employees')->where('id', $target['employee'])->value('status'))->toBe('ACTIVE')
         ->and(Fx::db()->table('personal_access_tokens')->where('id', $target['token'])->exists())->toBeTrue();
+})->group('sec', 'tenant');
+
+// --- Employee import and export (task P2-08, step 8.4) -----------------------------------------------------------
+
+/**
+ * A file for an import, sent as a browser does.
+ *
+ * @param  array<string, string>  $headers
+ * @return TestResponse<Response>
+ */
+function attackImport(array $headers, string $content, string $filename = 'employees.csv'): TestResponse
+{
+    return Http::upload('/api/v1/employees/imports', $headers, ['mode' => 'commit'], $content, $filename);
+}
+
+/**
+ * @param  array<string, string>  $grants  permission => scope
+ * @return array<string, string> the headers of a person of the workspace who holds exactly these grants
+ */
+function attackPerson(string $tenant, array $grants): array
+{
+    return ['Authorization' => 'Bearer '.ScopeFixtures::token(ScopeFixtures::person($tenant, null, $grants)), 'X-Tenant-ID' => $tenant];
+}
+
+/**
+ * What an import or an export must never change or leave behind.
+ *
+ * @return array<string, int>
+ */
+function attackImportState(): array
+{
+    return [
+        'employees' => Fx::db()->table('employees')->count(),
+        'import_jobs' => Fx::db()->table('import_jobs')->count(),
+        'files' => count(array_filter(ThrowawayDisk::tree(), fn (string $path): bool => str_contains($path, '/_tmp/imports/') && str_ends_with($path, '.csv'))),
+    ];
+}
+
+it('refuses a forged tenant header on the import and the export of employees, and an import of another workspace is not found', function () {
+    ThrowawayDisk::create();
+
+    try {
+        $world = attackWorld();
+        $forged = ['Authorization' => $world['headers']['Authorization'], 'X-Tenant-ID' => $world['b']];
+        $theirs = Fx::importJob($world['b'], 'SUCCEEDED');
+        Fx::employee($world['b'], 'E-B-SECRET');
+        $before = attackImportState();
+
+        attackImport($forged, "employee_code,full_name,email\r\nF-1,Jane,f1@example.test\r\n")->assertForbidden()->assertJsonPath('error.code', 'not_a_member');
+        attack('GET', '/api/v1/employees/export', $forged)->assertForbidden()->assertJsonPath('error.code', 'not_a_member');
+        attack('GET', "/api/v1/employees/imports/{$theirs}", $forged)->assertForbidden()->assertJsonPath('error.code', 'not_a_member');
+        // The id of an import of another workspace, asked from one's own workspace, is not found.
+        attack('GET', "/api/v1/employees/imports/{$theirs}", $world['headers'])->assertNotFound();
+
+        expect(attackImportState())->toBe($before);
+    } finally {
+        ThrowawayDisk::destroy();
+    }
+})->group('sec', 'tenant');
+
+it('never exports an employee of another workspace, whatever the filters say, and takes SQL for text', function (string $query) {
+    $world = attackWorld();
+    $other = Fx::department($world['b'], 'B-SECRET-DEPT');
+    $secret = Fx::employee($world['b'], 'E-B-SECRET', $other);
+    Fx::db()->table('employees')->where('id', $secret)->update(['full_name' => ATTACK_SECRET, 'email' => 'b-secret@example.test']);
+    Fx::employee($world['a'], 'E-A-ONE');
+    $before = attackFingerprint();
+
+    $response = attack('GET', '/api/v1/employees/export'.str_replace('{B}', $other, $query), $world['headers']);
+
+    expect($response->getStatusCode())->toBeIn([200, 422])
+        ->and((string) $response->getContent())->not->toContain(ATTACK_SECRET)
+        ->and((string) $response->getContent())->not->toContain('E-B-SECRET')
+        ->and((string) $response->getContent())->not->toContain('b-secret@')
+        ->and(attackFingerprint())->toBe($before)
+        ->and(Fx::db()->table('employees')->count())->toBe(2);
+})->with([
+    'no filter' => [''],
+    'the department of the other workspace' => ['?filter[department_id]={B}'],
+    'a search for its name' => ['?filter[q]='.ATTACK_SECRET],
+    'SQL in the search' => ["?filter[q]=' OR 1=1; DROP TABLE employees;--"],
+    'SQL in the filters' => ["?filter[status]=' OR '1'='1&filter[position_id]=1;DROP TABLE employees"],
+    'SQL in the order' => ['?sort=full_name;DROP TABLE employees'],
+])->group('sec', 'tenant');
+
+it('puts a quote in front of everything that a spreadsheet would run, in the name and in the phone of an employee', function () {
+    $world = attackWorld();
+    $payloads = ['=cmd|\' /C calc\'!A0', '+SUM(1+1)*cmd|\' /C calc\'!A0', '-2+3+cmd|\' /C calc\'!A0', '@SUM(1+1)*cmd', "\t=1+1", "\r=1+1"];
+    foreach ($payloads as $n => $payload) {
+        $id = Fx::employee($world['a'], "E-A-INJ-{$n}");
+        Fx::db()->table('employees')->where('id', $id)->update(['full_name' => $payload, 'phone' => $payload]);
+    }
+
+    $document = CsvReader::read((string) attack('GET', '/api/v1/employees/export?sort=employee_code', $world['headers'])->assertOk()->getContent(), CsvLimits::fromConfig());
+
+    $names = array_column($document->rows, (int) array_search('full_name', $document->headers, true));
+    $phones = array_column($document->rows, (int) array_search('phone', $document->headers, true));
+    expect($names)->toHaveCount(6)->and($phones)->toHaveCount(6);
+    foreach ([...$names, ...$phones] as $cell) {
+        expect($cell)->toStartWith("'")->and(in_array($cell[1], ['=', '+', '-', '@', "\t", "\r"], true))->toBeTrue();
+    }
+})->group('sec', 'tenant');
+
+it('refuses a file with a confidential column that the person has no .update for, whichever column is stuffed in, and writes nothing', function (array $grants, string $header, string $row, array $groups) {
+    ThrowawayDisk::create();
+
+    try {
+        $world = attackWorld();
+        $person = attackPerson($world['a'], ['employee.import' => 'TENANT', 'employee.create' => 'TENANT'] + $grants);
+        $before = attackImportState();
+
+        $refused = attackImport($person, "employee_code,full_name,email,{$header}\r\nS-1,Jane,s1@example.test,{$row}\r\n")->assertForbidden();
+
+        expect($refused->json('error.code'))->toBe('import_columns_forbidden')
+            ->and($refused->json('error.details.groups'))->toEqualCanonicalizing($groups)
+            ->and(attackImportState())->toBe($before)
+            ->and($refused->getContent())->not->toContain('15000000')
+            ->and($refused->getContent())->not->toContain('079201003456');
+    } finally {
+        ThrowawayDisk::destroy();
+    }
+})->with([
+    'salary with no right at all' => [[], 'salary', '15000000', ['salary']],
+    'every group with no right at all' => [[], 'salary,contract_type,national_id', '15000000,PERMANENT,079201003456', ['salary', 'contract', 'personal_data']],
+    'the right to read, not to write' => [['employee.salary.view' => 'TENANT'], 'salary', '15000000', ['salary']],
+    'the right for one group only' => [['employee.salary.update' => 'TENANT'], 'salary,national_id', '15000000,079201003456', ['personal_data']],
+])->group('sec', 'tenant');
+
+it('refuses a file that is not a UTF-8 text file, whatever it is called, and keeps nothing of it', function (string $content, string $filename) {
+    ThrowawayDisk::create();
+
+    try {
+        $world = attackWorld();
+        $before = attackImportState();
+
+        $refused = attackImport($world['headers'], $content, $filename)->assertUnprocessable();
+
+        expect($refused->json('error.code'))->toStartWith('csv_')
+            ->and(attackImportState())->toBe($before);
+    } finally {
+        ThrowawayDisk::destroy();
+    }
+})->with([
+    'Latin-1' => ["employee_code,full_name,email\r\nL-1,Jos\xE9,l1@example.test\r\n", 'employees.csv'],
+    'UTF-16' => ["\xFF\xFEe\0m\0p\0l\0o\0y\0e\0e\0", 'employees.csv'],
+    'a PNG named .csv' => ["\x89PNG\r\n\x1A\n\0\0\0\rIHDR", 'employees.csv'],
+    'null bytes in a text file' => ["employee_code,full_name,email\r\nN-1,Jane\0Doe,n1@example.test\r\n", 'employees.csv'],
+    'an Excel file named .csv' => ["PK\x03\x04\x14\0\x06\0\x08\0\0\0!\0\xB5\x1C\0\0\0\x0B\0\0", 'employees.csv'],
+    'Latin-1 named .png' => ["employee_code,full_name,email\r\nP-1,Jos\xE9,p1@example.test\r\n", 'employees.png'],
+])->group('sec', 'tenant');
+
+it('does not let a file name a department of another workspace, and does not say what is there', function () {
+    ThrowawayDisk::create();
+
+    try {
+        $world = attackWorld();
+        Fx::department($world['b'], 'B-SECRET-DEPT');
+        $before = attackImportState();
+
+        $accepted = attackImport($world['headers'], "employee_code,full_name,email,department_code\r\nD-1,Jane,d1@example.test,B-SECRET-DEPT\r\n")->assertStatus(202);
+        $report = attack('GET', '/api/v1/employees/imports/'.$accepted->json('data.id'), $world['headers'])->assertOk();
+
+        expect($report->json('data.status'))->toBe('FAILED')
+            ->and($report->json('data.errors'))->toHaveCount(1)
+            ->and($report->json('data.errors.0.column'))->toBe('department_code')
+            ->and(Fx::db()->table('employees')->count())->toBe($before['employees'])
+            ->and(json_encode($report->json()))->not->toContain('B-SECRET-DEPT')
+            ->and(attackImportState()['files'])->toBe($before['files']);
+    } finally {
+        ThrowawayDisk::destroy();
+    }
 })->group('sec', 'tenant');

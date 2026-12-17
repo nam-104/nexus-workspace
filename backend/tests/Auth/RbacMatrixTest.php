@@ -12,6 +12,7 @@ use Tests\Support\Http;
 use Tests\Support\SchemaFixtures as Fx;
 use Tests\Support\ScopeFixtures;
 use Tests\Support\TenantRun;
+use Tests\Support\ThrowawayDisk;
 
 // Task P1-10 (step 10.7): the role x permission matrix. What each kind of person may do is written out by hand below,
 // never computed from the catalog or the default grants, so a change of a default or a wrong check turns a cell red.
@@ -146,6 +147,84 @@ it('lets each kind of person through exactly the routes of the permissions they 
 
     expect($wrong)->toBe([]);
 })->with(['owner', 'admin', 'member', 'custom role', 'no role'])->group('auth', 'rbac', 'sec');
+
+/**
+ * The real routes of the import and the export of employees, each by the pair of permissions it needs: importing needs
+ * employee.import and employee.create, reading an import employee.import, exporting employee.export and employee.view.
+ * What each answer is, by hand: [export, start an import, read an import].
+ */
+it('lets each kind of person through the routes of the import and the export by the pair of permissions they hold', function (string $who, int $export, int $start, int $read) {
+    ThrowawayDisk::create();
+
+    try {
+        $tenant = matrixWorkspace();
+        [, $token] = match ($who) {
+            'owner' => matrixPerson($tenant, owner: true),
+            'admin' => matrixPerson($tenant, ['admin']),
+            'member' => matrixPerson($tenant, ['member']),
+            'import only' => matrixPerson($tenant, grants: ['employee.import' => 'TENANT']),
+            'create only' => matrixPerson($tenant, grants: ['employee.create' => 'TENANT']),
+            'import and create' => matrixPerson($tenant, grants: ['employee.import' => 'TENANT', 'employee.create' => 'TENANT']),
+            'export only' => matrixPerson($tenant, grants: ['employee.export' => 'TENANT']),
+            'view only' => matrixPerson($tenant, grants: ['employee.view' => 'TENANT']),
+            'export and view' => matrixPerson($tenant, grants: ['employee.export' => 'TENANT', 'employee.view' => 'TENANT']),
+            'export and view, import without create' => matrixPerson($tenant, grants: ['employee.export' => 'TENANT', 'employee.view' => 'TENANT', 'employee.import' => 'OWN']),
+            default => matrixPerson($tenant), // no role
+        };
+        $import = Fx::importJob($tenant, 'SUCCEEDED');
+        $headers = ['Authorization' => 'Bearer '.$token, 'X-Tenant-ID' => $tenant];
+        $file = "employee_code,full_name,email\r\nM-1,Jane Doe,m1@example.test\r\n";
+
+        $answers = [
+            'export' => Http::send('GET', '/api/v1/employees/export', $headers)->getStatusCode(),
+            'start' => Http::upload('/api/v1/employees/imports', $headers, ['mode' => 'dry_run'], $file)->getStatusCode(),
+            'read' => Http::send('GET', "/api/v1/employees/imports/{$import}", $headers)->getStatusCode(),
+        ];
+
+        expect($answers)->toBe(['export' => $export, 'start' => $start, 'read' => $read]);
+    } finally {
+        ThrowawayDisk::destroy();
+    }
+})->with([
+    'owner' => ['owner', 200, 202, 200],
+    'admin' => ['admin', 200, 202, 200],
+    'member' => ['member', 403, 403, 403],
+    'import only' => ['import only', 403, 403, 200],
+    'create only' => ['create only', 403, 403, 403],
+    'import and create' => ['import and create', 403, 202, 200],
+    'export only' => ['export only', 403, 403, 403],
+    'view only' => ['view only', 403, 403, 403],
+    'export and view' => ['export and view', 200, 403, 403],
+    'export and view, import without create' => ['export and view, import without create', 200, 403, 200],
+    'no role' => ['no role', 403, 403, 403],
+])->group('auth', 'rbac', 'sec');
+
+// An integration token is refused twice: by the "human" middleware and by the permission check, which a token never passes.
+// Either alone is enough, so this checks the answer, not which of the two gave it.
+it('answers 401 to nobody and 403 to an integration token on the routes of the import and the export', function () {
+    ThrowawayDisk::create();
+
+    try {
+        $tenant = matrixWorkspace();
+        $import = Fx::importJob($tenant, 'SUCCEEDED');
+        $secret = Fx::integrationToken($tenant, 'ERP', null, 's3cret').'|s3cret';
+        $integration = ['Authorization' => 'Bearer '.$secret, 'X-Tenant-ID' => $tenant];
+        $nobody = ['X-Tenant-ID' => $tenant];
+        $file = "employee_code,full_name,email\r\nM-1,Jane Doe,m1@example.test\r\n";
+
+        $answers = [];
+        foreach (['nobody' => [$nobody, 401], 'integration token' => [$integration, 403]] as $who => [$headers, $expected]) {
+            $answers["{$who} export"] = [Http::send('GET', '/api/v1/employees/export', $headers)->getStatusCode(), $expected];
+            $answers["{$who} start"] = [Http::upload('/api/v1/employees/imports', $headers, ['mode' => 'commit'], $file)->getStatusCode(), $expected];
+            $answers["{$who} read"] = [Http::send('GET', "/api/v1/employees/imports/{$import}", $headers)->getStatusCode(), $expected];
+        }
+
+        expect(array_filter($answers, fn (array $pair): bool => $pair[0] !== $pair[1]))->toBe([])
+            ->and(Fx::db()->table('import_jobs')->where('tenant_id', $tenant)->count())->toBe(1);
+    } finally {
+        ThrowawayDisk::destroy();
+    }
+})->group('auth', 'rbac', 'sec');
 
 it('counts the matrix: 38 for the owner, 32 for an admin, 6 for a member, 5 for the custom role', function () {
     expect(count(MATRIX_PERMISSIONS))->toBe(38)
