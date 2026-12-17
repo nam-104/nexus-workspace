@@ -5,10 +5,12 @@ import { positionsApi } from '@/modules/organization/services/positionsApi'
 // What the position screens read and change, kept by Vue Query under ['positions', ...] (forgotten with the workspace, see setupHttp).
 const POSITIONS = 'positions'
 
-export function usePositionList(params: MaybeRefOrGetter<Record<string, string | number>>) {
+// `enabled` false does not ask at all (for a person who may not view positions, so no 403 is provoked).
+export function usePositionList(params: MaybeRefOrGetter<Record<string, string | number>>, enabled: MaybeRefOrGetter<boolean> = true) {
   return useQuery({
     queryKey: computed(() => [POSITIONS, 'list', toValue(params)]),
     queryFn: () => positionsApi.list(toValue(params)),
+    enabled: () => toValue(enabled),
     // The previous page stays on screen (dimmed) while the next one loads.
     placeholderData: keepPreviousData,
   })

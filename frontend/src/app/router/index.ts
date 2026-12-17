@@ -16,6 +16,12 @@ const routes: RouteRecordRaw[] = [
     meta: { layout: 'app', permission: 'member.view', titleKey: 'members.title' },
   },
   {
+    path: '/employees',
+    name: 'employees',
+    component: () => import('@/modules/employees/pages/EmployeesPage.vue'),
+    meta: { layout: 'app', permission: 'employee.view', titleKey: 'employees.title', breadcrumb: [{ labelKey: 'menu.hr' }] },
+  },
+  {
     path: '/organization/departments',
     name: 'departments',
     component: () => import('@/modules/organization/pages/DepartmentsPage.vue'),

@@ -1,12 +1,14 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query'
+import { toValue, type MaybeRefOrGetter } from 'vue'
 import { departmentsApi } from '@/modules/organization/services/departmentsApi'
 
 // What the department screens read and change, kept by Vue Query under ['departments', ...] (forgotten with the workspace,
 // see setupHttp).
 const DEPARTMENTS = 'departments'
 
-export function useDepartmentTree() {
-  return useQuery({ queryKey: [DEPARTMENTS, 'tree'], queryFn: () => departmentsApi.tree() })
+// `enabled` false does not ask at all (for a person who may not view departments, so no 403 is provoked).
+export function useDepartmentTree(enabled: MaybeRefOrGetter<boolean> = true) {
+  return useQuery({ queryKey: [DEPARTMENTS, 'tree'], queryFn: () => departmentsApi.tree(), enabled: () => toValue(enabled) })
 }
 
 export function useDepartmentMutations() {

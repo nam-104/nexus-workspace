@@ -53,6 +53,14 @@ describe('route layouts', () => {
     expect(APP_MENU.find((entry) => entry.to === '/settings')?.permission).toBe('workspace.view')
   })
 
+  it('asks employee.view for the employee list and for its menu entry alike, under the Nhân sự group', () => {
+    expect(metaOf('employees').permission).toBe('employee.view')
+    expect(metaOf('employees').layout).toBe('app')
+    const group = APP_MENU.find((entry) => entry.key === 'hr')
+    expect(group?.to).toBeUndefined()
+    expect(group?.children?.find((entry) => entry.to === '/employees')?.permission).toBe('employee.view')
+  })
+
   it('answers a page whose code cannot be loaded with the error page', async () => {
     const remove = router.addRoute({ path: '/chunk-fails', name: 'chunk-fails', component: () => Promise.reject(new Error('Failed to fetch module')), meta: { access: 'public' } })
     await router.push('/chunk-fails').catch(() => {})
