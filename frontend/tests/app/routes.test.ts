@@ -61,6 +61,14 @@ describe('route layouts', () => {
     expect(group?.children?.find((entry) => entry.to === '/employees')?.permission).toBe('employee.view')
   })
 
+  it('asks team.view for the team list and for its menu entry alike, next to the employees under Nhân sự', () => {
+    expect(metaOf('teams').permission).toBe('team.view')
+    expect(metaOf('teams').layout).toBe('app')
+    const group = APP_MENU.find((entry) => entry.key === 'hr')
+    expect(group?.children?.map((entry) => entry.to)).toEqual(['/employees', '/teams'])
+    expect(group?.children?.find((entry) => entry.to === '/teams')?.permission).toBe('team.view')
+  })
+
   it('asks employee.create for the new-employee form and employee.update for the edit form, and keeps /employees/new from being read as an id', () => {
     expect(metaOf('employee-new').permission).toBe('employee.create')
     const edit = router.resolve({ name: 'employee-edit', params: { id: 'e-an' } }).meta

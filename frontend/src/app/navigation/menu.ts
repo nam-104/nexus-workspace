@@ -1,5 +1,5 @@
 import type { Component } from 'vue'
-import { BadgeCheck, Building2, Contact, IdCard, KeyRound, LayoutDashboard, Network, Settings, ShieldCheck, Users } from 'lucide-vue-next'
+import { BadgeCheck, Building2, Contact, IdCard, KeyRound, LayoutDashboard, Network, Settings, ShieldCheck, Users, UsersRound } from 'lucide-vue-next'
 
 // One entry of the sidebar. A group has children and no `to`; a leaf has `to`. `permission` is any-of when a list: the
 // entry is hidden without it (it only decides what is shown, the endpoints check again). `plan` is the subscription
@@ -22,7 +22,10 @@ export const APP_MENU: MenuItem[] = [
     key: 'hr',
     labelKey: 'menu.hr',
     icon: Contact,
-    children: [{ key: 'employees', labelKey: 'menu.employees', icon: IdCard, to: '/employees', permission: 'employee.view' }],
+    children: [
+      { key: 'employees', labelKey: 'menu.employees', icon: IdCard, to: '/employees', permission: 'employee.view' },
+      { key: 'teams', labelKey: 'menu.teams', icon: UsersRound, to: '/teams', permission: 'team.view' },
+    ],
   },
   {
     key: 'organization',
