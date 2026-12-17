@@ -3,27 +3,38 @@ import EmployeesPage from '@/modules/employees/pages/EmployeesPage.vue'
 import { employeesApi } from '@/modules/employees/services/employeesApi'
 import { departmentsApi } from '@/modules/organization/services/departmentsApi'
 import { positionsApi } from '@/modules/organization/services/positionsApi'
+import { useToast } from '@/composables/useToast'
 import { ApiError } from '@/services/http'
-import { mountPage, settle, unmountAll } from '../../support/mountPage'
-import { field, optionTexts, pagedPositions, pick, position, TREE } from '../../support/organization'
-import { employee, pagedEmployees } from '../../support/employees'
+import { bodyButton, mountPage, settle, unmountAll } from '../../support/mountPage'
+import { field, optionTexts, pagedPositions, pick, position, TREE, typeInto } from '../../support/organization'
+import { detail, employee, pagedEmployees } from '../../support/employees'
 
-vi.mock('@/modules/employees/services/employeesApi', () => ({ employeesApi: { list: vi.fn() } }))
+vi.mock('@/modules/employees/services/employeesApi', () => ({ employeesApi: { list: vi.fn(), get: vi.fn(), create: vi.fn(), update: vi.fn(), changeStatus: vi.fn(), remove: vi.fn() } }))
 vi.mock('@/modules/organization/services/departmentsApi', () => ({ departmentsApi: { tree: vi.fn() } }))
 vi.mock('@/modules/organization/services/positionsApi', () => ({ positionsApi: { list: vi.fn() } }))
 
 const api = vi.mocked(employeesApi)
 const departments = vi.mocked(departmentsApi)
 const positions = vi.mocked(positionsApi)
-const routes = [{ path: '/employees', name: 'employees', component: EmployeesPage, meta: { titleKey: 'employees.title' } }]
+const Stub = { render: () => null }
+const routes = [
+  { path: '/employees', name: 'employees', component: EmployeesPage, meta: { titleKey: 'employees.title' } },
+  { path: '/employees/new', name: 'employee-new', component: Stub },
+  { path: '/employees/:id/edit', name: 'employee-edit', component: Stub },
+]
 const open = (permissions: string[] = ['employee.view', 'department.view', 'position.view'], path = '/employees') => mountPage(routes, path, permissions)
 
 const NBSP = String.fromCharCode(160)
+const toast = useToast()
+const toasts = () => toast.toasts.value.map((item) => item.message)
+const apiError = (status: number, code: string) => new ApiError({ status, code, message: code })
+const VIEW = ['employee.view', 'department.view', 'position.view']
 const AN = employee()
 const BINH = employee({ id: 'e-binh', employee_code: 'E-0002', full_name: 'Trần Thị Bình', email: null, status: 'LEAVE', department_id: 'd-hn', position_id: null, joined_date: null })
 
 beforeEach(() => {
   vi.resetAllMocks()
+  toast.clear()
   api.list.mockResolvedValue(pagedEmployees([AN, BINH]))
   departments.tree.mockResolvedValue(TREE)
   positions.list.mockResolvedValue(pagedPositions([position()]))
@@ -184,5 +195,274 @@ describe('EmployeesPage: what the person may see', () => {
     api.list.mockResolvedValue(pagedEmployees([{ ...AN, salary: { amount: 1, currency: 'VND' }, national_id: '079201003456' } as never]))
     const { wrapper } = await open()
     expect(wrapper.text()).not.toContain('079201003456')
+  })
+})
+
+// Opens the "..." menu of an employee's row and chooses an action (the menu is teleported to the body).
+async function more(wrapper: { get: (selector: string) => { trigger: (event: string, init?: object) => Promise<void> } }, name: string, action: string): Promise<void> {
+  await wrapper.get(`button[aria-label="Thao tác khác với nhân viên ${name}"]`).trigger('keydown', { key: 'Enter' })
+  await new Promise((resolve) => setTimeout(resolve, 0))
+  const item = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((entry) => entry.textContent?.trim() === action)
+  if (item === undefined) throw new Error(`No action "${action}"`)
+  item.click()
+  await new Promise((resolve) => setTimeout(resolve, 0))
+  await settle()
+}
+const menuTexts = (): string[] => [...document.querySelectorAll('[role="menuitem"]')].map((item) => item.textContent?.trim() ?? '')
+
+describe('EmployeesPage: create and reset', () => {
+  it('offers "Thêm nhân viên" only with employee.create, and opens the form', async () => {
+    const plain = await open(VIEW)
+    expect(plain.wrapper.text()).not.toContain('Thêm nhân viên')
+    unmountAll()
+    const { wrapper, router } = await open([...VIEW, 'employee.create'])
+    await wrapper.findAll('button').find((button) => button.text() === 'Thêm nhân viên')!.trigger('click')
+    await settle()
+    expect(router.currentRoute.value.name).toBe('employee-new')
+  })
+
+  it('offers "Đặt lại" only while a filter is on, and it clears the search, the filters, the sort and the page together', async () => {
+    const clean = await open(VIEW)
+    expect(clean.wrapper.text()).not.toContain('Đặt lại')
+    unmountAll()
+    const { wrapper, router } = await open(VIEW, '/employees?page=3&sort=-joined_date&filter[q]=an&filter[status]=LEAVE')
+    expect((wrapper.get('input[type="search"]').element as HTMLInputElement).value).toBe('an')
+    await wrapper.findAll('button').find((button) => button.text() === 'Đặt lại')!.trigger('click')
+    await settle()
+    expect(router.currentRoute.value.query).toEqual({})
+    expect((wrapper.get('input[type="search"]').element as HTMLInputElement).value).toBe('')
+    expect(api.list).toHaveBeenLastCalledWith({ page: 1, per_page: 20, sort: 'full_name' })
+    expect(wrapper.text()).not.toContain('Đặt lại')
+  })
+})
+
+describe('EmployeesPage: what the person may do on a row', () => {
+  it('offers only the eye to someone who may only view', async () => {
+    const { wrapper } = await open(VIEW)
+    expect(wrapper.find('button[aria-label="Xem nhân viên Nguyễn Văn An"]').exists()).toBe(true)
+    expect(wrapper.find('button[aria-label="Sửa nhân viên Nguyễn Văn An"]').exists()).toBe(false)
+    expect(wrapper.find('button[aria-label="Thao tác khác với nhân viên Nguyễn Văn An"]').exists()).toBe(false)
+  })
+
+  it('offers each action in the menu with its own permission', async () => {
+    const updating = await open([...VIEW, 'employee.update'])
+    await updating.wrapper.get('button[aria-label="Thao tác khác với nhân viên Nguyễn Văn An"]').trigger('keydown', { key: 'Enter' })
+    await settle()
+    expect(menuTexts()).toEqual(['Đổi trạng thái'])
+    unmountAll()
+    const deleting = await open([...VIEW, 'employee.delete'])
+    expect(deleting.wrapper.find('button[aria-label="Sửa nhân viên Nguyễn Văn An"]').exists()).toBe(false)
+    await deleting.wrapper.get('button[aria-label="Thao tác khác với nhân viên Nguyễn Văn An"]').trigger('keydown', { key: 'Enter' })
+    await settle()
+    expect(menuTexts()).toEqual(['Xoá nhân viên'])
+  })
+
+  it('opens the edit form of the row', async () => {
+    const { wrapper, router } = await open([...VIEW, 'employee.update'])
+    await wrapper.get('button[aria-label="Sửa nhân viên Nguyễn Văn An"]').trigger('click')
+    await settle()
+    expect(router.currentRoute.value.name).toBe('employee-edit')
+    expect(router.currentRoute.value.params.id).toBe('e-an')
+  })
+})
+
+describe('EmployeesPage: the quick look', () => {
+  const look = async (permissions: string[]) => {
+    const page = await open(permissions)
+    await page.wrapper.get('button[aria-label="Xem nhân viên Nguyễn Văn An"]').trigger('click')
+    await settle()
+    return page
+  }
+
+  it('shows the row, and asks the server for nothing more, to someone who may see no confidential field', async () => {
+    await look(VIEW)
+    expect(api.get).not.toHaveBeenCalled()
+    expect(document.body.textContent).toContain('an@example.test')
+    expect(document.body.textContent).toContain('Kinh doanh')
+    expect(document.querySelector('[role="dialog"]')?.textContent).not.toContain('Lương')
+    expect(document.querySelector('[role="dialog"]')?.textContent).not.toContain('Hợp đồng')
+    expect(document.querySelector('[role="dialog"]')?.textContent).not.toContain('Thông tin cá nhân')
+  })
+
+  it('reads the employee once for someone who may see a confidential group, and shows that group', async () => {
+    api.get.mockResolvedValue({ ...detail(), contract: undefined, national_id: undefined, date_of_birth: undefined, address: undefined, bank_account: undefined })
+    await look([...VIEW, 'employee.salary.view'])
+    expect(api.get).toHaveBeenCalledTimes(1)
+    expect(api.get).toHaveBeenCalledWith('e-an')
+    expect(document.body.textContent).toContain('15.000.000 VND')
+    expect(document.querySelector('[role="dialog"]')?.textContent).not.toContain('Hợp đồng')
+    expect(document.body.textContent).not.toContain('079201003456')
+  })
+
+  it('shows every group the answer carries and a dash for what is recorded as nothing', async () => {
+    api.get.mockResolvedValue(detail({ contract: null, address: null }))
+    await look([...VIEW, 'employee.salary.view', 'employee.contract.view', 'employee.personal_data.view'])
+    expect(document.body.textContent).toContain('079201003456')
+    expect(document.body.textContent).toContain('9704221234567890')
+    expect(document.querySelector('[role="dialog"]')?.textContent).toContain('Hợp đồng')
+  })
+
+  it('still shows the row, with a message, when the read fails', async () => {
+    api.get.mockRejectedValue(apiError(500, 'server_error'))
+    await look([...VIEW, 'employee.salary.view'])
+    expect(document.body.textContent).toContain('Không tải được thông tin nhân viên')
+    expect(document.body.textContent).toContain('an@example.test')
+  })
+
+  it('offers the edit button only with employee.update, and it opens the form', async () => {
+    await look(VIEW)
+    expect(bodyButton('Sửa')).toBeUndefined()
+    unmountAll()
+    const { router } = await look([...VIEW, 'employee.update'])
+    bodyButton('Sửa')!.click()
+    await settle()
+    expect(router.currentRoute.value.name).toBe('employee-edit')
+  })
+})
+
+describe('EmployeesPage: delete', () => {
+  const ask = async (permissions = [...VIEW, 'employee.delete']) => {
+    const page = await open(permissions)
+    await more(page.wrapper, 'Nguyễn Văn An', 'Xoá nhân viên')
+    return page
+  }
+
+  it('asks first, naming the employee, and does nothing when the person says no', async () => {
+    await ask()
+    expect(document.body.textContent).toContain('Xoá nhân viên Nguyễn Văn An?')
+    bodyButton('Huỷ')!.click()
+    await settle()
+    expect(api.remove).not.toHaveBeenCalled()
+  })
+
+  it('deletes, says so with the name, and reads the list again', async () => {
+    api.remove.mockResolvedValue(undefined)
+    await ask()
+    api.list.mockClear()
+    bodyButton('Xoá nhân viên')!.click()
+    await settle()
+    expect(api.remove).toHaveBeenCalledWith('e-an')
+    expect(toasts()).toContain('Đã xoá nhân viên Nguyễn Văn An')
+    expect(api.list).toHaveBeenCalled()
+  })
+
+  it('explains that a linked member stops the delete, in words', async () => {
+    api.remove.mockRejectedValue(apiError(409, 'employee_linked_to_member'))
+    await ask()
+    bodyButton('Xoá nhân viên')!.click()
+    await settle()
+    expect(toasts().some((message) => message.includes('đang liên kết với nhân viên này'))).toBe(true)
+  })
+
+  it('treats "already gone" as news, not as an error, and catches the list up', async () => {
+    api.remove.mockRejectedValue(apiError(404, 'not_found'))
+    await ask()
+    api.list.mockClear()
+    bodyButton('Xoá nhân viên')!.click()
+    await settle()
+    expect(toasts().some((message) => message.includes('không còn nữa'))).toBe(true)
+    expect(api.list).toHaveBeenCalled()
+  })
+})
+
+describe('EmployeesPage: change the status', () => {
+  const openStatus = async (target = AN, name = 'Nguyễn Văn An') => {
+    api.list.mockResolvedValue(pagedEmployees([target]))
+    const page = await open([...VIEW, 'employee.update'])
+    await more(page.wrapper, name, 'Đổi trạng thái')
+    return page
+  }
+  const statusDialog = () => document.querySelector('[role="dialog"]') as HTMLElement
+  const send = () => [...statusDialog().querySelectorAll('button')].find((button) => button.textContent?.trim() === 'Đổi trạng thái') as HTMLButtonElement
+
+  it('starts on the current status with the button locked, and sends nothing until it differs', async () => {
+    await openStatus()
+    expect(statusDialog().textContent).toContain('Đổi trạng thái của Nguyễn Văn An')
+    expect(send().disabled).toBe(true)
+    send().click()
+    await settle()
+    expect(api.changeStatus).not.toHaveBeenCalled()
+  })
+
+  it('sends nothing when the form itself is submitted with the status unchanged, though the button is locked', async () => {
+    await openStatus()
+    statusDialog().querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }))
+    await settle()
+    expect(api.changeStatus).not.toHaveBeenCalled()
+  })
+
+  it('warns, before it is sent, that leaving suspends the linked member and revokes their tokens', async () => {
+    await openStatus()
+    await pick('Trạng thái mới', 'Đã nghỉ việc')
+    expect(statusDialog().textContent).toContain('tạm khoá thành viên đang liên kết')
+    expect(statusDialog().textContent).toContain('thu hồi các token tích hợp')
+    expect(send().disabled).toBe(false)
+  })
+
+  it('does not warn about leaving when the change is to leave of absence', async () => {
+    await openStatus()
+    await pick('Trạng thái mới', 'Nghỉ phép')
+    expect(statusDialog().textContent).not.toContain('tạm khoá thành viên')
+  })
+
+  it('sends the status with the reason, trimmed, and says it was done', async () => {
+    api.changeStatus.mockResolvedValue(detail({ status: 'TERMINATED' }))
+    await openStatus()
+    await pick('Trạng thái mới', 'Đã nghỉ việc')
+    await typeInto(field('Lý do'), '  Nghỉ việc theo đơn ')
+    send().click()
+    await settle()
+    expect(api.changeStatus).toHaveBeenCalledWith('e-an', 'TERMINATED', 'Nghỉ việc theo đơn')
+    expect(toasts()).toContain('Đã chuyển Nguyễn Văn An sang "Đã nghỉ việc"')
+    expect(document.querySelector('[role="dialog"]')).toBeNull()
+  })
+
+  it('sends no reason when the box is empty', async () => {
+    api.changeStatus.mockResolvedValue(detail({ status: 'LEAVE' }))
+    await openStatus()
+    await pick('Trạng thái mới', 'Nghỉ phép')
+    send().click()
+    await settle()
+    expect(api.changeStatus).toHaveBeenCalledWith('e-an', 'LEAVE', null)
+  })
+
+  it('says that coming back reopens a member who was suspended for leaving', async () => {
+    await openStatus(employee({ status: 'TERMINATED' }))
+    await pick('Trạng thái mới', 'Đang hoạt động')
+    expect(statusDialog().textContent).toContain('mở lại thành viên đã bị tạm khoá vì nghỉ việc')
+  })
+
+  it('refuses a reason over 500 characters before it is sent', async () => {
+    await openStatus()
+    await pick('Trạng thái mới', 'Nghỉ phép')
+    await typeInto(field('Lý do'), 'x'.repeat(501))
+    send().click()
+    await settle()
+    expect(api.changeStatus).not.toHaveBeenCalled()
+    expect(statusDialog().textContent).toContain('Lý do tối đa 500 ký tự.')
+  })
+
+  it.each([
+    ['owner_cannot_be_offboarded', 'là chủ sở hữu workspace'],
+    ['employee_status_conflict', 'liên kết hoặc gỡ liên kết cùng lúc'],
+  ])('explains %s inside the dialog and keeps it open', async (code, text) => {
+    api.changeStatus.mockRejectedValue(apiError(409, code))
+    await openStatus()
+    await pick('Trạng thái mới', 'Đã nghỉ việc')
+    send().click()
+    await settle()
+    expect(statusDialog().querySelector('form > p[role="alert"]')?.textContent).toContain(text)
+  })
+
+  it('closes with a light message, and catches the list up, when the employee is gone', async () => {
+    api.changeStatus.mockRejectedValue(apiError(404, 'not_found'))
+    await openStatus()
+    await pick('Trạng thái mới', 'Nghỉ phép')
+    api.list.mockClear()
+    send().click()
+    await settle()
+    expect(document.querySelector('[role="dialog"]')).toBeNull()
+    expect(toasts().some((message) => message.includes('không còn nữa'))).toBe(true)
+    expect(api.list).toHaveBeenCalled()
   })
 })

@@ -61,6 +61,17 @@ describe('route layouts', () => {
     expect(group?.children?.find((entry) => entry.to === '/employees')?.permission).toBe('employee.view')
   })
 
+  it('asks employee.create for the new-employee form and employee.update for the edit form, and keeps /employees/new from being read as an id', () => {
+    expect(metaOf('employee-new').permission).toBe('employee.create')
+    const edit = router.resolve({ name: 'employee-edit', params: { id: 'e-an' } }).meta
+    expect(edit.permission).toBe('employee.update')
+    expect(router.resolve('/employees/new').name).toBe('employee-new')
+    expect(router.resolve('/employees/e-an/edit').name).toBe('employee-edit')
+    expect(router.resolve('/employees/e-an/edit').params.id).toBe('e-an')
+    expect(metaOf('employee-new').layout).toBe('app')
+    expect(edit.layout).toBe('app')
+  })
+
   it('answers a page whose code cannot be loaded with the error page', async () => {
     const remove = router.addRoute({ path: '/chunk-fails', name: 'chunk-fails', component: () => Promise.reject(new Error('Failed to fetch module')), meta: { access: 'public' } })
     await router.push('/chunk-fails').catch(() => {})

@@ -22,6 +22,18 @@ const routes: RouteRecordRaw[] = [
     meta: { layout: 'app', permission: 'employee.view', titleKey: 'employees.title', breadcrumb: [{ labelKey: 'menu.hr' }] },
   },
   {
+    path: '/employees/new',
+    name: 'employee-new',
+    component: () => import('@/modules/employees/pages/EmployeeFormPage.vue'),
+    meta: { layout: 'app', permission: 'employee.create', titleKey: 'employees.createTitle' },
+  },
+  {
+    path: '/employees/:id/edit',
+    name: 'employee-edit',
+    component: () => import('@/modules/employees/pages/EmployeeFormPage.vue'),
+    meta: { layout: 'app', permission: 'employee.update', titleKey: 'employees.editCrumb' },
+  },
+  {
     path: '/organization/departments',
     name: 'departments',
     component: () => import('@/modules/organization/pages/DepartmentsPage.vue'),

@@ -8,7 +8,7 @@ const props = withDefaults(
   defineProps<{
     label: string
     modelValue?: string
-    type?: 'text' | 'email' | 'password' | 'search' | 'tel' | 'url' | 'number'
+    type?: 'text' | 'email' | 'password' | 'search' | 'tel' | 'url' | 'number' | 'date'
     placeholder?: string
     hint?: string
     error?: string
