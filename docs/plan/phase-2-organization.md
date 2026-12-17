@@ -15,7 +15,7 @@ Mục tiêu: cây phòng ban, vị trí, hồ sơ nhân viên, team (mở khoá 
 | P2-07 | Offboarding tự động | P2-06 | Xong | [kế hoạch](p2-07-offboarding-ke-hoach.md); [bằng chứng](../evidence/P2-07/index.md) (vào `main` 16/12/2026, CI xanh run 49759460046) |
 | P2-08 | Import / export nhân viên (CSV) | P2-03 | Xong | [kế hoạch](p2-08-employee-csv-ke-hoach.md); [bằng chứng](../evidence/P2-08/index.md) (đã merge vào `main`, CI xanh) |
 | P2-09 | Giao diện phòng ban và sơ đồ tổ chức | P2-01, P2-02 | Xong | [bằng chứng](../evidence/P2-09/index.md) (vào `main` 02/12/2026, CI xanh) |
-| P2-10 | Giao diện nhân viên và team | P2-03, P2-04, P2-08 | Xong local, chờ CI | [bằng chứng](../evidence/P2-10/index.md) (đã ff-merge vào `main`, chờ CI) |
+| P2-10 | Giao diện nhân viên và team | P2-03, P2-04, P2-08 | Xong | [bằng chứng](../evidence/P2-10/index.md) (vào `main` 17/12/2026, CI run 50015708080 xanh) |
 | P2-11 | Giao diện mời và quản lý thành viên | P2-05, P2-06, P2-07 | Chưa làm | |
 | P2-12 | Gate Phase 2 | tất cả | Chưa làm | |
 
@@ -92,13 +92,13 @@ Mục tiêu: cây phòng ban, vị trí, hồ sơ nhân viên, team (mở khoá 
 - **Kiểm tra chéo:** UI khớp API P2-01/P2-02 (bao gồm thông báo lỗi chuyển vòng); hiển thị đúng theo scope `DEPARTMENT` của người dùng; khung app và component từ P1-13.
 - **Xong khi:** ảnh được xem và đạt checklist; `docs/evidence/P2-09/`.
 
-### P2-10 · Giao diện nhân viên và team — `Xong local, chờ CI`
+### P2-10 · Giao diện nhân viên và team — `Xong`
 - **Phụ thuộc:** P2-03, P2-04, P2-08.
 - **Việc làm:** danh sách nhân viên (lọc, tìm kiếm, phân trang), chi tiết và form (kèm trường nhạy cảm theo quyền), quản lý team, import/export với tiến trình và báo cáo lỗi.
 - **Kiểm tra task:** ảnh đủ trạng thái (danh sách dài, chữ dài, rỗng, lỗi import, 403) ở 4 khung; trên 375px bảng có cách cuộn hợp lý; E2E CRUD, import, export; trường nhạy cảm không hiện khi thiếu quyền.
 - **Kiểm tra chéo:** thử bằng 3 role/scope khác nhau (`OWN`, `TEAM`/`DEPARTMENT`, `TENANT`) và xác nhận UI khớp API; F5 giữ bộ lọc.
 - **Xong khi:** `docs/evidence/P2-10/` đầy đủ, ảnh đã được xem.
-- **Tình trạng (17/12/2026):** bốn bước 10.1–10.4 xong, đạt trên máy local (Vitest 1351/1351 ở 68 file, ESLint, Stylelint, `vue-tsc`; e2e giả lập 841 đạt, 590 bỏ qua, 1 flake đạt khi chạy riêng; e2e thật với backend: 18 ca luồng đạt ở desktop và mobile, trong đó ba phạm vi `OWN`, `DEPARTMENT`, `TENANT`, thiếu quyền nhạy cảm thì không có giá trị trong DOM và trong câu trả lời, F5 giữ bộ lọc, import `dry_run` và `commit`, export; axe 0 vi phạm nghiêm trọng, 114 ảnh ở 4 khung sáng và tối, đã mở xem một phần). E2E thật tìm ra một lỗi bố cục mà jsdom không thấy (hộp xác nhận bị che bởi hộp thoại mở nó), đã sửa. Đã ff-merge vào `main` từ nhánh `feature/p2-10-employee-ui` (nhánh giữ đến khi CI xanh, CI chạy cả job `Frontend e2e (real backend)`), nên P2-10 là `Xong local, chờ CI`. Giới hạn chính: tên thành viên team tra theo danh sách nhân viên (mục backlog), chưa có `en.json`, chưa thử cảm ứng thật. Chi tiết ở [bằng chứng](../evidence/P2-10/index.md).
+- **Tình trạng (17/12/2026):** bốn bước 10.1–10.4 xong, đạt trên máy local (Vitest 1351/1351 ở 68 file, ESLint, Stylelint, `vue-tsc`; e2e giả lập 841 đạt, 590 bỏ qua, 1 flake đạt khi chạy riêng; e2e thật với backend: 18 ca luồng đạt ở desktop và mobile, trong đó ba phạm vi `OWN`, `DEPARTMENT`, `TENANT`, thiếu quyền nhạy cảm thì không có giá trị trong DOM và trong câu trả lời, F5 giữ bộ lọc, import `dry_run` và `commit`, export; axe 0 vi phạm nghiêm trọng, 114 ảnh ở 4 khung sáng và tối, đã mở xem một phần). E2E thật tìm ra một lỗi bố cục mà jsdom không thấy (hộp xác nhận bị che bởi hộp thoại mở nó), đã sửa. Đã ff-merge vào `main` từ nhánh `feature/p2-10-employee-ui` (nhánh giữ đến khi CI xanh, CI chạy cả job `Frontend e2e (real backend)`), CI run `50015708080` xanh toàn bộ (Vitest 1351, e2e giả lập 842 đạt, e2e thật 519 đạt, firefox 90, webkit 89; run `50011969925` đỏ ở type-check, đã sửa), nên P2-10 là `Xong`. Giới hạn chính: tên thành viên team tra theo danh sách nhân viên (mục backlog), chưa có `en.json`, chưa thử cảm ứng thật. Chi tiết ở [bằng chứng](../evidence/P2-10/index.md).
 
 ### P2-11 · Giao diện mời và quản lý thành viên — `Chưa làm`
 - **Phụ thuộc:** P2-05, P2-06, P2-07.
