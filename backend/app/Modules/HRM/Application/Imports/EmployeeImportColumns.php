@@ -52,6 +52,21 @@ final class EmployeeImportColumns
     }
 
     /**
+     * The columns of a file with the plain columns and the confidential ones of these groups only, in the order of all():
+     * the columns of an export, which are the ones an import reads back.
+     *
+     * @param  list<SensitiveGroup>  $groups
+     * @return list<string>
+     */
+    public static function forGroups(array $groups): array
+    {
+        return array_values(array_filter(
+            self::all(),
+            fn (string $column): bool => ($group = self::groupOf($column)) === null || in_array($group, $groups, true),
+        ));
+    }
+
+    /**
      * @param  list<string>  $headers
      * @return list<string> the columns of the header that the import does not know
      */

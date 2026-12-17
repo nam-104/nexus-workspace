@@ -13,7 +13,6 @@ use App\Modules\HRM\Presentation\Http\Requests\UpdateEmployeeRequest;
 use App\Modules\HRM\Presentation\Http\Resources\EmployeeResource;
 use App\Shared\Contracts\DataScopeFilter;
 use App\Shared\Contracts\ScopeColumns;
-use App\Shared\Database\Query\ListQuery;
 use App\Shared\Database\Query\ListResponse;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -68,11 +67,7 @@ class EmployeeController
     {
         Validator::make($request->query(), ['filter.department_id' => ['uuid']])->validate();
 
-        $list = new ListQuery(
-            sortable: ['full_name' => 'full_name', 'employee_code' => 'employee_code', 'joined_date' => 'joined_date', 'created_at' => 'created_at'],
-            filterable: ['department_id' => 'department_id', 'position_id' => 'position_id', 'status' => 'status'],
-            defaultSort: 'full_name',
-        );
+        $list = EmployeeSearch::listing();
 
         $query = Employee::query();
         $scope->apply($query, $request, 'employee.view', ScopeColumns::employees());

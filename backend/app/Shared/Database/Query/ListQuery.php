@@ -59,6 +59,30 @@ final readonly class ListQuery
         $perPage = $this->perPage($input['per_page'] ?? null);
         $page = $this->positiveInteger('page', $input['page'] ?? 1);
 
+        $this->narrow($query, $filters, $order);
+
+        return $query->paginate($perPage, ['*'], 'page', $page);
+    }
+
+    /**
+     * Applies the filters and the order of the input, as paginate() does, but returns the whole query: for a read that is
+     * not a page (an export). `page` and `per_page` of the input are not looked at.
+     *
+     * @param  EloquentBuilder<*>|QueryBuilder  $query
+     * @param  array<array-key, mixed>  $input
+     */
+    public function apply(EloquentBuilder|QueryBuilder $query, array $input): void
+    {
+        $this->narrow($query, $this->filters($input['filter'] ?? []), $this->order($input['sort'] ?? $this->defaultSort));
+    }
+
+    /**
+     * @param  EloquentBuilder<*>|QueryBuilder  $query
+     * @param  array<string, string>  $filters
+     * @param  array<string, 'asc'|'desc'>  $order
+     */
+    private function narrow(EloquentBuilder|QueryBuilder $query, array $filters, array $order): void
+    {
         foreach ($filters as $column => $value) {
             $query->where($column, '=', $value);
         }
@@ -68,8 +92,6 @@ final readonly class ListQuery
         if (! array_key_exists($this->tieBreaker, $order)) {
             $query->orderBy($this->tieBreaker);
         }
-
-        return $query->paginate($perPage, ['*'], 'page', $page);
     }
 
     /**

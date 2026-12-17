@@ -6,6 +6,7 @@ use App\Modules\HRM\Domain\NationalIdNormalizer;
 use App\Shared\Contracts\DataScopeFilter;
 use App\Shared\Contracts\PermissionChecker;
 use App\Shared\Contracts\ScopeColumns;
+use App\Shared\Database\Query\ListQuery;
 use App\Shared\MultiTenancy\TenantContext;
 use App\Shared\Security\Hashing\BlindIndex;
 use Closure;
@@ -35,6 +36,16 @@ final class EmployeeSearch
         private readonly BlindIndex $index,
         private readonly TenantContext $context,
     ) {}
+
+    /** The filters and the orders that the list of employees and its export both allow. */
+    public static function listing(): ListQuery
+    {
+        return new ListQuery(
+            sortable: ['full_name' => 'full_name', 'employee_code' => 'employee_code', 'joined_date' => 'joined_date', 'created_at' => 'created_at'],
+            filterable: ['department_id' => 'department_id', 'position_id' => 'position_id', 'status' => 'status'],
+            defaultSort: 'full_name',
+        );
+    }
 
     /**
      * Narrows the query by the filters it handles and returns the query string without them, for ListQuery.
