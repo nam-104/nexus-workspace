@@ -12,7 +12,7 @@ use Tests\Support\ScopeFixtures;
 // so a new route with a resource parameter fails here until it is given a case.
 
 /** Tables holding a workspace's data that these routes can touch. */
-const SWEEP_TABLES = ['roles', 'role_permissions', 'user_roles', 'tenant_users', 'personal_access_tokens', 'departments', 'positions', 'employees', 'teams', 'team_members', 'invitations', 'invitation_roles'];
+const SWEEP_TABLES = ['roles', 'role_permissions', 'user_roles', 'tenant_users', 'personal_access_tokens', 'departments', 'positions', 'employees', 'teams', 'team_members', 'invitations', 'invitation_roles', 'import_jobs'];
 
 /**
  * Two workspaces: the caller owns the first, and the second has one of everything a route can name.
@@ -47,6 +47,7 @@ function sweepWorld(): array
             'employee' => $otherEmployee,
             'team' => $otherTeam,
             'invitation' => $otherInvitation,
+            'import' => Fx::importJob($other, 'SUCCEEDED'),
             'user' => (string) $member->id,
             'integration-token' => Fx::integrationToken($other),
             'device-token' => explode('|', $device)[0],
@@ -80,6 +81,7 @@ function sweepCases(array $ids): array
         'GET api/v1/teams/{team}/members' => ["/api/v1/teams/{$ids['team']}/members", []],
         'POST api/v1/teams/{team}/members' => ["/api/v1/teams/{$ids['team']}/members", ['employee_id' => $ids['employee']]],
         'DELETE api/v1/teams/{team}/members/{employee}' => ["/api/v1/teams/{$ids['team']}/members/{$ids['employee']}", []],
+        'GET api/v1/employees/imports/{import}' => ["/api/v1/employees/imports/{$ids['import']}", []],
         'GET api/v1/employees/{employee}' => ["/api/v1/employees/{$ids['employee']}", []],
         'PATCH api/v1/employees/{employee}' => ["/api/v1/employees/{$ids['employee']}", ['full_name' => 'Renamed']],
         'DELETE api/v1/employees/{employee}' => ["/api/v1/employees/{$ids['employee']}", []],
@@ -129,7 +131,7 @@ function sweepSnapshot(string $tenant): array
 }
 
 it('has a case for every route that names a resource, and no case for a route that is gone', function () {
-    $cases = array_keys(sweepCases(['role' => 'x', 'department' => 'x', 'position' => 'x', 'employee' => 'x', 'team' => 'x', 'invitation' => 'x', 'user' => 'x', 'integration-token' => 'x', 'device-token' => 'x']));
+    $cases = array_keys(sweepCases(['role' => 'x', 'department' => 'x', 'position' => 'x', 'employee' => 'x', 'team' => 'x', 'invitation' => 'x', 'import' => 'x', 'user' => 'x', 'integration-token' => 'x', 'device-token' => 'x']));
     sort($cases);
 
     // Routes an operator reaches by platform role only are checked by their own tests (PlatformAdminTest).

@@ -68,6 +68,10 @@ final class PermissionCatalog
             self::data('employee.create', 'Create employee records', scopes: PermissionDefinition::EMPLOYEE_SCOPES),
             self::data('employee.update', 'Change employee records', scopes: PermissionDefinition::EMPLOYEE_SCOPES),
             self::data('employee.delete', 'Delete employee records', scopes: PermissionDefinition::EMPLOYEE_SCOPES),
+            // P2-08: handing a file of people in or out is not the same as seeing or creating one of them. On/off: which
+            // rows an import may create and an export may show is still decided by employee.create and employee.view.
+            self::onOff('employee.import', 'Import employee records from a CSV file'),
+            self::onOff('employee.export', 'Export employee records to a CSV file'),
             self::data('employee.salary.view', 'View salary', ownerOnly: true, scopes: PermissionDefinition::EMPLOYEE_SCOPES),
             self::data('employee.salary.update', 'Change salary', ownerOnly: true, scopes: PermissionDefinition::EMPLOYEE_SCOPES),
             self::data('employee.contract.view', 'View employment contracts', ownerOnly: true, scopes: PermissionDefinition::EMPLOYEE_SCOPES),

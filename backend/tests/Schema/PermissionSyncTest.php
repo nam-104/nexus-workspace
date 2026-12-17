@@ -111,9 +111,9 @@ it('updates the description of a permission without changing its id', function (
 })->group('db', 'rbac');
 
 it('deprecates rows that never came from the catalog', function () {
-    Fx::db()->table('permissions')->insert(['module' => 'employee', 'action' => 'employee.export']);
+    Fx::db()->table('permissions')->insert(['module' => 'employee', 'action' => 'employee.teleport']);
 
-    expect(sync(PermissionCatalog::all())->deprecated)->toBe(['employee.export']);
+    expect(sync(PermissionCatalog::all())->deprecated)->toBe(['employee.teleport']);
 })->group('db', 'rbac');
 
 it('refuses an empty catalog instead of deprecating everything', function () {

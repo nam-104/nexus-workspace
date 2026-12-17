@@ -24,7 +24,7 @@ const MATRIX_PERMISSIONS = [
     'department.view', 'department.create', 'department.update', 'department.delete',
     'position.view', 'position.create', 'position.update', 'position.delete',
     'team.view', 'team.create', 'team.update', 'team.delete', 'team.manage_members',
-    'employee.view', 'employee.create', 'employee.update', 'employee.delete',
+    'employee.view', 'employee.create', 'employee.update', 'employee.delete', 'employee.import', 'employee.export',
     'employee.salary.view', 'employee.salary.update',
     'employee.contract.view', 'employee.contract.update',
     'employee.personal_data.view', 'employee.personal_data.update',
@@ -107,8 +107,8 @@ function matrixCall(string $token, string $tenant, string $method, string $uri, 
 }
 
 it('lists every permission of the catalog in the matrix, and nothing else', function () {
-    expect(MATRIX_PERMISSIONS)->toHaveCount(36)
-        ->and(array_unique(MATRIX_PERMISSIONS))->toHaveCount(36)
+    expect(MATRIX_PERMISSIONS)->toHaveCount(38)
+        ->and(array_unique(MATRIX_PERMISSIONS))->toHaveCount(38)
         ->and(MATRIX_PERMISSIONS)->toEqualCanonicalizing(PermissionCatalog::codes());
 })->group('rbac');
 
@@ -147,10 +147,10 @@ it('lets each kind of person through exactly the routes of the permissions they 
     expect($wrong)->toBe([]);
 })->with(['owner', 'admin', 'member', 'custom role', 'no role'])->group('auth', 'rbac', 'sec');
 
-it('counts the matrix: 36 for the owner, 30 for an admin, 6 for a member, 5 for the custom role', function () {
-    expect(count(MATRIX_PERMISSIONS))->toBe(36)
+it('counts the matrix: 38 for the owner, 32 for an admin, 6 for a member, 5 for the custom role', function () {
+    expect(count(MATRIX_PERMISSIONS))->toBe(38)
         ->and(count(MATRIX_OWNER_ONLY))->toBe(6)
-        ->and(count(array_diff(MATRIX_PERMISSIONS, MATRIX_OWNER_ONLY)))->toBe(30)
+        ->and(count(array_diff(MATRIX_PERMISSIONS, MATRIX_OWNER_ONLY)))->toBe(32)
         ->and(count(MATRIX_MEMBER_ALLOWED))->toBe(6)
         ->and(count(MATRIX_CUSTOM_GRANTS))->toBe(5)
         ->and(array_diff(MATRIX_MEMBER_ALLOWED, MATRIX_PERMISSIONS))->toBe([])

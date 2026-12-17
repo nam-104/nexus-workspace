@@ -3,6 +3,7 @@
 namespace Tests\Support;
 
 use App\Modules\Identity\Infrastructure\Persistence\Models\User;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Testing\TestResponse;
 use LogicException;
 use Pest\TestSuite;
@@ -38,6 +39,27 @@ final class Http
 
         // JSON requests only carry cookies when credentials are on, like a browser fetch with credentials.
         return $test->withCredentials()->withUnencryptedCookies($cookies)->withServerVariables($server)->withHeaders($headers)->json($method, $uri, $body);
+    }
+
+    /**
+     * A multipart request that sends one file, as a browser form does. Set up like send(): nothing from an earlier request
+     * in the same test leaks into it.
+     *
+     * @param  array<string, string>  $headers
+     * @param  array<string, mixed>  $fields  the fields of the form besides the file
+     * @return TestResponse<Response>
+     */
+    public static function upload(string $uri, array $headers, array $fields, string $content, string $filename = 'employees.csv', string $field = 'file'): TestResponse
+    {
+        $test = self::test();
+        $test->flushHeaders();
+        app('auth')->forgetGuards();
+        app('auth')->shouldUse('web');
+        self::forgetSessionOfPreviousRequest();
+
+        $file = UploadedFile::fake()->createWithContent($filename, $content);
+
+        return $test->withCredentials()->withHeaders($headers + ['Accept' => 'application/json'])->post($uri, $fields + [$field => $file]);
     }
 
     /**

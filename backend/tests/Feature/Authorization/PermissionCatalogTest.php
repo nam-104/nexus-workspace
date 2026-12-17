@@ -22,7 +22,7 @@ it('lists the permissions agreed in the plan, including the three sensitive pair
         'department.view', 'department.create', 'department.update', 'department.delete',
         'position.view', 'position.create', 'position.update', 'position.delete',
         'team.view', 'team.create', 'team.update', 'team.delete', 'team.manage_members',
-        'employee.view', 'employee.create', 'employee.update', 'employee.delete',
+        'employee.view', 'employee.create', 'employee.update', 'employee.delete', 'employee.import', 'employee.export',
         'employee.salary.view', 'employee.salary.update', 'employee.contract.view', 'employee.contract.update',
         'employee.personal_data.view', 'employee.personal_data.update',
         'audit.view',
@@ -30,11 +30,14 @@ it('lists the permissions agreed in the plan, including the three sensitive pair
 })->group('rbac');
 
 it('gives a data scope only to business data permissions', function () {
+    // Importing and exporting a file are on/off: which rows they reach is decided by employee.create and employee.view.
+    $onOff = ['employee.import', 'employee.export'];
+
     foreach (PermissionCatalog::all() as $definition) {
-        $business = in_array($definition->module(), ['department', 'team', 'employee'], true);
+        $business = in_array($definition->module(), ['department', 'team', 'employee'], true) && ! in_array($definition->code, $onOff, true);
 
         expect($definition->scoped)->toBe($business, $definition->code)
-            ->and($definition->allowedScopes())->toBe(match ($definition->module()) {
+            ->and($definition->allowedScopes())->toBe(match (in_array($definition->code, $onOff, true) ? 'on-off' : $definition->module()) {
                 'employee' => [DataScope::Own, DataScope::Team, DataScope::Department, DataScope::Tenant], // the people of my teams
                 'department' => [DataScope::Own, DataScope::Department, DataScope::Tenant],
                 'team' => match ($definition->code) {

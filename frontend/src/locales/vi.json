@@ -415,6 +415,8 @@
     "employee_create": "Tạo hồ sơ nhân viên",
     "employee_update": "Sửa hồ sơ nhân viên",
     "employee_delete": "Xoá hồ sơ nhân viên",
+    "employee_import": "Nhập hồ sơ nhân viên từ tệp CSV",
+    "employee_export": "Xuất hồ sơ nhân viên ra tệp CSV",
     "employee_salary_view": "Xem lương",
     "employee_salary_update": "Sửa lương",
     "employee_contract_view": "Xem hợp đồng lao động",
