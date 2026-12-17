@@ -153,7 +153,7 @@ describe('validateForm', () => {
     keys.add(validateForm(filled({ contract_type: 'X', contract_start_date: '2025-02-01', contract_end_date: '2025-01-01' }), ALL, TODAY).contract_end_date as string)
     keys.add(validateForm(filled({ date_of_birth: TODAY }), ALL, TODAY).date_of_birth as string)
     expect(keys.size).toBeGreaterThan(10)
-    const texts = vi.employees as Record<string, string>
+    const texts = vi.employees as Record<string, unknown>
     for (const key of keys) expect(texts[key.replace('employees.', '')], key).toEqual(expect.any(String))
   })
 })
