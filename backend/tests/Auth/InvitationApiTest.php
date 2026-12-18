@@ -10,6 +10,7 @@ use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Testing\TestResponse;
 use Symfony\Component\HttpFoundation\Response;
+use Tests\Support\DatabaseScan;
 use Tests\Support\Http;
 use Tests\Support\SchemaFixtures as Fx;
 use Tests\Support\ScopeFixtures;
@@ -642,3 +643,25 @@ it('reads the list with a constant number of queries, the roles of every invitat
     // number of ? in that second query grows, so the statements are counted, not compared as text.
     expect(count($many))->toBe(count($few));
 })->group('auth', 'tenant');
+
+it('keeps the token of an invitation out of the whole database: only its hash is stored, when it is made and when it is sent again', function () {
+    $w = inviteWorkspace();
+    $notifier = inviteNotifier();
+
+    $id = inviteCall($w['token'], $w['tenant'], 'POST', INVITATIONS_URI, inviteBody('scan@example.test', 'Scan Person'))->assertCreated()->json('data.id');
+    $first = $notifier->sent[0]['token'];
+    // Looked at at once, not after the second token has taken the place of the first in the same column.
+    $madeLeak = DatabaseScan::hits($first);
+    Fx::db()->table('invitations')->where('id', $id)->update(['created_at' => now()->subMinutes(10)]);
+    inviteCall($w['token'], $w['tenant'], 'POST', INVITATIONS_URI.'/'.$id.'/resend')->assertOk();
+    $second = $notifier->sent[1]['token'];
+
+    // The scan finds what is stored (the hash), so finding nothing for the token means something.
+    expect($madeLeak)->toBe([])
+        ->and(DatabaseScan::hits(hash('sha256', $second)))->toBe(['invitations.token_hash'])
+        ->and($first)->not->toBe($second)
+        ->and(DatabaseScan::hits($first))->toBe([])
+        ->and(DatabaseScan::hits($second))->toBe([])
+        // The token that was replaced no longer opens anything.
+        ->and(Fx::db()->table('invitations')->where('id', $id)->value('token_hash'))->toBe(hash('sha256', $second));
+})->group('auth', 'tenant', 'sec');

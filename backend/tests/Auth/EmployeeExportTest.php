@@ -345,3 +345,28 @@ it('exports ten thousand employees, confidential columns included, with a few do
         ->and($seconds)->toBeLessThan(30)
         ->and(exportAudit($w['tenant'], 'employee.exported'))->toHaveCount(1);
 })->group('auth', 'tenant', 'perf');
+
+it('answers only the own record for the OWN scope and only the people of the same teams for the TEAM scope, whatever the filters ask', function (string $scope, array $expected) {
+    $w = exportWorld(['employee.export' => 'TENANT', 'employee.view' => $scope], 'E-sales1');
+    $sales = Fx::team($w['tenant'], $w['dept']['SALES'], 'Sales team');
+    $support = Fx::team($w['tenant'], $w['dept']['SUPPORT'], 'Support team');
+    Fx::teamMember($w['tenant'], $sales, $w['emp']['E-sales1']);
+    Fx::teamMember($w['tenant'], $sales, $w['emp']['E-field']);
+    Fx::teamMember($w['tenant'], $support, $w['emp']['E-support']);
+
+    $asked = [
+        'nothing' => [],
+        'a department outside' => ['filter' => ['department_id' => $w['dept']['SUPPORT']]],
+        'a search that matches everybody' => ['filter' => ['q' => 'Emp']],
+    ];
+
+    foreach ($asked as $name => $query) {
+        $codes = exportCodes(exportGet($w, $query)->assertOk());
+        // A filter only narrows, so what it leaves is inside what the scope reaches.
+        expect(array_diff($codes, $expected))->toBe([], "the file for {$name} holds somebody outside the scope");
+    }
+    expect(exportCodes(exportGet($w)->assertOk()))->toEqualCanonicalizing($expected);
+})->with([
+    'OWN' => ['OWN', ['E-sales1']],
+    'TEAM' => ['TEAM', ['E-field', 'E-sales1']],
+])->group('auth', 'tenant', 'sec');

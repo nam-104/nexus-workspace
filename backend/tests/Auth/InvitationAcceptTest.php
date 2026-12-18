@@ -5,6 +5,7 @@ use App\Modules\Authorization\Infrastructure\Services\PermissionCacheVersion;
 use App\Modules\Identity\Infrastructure\Persistence\Models\User;
 use App\Modules\Tenant\Application\Invitations\AcceptInvitation;
 use App\Shared\Contracts\PermissionChecker;
+use App\Shared\Security\Token;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -644,4 +645,40 @@ it('lets an inviter with department scope link an employee of their own departme
     }
 
     expect($linked)->toBe(['mine@example.test' => true, 'other@example.test' => false]);
+})->group('auth', 'tenant', 'sec');
+
+it('gives the same 404 to a token that is one character off at any position, and to one cut short or made longer', function () {
+    config(['invitations.public_per_ip' => 100000]);
+    $tenant = acceptWorkspace();
+    $good = acceptInvitation($tenant, null, false, [], 'near@example.test');
+    // Made the way the application makes them, so that the hash is the one the lookup computes.
+    $made = Token::make();
+    Fx::db()->table('invitations')->where('id', $good['invitation'])->update(['token_hash' => $made['hash']]);
+    $good['token'] = $made['plain'];
+
+    $near = [];
+    foreach (range(0, strlen($good['token']) - 1) as $position) {
+        $other = $good['token'];
+        $other[$position] = $other[$position] === '0' ? '1' : '0';
+        $near["position {$position}"] = $other;
+    }
+    foreach (range(1, strlen($good['token']) - 1) as $length) {
+        $near["cut to {$length}"] = substr($good['token'], 0, $length);
+    }
+    $near['one more'] = $good['token'].'0';
+    $near['the token twice'] = $good['token'].$good['token'];
+
+    $answers = [];
+    foreach ($near as $name => $token) {
+        foreach ([INSPECT_URI, ACCEPT_URI] as $uri) {
+            $response = acceptCall($uri, acceptBody($token));
+            $answers[] = [$name, $uri, $response->getStatusCode(), json_encode($response->json())];
+        }
+    }
+
+    // The invitation was never touched, and no answer is different from the first.
+    expect(array_values(array_unique(array_column($answers, 2))))->toBe([404])
+        ->and(count(array_unique(array_column($answers, 3))))->toBe(1)
+        ->and(Fx::db()->table('invitations')->where('id', $good['invitation'])->whereNull('accepted_at')->exists())->toBeTrue()
+        ->and(Fx::db()->table('tenant_users')->where('id', $good['member'])->value('status'))->toBe('INVITED');
 })->group('auth', 'tenant', 'sec');
