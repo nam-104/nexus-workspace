@@ -12,4 +12,22 @@ export const membersApi = {
   async replaceRoles(userId: string, roleIds: string[]): Promise<void> {
     await http.put<unknown>(`/members/${userId}/roles`, { roles: roleIds })
   },
+
+  // Takes an active member out of the workspace at once; the note, if any, goes to the audit log only.
+  async suspend(userId: string, reason: string | null): Promise<void> {
+    await http.post<unknown>(`/members/${userId}/suspend`, reason === null ? {} : { reason })
+  },
+
+  async reactivate(userId: string): Promise<void> {
+    await http.post<unknown>(`/members/${userId}/reactivate`, {})
+  },
+
+  // One to one: a member has at most one employee and an employee at most one member.
+  async linkEmployee(userId: string, employeeId: string): Promise<void> {
+    await http.put<unknown>(`/members/${userId}/employee`, { employee_id: employeeId })
+  },
+
+  async unlinkEmployee(userId: string): Promise<void> {
+    await http.delete<void>(`/members/${userId}/employee`)
+  },
 }

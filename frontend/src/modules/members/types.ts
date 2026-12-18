@@ -11,6 +11,8 @@ export interface Member {
   email: string
   // ACTIVE, INVITED or SUSPENDED.
   membership_status: string
+  // For a SUSPENDED member: EMPLOYEE_TERMINATED when their employee left, null when somebody suspended them by hand (and for everyone not suspended).
+  suspension_reason: 'EMPLOYEE_TERMINATED' | null
   is_owner: boolean
   // The employee record the member is linked to (its id), or null when they are not linked.
   employee_id: string | null

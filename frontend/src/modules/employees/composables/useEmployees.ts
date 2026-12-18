@@ -6,12 +6,14 @@ import type { EmployeeBody, EmployeeStatus, ImportMode } from '@/modules/employe
 // What the employee screens read and change, kept by Vue Query under ['employees', ...] (forgotten with the workspace, see setupHttp).
 const EMPLOYEES = 'employees'
 
-export function useEmployeeList(params: MaybeRefOrGetter<Record<string, string | number>>) {
+// `enabled` false does not ask at all (a dialog that is closed, or one that shows something else).
+export function useEmployeeList(params: MaybeRefOrGetter<Record<string, string | number>>, enabled: MaybeRefOrGetter<boolean> = true) {
   return useQuery({
     queryKey: computed(() => [EMPLOYEES, 'list', toValue(params)]),
     queryFn: () => employeesApi.list(toValue(params)),
     // The previous page stays on screen (dimmed) while the next one loads.
     placeholderData: keepPreviousData,
+    enabled: () => toValue(enabled),
   })
 }
 

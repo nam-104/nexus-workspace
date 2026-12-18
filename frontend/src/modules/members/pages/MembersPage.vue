@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
-import { UserCog } from 'lucide-vue-next'
+import { Link2, UserCheck, UserCog, UserX } from 'lucide-vue-next'
 import { useI18n } from 'vue-i18n'
 import PageHeader from '@/app/layouts/PageHeader.vue'
 import BaseAvatar from '@/components/data-display/BaseAvatar.vue'
@@ -12,12 +12,17 @@ import BaseIconButton from '@/components/ui/BaseIconButton.vue'
 import BaseInput from '@/components/ui/BaseInput.vue'
 import BaseSelect, { type SelectOption } from '@/components/ui/BaseSelect.vue'
 import { useAuth } from '@/composables/useAuth'
+import { confirm } from '@/composables/useConfirm'
 import { usePermission } from '@/composables/usePermission'
 import { useTableQuery } from '@/composables/useTableQuery'
+import { useToast } from '@/composables/useToast'
 import { useRoleList } from '@/modules/authorization/composables/useRoles'
+import MemberEmployeeDialog from '@/modules/members/components/MemberEmployeeDialog.vue'
 import MemberRolesDialog from '@/modules/members/components/MemberRolesDialog.vue'
-import { useMemberList } from '@/modules/members/composables/useMembers'
+import { useMemberList, useMemberMutations } from '@/modules/members/composables/useMembers'
+import { memberErrorMessage } from '@/modules/members/memberErrors'
 import type { Member } from '@/modules/members/types'
+import { isApiError } from '@/services/http'
 import { STATUS_VARIANT } from '@/types/status'
 import type { TableColumn } from '@/types/table'
 import { formatDate } from '@/utils/formatDate'
@@ -27,6 +32,8 @@ import { formatDate } from '@/utils/formatDate'
 const { t } = useI18n()
 const permission = usePermission()
 const auth = useAuth()
+const toast = useToast()
+const { suspend, reactivate } = useMemberMutations()
 
 const STATUSES = ['ACTIVE', 'INVITED', 'SUSPENDED']
 // A select cannot hold an empty value, so "everything" has a word of its own.
@@ -41,6 +48,8 @@ const rows = computed(() => list.data.value?.data ?? [])
 const total = computed(() => list.data.value?.meta.total ?? 0)
 const editing = ref<Member | null>(null)
 const dialogOpen = ref(false)
+const linking = ref<Member | null>(null)
+const linkOpen = ref(false)
 
 // The box follows what is typed at once, the list only after a pause (one request per word, not per key).
 const text = ref(query.search.value)
@@ -61,12 +70,17 @@ const roleOptions = computed<SelectOption[]>(() => [{ value: ALL, label: t('memb
 const statusOptions = computed<SelectOption[]>(() => [{ value: ALL, label: t('members.allStatuses') }, ...STATUSES.map((status) => ({ value: status, label: t(`status.${status}`) }))])
 const setFilter = (name: string, value: string) => query.setFilter(name, value === ALL ? null : value)
 
+// Roles are given with role.assign; status and the employee link are member.update (the link also needs employee.view to find the employee).
+const canAssign = computed(() => permission.can('role.assign'))
+const canManage = computed(() => permission.can('member.update'))
+const canLink = computed(() => canManage.value && permission.can('employee.view'))
+
 const columns = computed<TableColumn[]>(() => [
   { key: 'member', label: t('members.colMember'), rowHeader: true },
   { key: 'roles', label: t('members.colRoles') },
   { key: 'membership_status', label: t('members.colStatus') },
   { key: 'created_at', label: t('members.colJoined'), sortable: true },
-  ...(permission.can('role.assign') ? [{ key: 'actions', label: t('members.colActions'), hideLabel: true, align: 'right' as const }] : []),
+  ...(canAssign.value || canManage.value ? [{ key: 'actions', label: t('members.colActions'), hideLabel: true, align: 'right' as const }] : []),
 ])
 
 const displayName = (member: Member) => member.full_name || member.email
@@ -77,6 +91,52 @@ function lockedReason(member: Member): string | null {
   if (member.is_owner) return t('members.lockedOwner')
   if (member.membership_status === 'SUSPENDED') return t('members.lockedSuspended')
   return null
+}
+
+// Why a member cannot be suspended, or null (the endpoint refuses the same cases). A suspended member is let back instead, never locked.
+function suspendLockedReason(member: Member): string | null {
+  if (member.id === auth.user?.id) return t('members.lockedSuspendSelf')
+  if (member.is_owner) return t('members.lockedSuspendOwner')
+  if (member.membership_status === 'INVITED') return t('members.lockedInvited')
+  return null
+}
+
+const linkLockedReason = (member: Member): string | null => (member.membership_status === 'INVITED' ? t('members.lockedInvited') : null)
+
+// What a refused status change says; the list catches up by itself (the mutations invalidate on settle). 401, a plain 403,
+// 429, server trouble and a lost network were already announced by the shared hooks.
+function explain(error: unknown): void {
+  if (!isApiError(error)) throw error
+  const message = memberErrorMessage(error, t)
+  if (error.status === 404) toast.info(t('members.errorGone'))
+  else if (message !== null) toast.error(message)
+  else if (error.status === 409 || error.status === 422) toast.error(t('members.errorStatusSave'))
+}
+
+async function askSuspend(member: Member): Promise<void> {
+  const name = displayName(member)
+  const sure = await confirm({ title: t('members.suspendTitle', { name }), message: t('members.suspendMessage'), confirmLabel: t('members.suspendConfirm'), danger: true })
+  if (!sure) return
+  try {
+    await suspend.mutateAsync({ userId: member.id, reason: null })
+    toast.success(t('members.suspended', { name }))
+  } catch (error) {
+    explain(error)
+  }
+}
+
+async function letBack(member: Member): Promise<void> {
+  try {
+    await reactivate.mutateAsync(member.id)
+    toast.success(t('members.reactivated', { name: displayName(member) }))
+  } catch (error) {
+    explain(error)
+  }
+}
+
+function link(member: Member): void {
+  linking.value = member
+  linkOpen.value = true
 }
 
 function edit(member: Member): void {
@@ -126,16 +186,45 @@ const filtered = computed(() => query.search.value !== '' || Object.keys(query.f
       </div>
     </template>
     <template #cell-membership_status="{ row }">
-      <BaseStatus :variant="STATUS_VARIANT[(row as Member).membership_status] ?? 'neutral'" :label="t(`status.${(row as Member).membership_status}`)" />
+      <div class="flex flex-col items-start gap-0.5">
+        <BaseStatus :variant="STATUS_VARIANT[(row as Member).membership_status] ?? 'neutral'" :label="t(`status.${(row as Member).membership_status}`)" />
+        <span v-if="(row as Member).membership_status === 'SUSPENDED'" class="text-sm text-content-muted">
+          {{ (row as Member).suspension_reason === 'EMPLOYEE_TERMINATED' ? t('members.suspendedByEmployee') : t('members.suspendedByHand') }}
+        </span>
+      </div>
     </template>
     <template #cell-created_at="{ row }">{{ formatDate((row as Member).joined_at) }}</template>
     <template #cell-actions="{ row }">
-      <BaseIconButton
-        :icon="UserCog"
-        :aria-label="lockedReason(row as Member) ?? t('members.changeRoles', { name: displayName(row as Member) })"
-        :disabled="lockedReason(row as Member) !== null"
-        @click="edit(row as Member)"
-      />
+      <div class="flex justify-end gap-1">
+        <BaseIconButton
+          v-if="canAssign"
+          :icon="UserCog"
+          :aria-label="lockedReason(row as Member) ?? t('members.changeRoles', { name: displayName(row as Member) })"
+          :disabled="lockedReason(row as Member) !== null"
+          @click="edit(row as Member)"
+        />
+        <BaseIconButton
+          v-if="canLink"
+          :icon="Link2"
+          :aria-label="linkLockedReason(row as Member) ?? t('members.employeeOf', { name: displayName(row as Member) })"
+          :disabled="linkLockedReason(row as Member) !== null"
+          @click="link(row as Member)"
+        />
+        <BaseIconButton
+          v-if="canManage && (row as Member).membership_status === 'SUSPENDED'"
+          :icon="UserCheck"
+          :aria-label="t('members.reactivateOf', { name: displayName(row as Member) })"
+          :loading="reactivate.isPending.value && reactivate.variables.value === (row as Member).id"
+          @click="letBack(row as Member)"
+        />
+        <BaseIconButton
+          v-else-if="canManage"
+          :icon="UserX"
+          :aria-label="suspendLockedReason(row as Member) ?? t('members.suspendOf', { name: displayName(row as Member) })"
+          :disabled="suspendLockedReason(row as Member) !== null"
+          @click="askSuspend(row as Member)"
+        />
+      </div>
     </template>
   </BaseTable>
 
@@ -149,4 +238,5 @@ const filtered = computed(() => query.search.value !== '' || Object.keys(query.f
   />
 
   <MemberRolesDialog v-if="editing" v-model:open="dialogOpen" :member="editing" />
+  <MemberEmployeeDialog v-if="linking" v-model:open="linkOpen" :member="linking" />
 </template>

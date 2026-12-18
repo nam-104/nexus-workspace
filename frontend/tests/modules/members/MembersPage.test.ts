@@ -2,20 +2,27 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useAuth } from '@/composables/useAuth'
 import { usePermission } from '@/composables/usePermission'
 import { rolesApi } from '@/modules/authorization/services/rolesApi'
+import { employeesApi } from '@/modules/employees/services/employeesApi'
 import MembersPage from '@/modules/members/pages/MembersPage.vue'
 import { membersApi } from '@/modules/members/services/membersApi'
+import { useToast } from '@/composables/useToast'
 import { ApiError } from '@/services/http'
 import { bodyButton, mountPage, settle, unmountAll } from '../../support/mountPage'
+import { employee, pagedEmployees } from '../../support/employees'
 import { member, ME, OWNER_MEMBER, SUSPENDED_MEMBER } from '../../support/members'
 import { ADMIN_ROLE, OWNER_ROLE, page, role } from '../../support/roles'
 
-vi.mock('@/modules/members/services/membersApi', () => ({ membersApi: { list: vi.fn(), replaceRoles: vi.fn() } }))
+vi.mock('@/modules/members/services/membersApi', () => ({ membersApi: { list: vi.fn(), replaceRoles: vi.fn(), suspend: vi.fn(), reactivate: vi.fn(), linkEmployee: vi.fn(), unlinkEmployee: vi.fn() } }))
+vi.mock('@/modules/employees/services/employeesApi', () => ({ employeesApi: { list: vi.fn() } }))
 vi.mock('@/modules/authorization/services/rolesApi', () => ({
   rolesApi: { list: vi.fn(), get: vi.fn(), create: vi.fn(), rename: vi.fn(), replacePermissions: vi.fn(), remove: vi.fn(), catalog: vi.fn() },
 }))
 
 const api = vi.mocked(membersApi)
+const toast = useToast()
+const toasts = () => toast.toasts.value.map((item) => item.message)
 const roles = vi.mocked(rolesApi)
+const employees = vi.mocked(employeesApi)
 const routes = [{ path: '/members', name: 'members', component: MembersPage, meta: { titleKey: 'members.title' } }]
 
 async function open(permissions: string[] = ['member.view'], path = '/members') {
@@ -27,8 +34,10 @@ async function open(permissions: string[] = ['member.view'], path = '/members') 
 
 beforeEach(() => {
   vi.resetAllMocks()
+  toast.clear()
   api.list.mockResolvedValue(page([OWNER_MEMBER, ME, member(), SUSPENDED_MEMBER]))
   roles.list.mockResolvedValue(page([OWNER_ROLE, ADMIN_ROLE, role()]))
+  employees.list.mockResolvedValue(pagedEmployees([employee({ id: 'e1', full_name: 'Hoa Nhân Sự', employee_code: 'NV001' }), employee({ id: 'e2', full_name: 'Cũ Đã Nghỉ', employee_code: 'NV002', status: 'TERMINATED' })]))
 })
 
 afterEach(() => {
@@ -120,9 +129,20 @@ describe('MembersPage', () => {
     expect(router.currentRoute.value.query.page).toBe('2')
   })
 
-  it('has no actions column for a person without role.assign', async () => {
+  it('has no actions column for a person without role.assign or member.update', async () => {
     const { wrapper } = await open(['member.view'])
     expect(wrapper.find('button[aria-label^="Đổi vai trò"]').exists()).toBe(false)
+    expect(wrapper.find('thead th:last-child').text()).not.toBe('Hành động')
+    expect(wrapper.find('button[aria-label^="Tạm khoá"]').exists()).toBe(false)
+  })
+
+  it('says whether a suspended member was suspended by hand or by their employee leaving', async () => {
+    api.list.mockResolvedValue(page([SUSPENDED_MEMBER, member({ id: 'u-left', full_name: 'Đã Nghỉ', email: 'nghi@acme.test', membership_status: 'SUSPENDED', suspension_reason: 'EMPLOYEE_TERMINATED' }), member()]))
+    const { wrapper } = await open()
+    const rows = wrapper.findAll('tbody tr')
+    expect(rows[0]?.text()).toContain('Tạm khoá thủ công')
+    expect(rows[1]?.text()).toContain('Do nghỉ việc')
+    expect(rows[2]?.text()).not.toContain('Tạm khoá thủ công')
   })
 })
 
@@ -259,5 +279,150 @@ describe('changing the roles of a member', () => {
     await wrapper.get('button[aria-label="Đổi vai trò của Lê Thị Hoa"]').trigger('click')
     await settle()
     expect(switchOf('Quản lý nhân sự').checked).toBe(true)
+  })
+})
+
+describe('suspending and letting back a member', () => {
+  const dialog = () => document.body.querySelector('[role="dialog"], [role="alertdialog"]') as HTMLElement
+  const openWith = (permissions = ['member.view', 'member.update']) => open(permissions)
+  const suspendHoa = async (wrapper: Awaited<ReturnType<typeof open>>['wrapper']) => {
+    await wrapper.get('button[aria-label="Tạm khoá Lê Thị Hoa"]').trigger('click')
+    await settle()
+  }
+
+  it('locks the owner, the person themselves and an invited member, and says why', async () => {
+    api.list.mockResolvedValue(page([OWNER_MEMBER, ME, member({ id: 'u-inv', full_name: 'Mời Chưa Nhận', email: 'moi@acme.test', membership_status: 'INVITED', roles: [] }), member()]))
+    const { wrapper } = await openWith()
+    const locked = (label: string) => wrapper.get(`button[aria-label="${label}"]`).attributes('disabled')
+    expect(locked('Không tạm khoá được chủ sở hữu')).toBeDefined()
+    expect(locked('Bạn không thể tự tạm khoá chính mình')).toBeDefined()
+    expect(locked('Người này chưa nhận lời mời')).toBeDefined()
+    expect(locked('Tạm khoá Lê Thị Hoa')).toBeUndefined()
+  })
+
+  it('asks first, naming the member, and sends nothing when the answer is no', async () => {
+    const { wrapper } = await openWith()
+    await suspendHoa(wrapper)
+    expect(document.body.textContent).toContain('Tạm khoá Lê Thị Hoa?')
+    bodyButton('Huỷ')!.click()
+    await settle()
+    expect(api.suspend).not.toHaveBeenCalled()
+  })
+
+  it('suspends once confirmed and reads the list again', async () => {
+    api.suspend.mockResolvedValue()
+    const { wrapper } = await openWith()
+    await suspendHoa(wrapper)
+    api.list.mockClear()
+    bodyButton('Tạm khoá')!.click()
+    await settle()
+    expect(api.suspend).toHaveBeenCalledWith('u-hr', null)
+    expect(api.list).toHaveBeenCalled()
+  })
+
+  it.each([
+    ['member_already_suspended', 409, 'đã bị tạm khoá'],
+    ['member_not_active', 409, 'chưa nhận lời mời'],
+    ['owner_cannot_be_suspended', 409, 'chuyển giao không gian'],
+  ])('puts %s into words and still reads the list again', async (code, status, text) => {
+    api.suspend.mockRejectedValue(new ApiError({ status, code, message: 'm' }))
+    const { wrapper } = await openWith()
+    await suspendHoa(wrapper)
+    api.list.mockClear()
+    bodyButton('Tạm khoá')!.click()
+    await settle()
+    expect(toasts().some((message) => message.includes(text))).toBe(true)
+    expect(api.list).toHaveBeenCalled()
+  })
+
+  it('shows "let back" instead of "suspend" on a suspended member, and sends it without asking', async () => {
+    api.reactivate.mockResolvedValue()
+    const { wrapper } = await openWith()
+    expect(wrapper.find('button[aria-label="Tạm khoá Phạm Tạm Khoá"]').exists()).toBe(false)
+    await wrapper.get('button[aria-label="Kích hoạt lại Phạm Tạm Khoá"]').trigger('click')
+    await settle()
+    expect(api.reactivate).toHaveBeenCalledWith('u-sus')
+    expect(dialog()).toBeNull()
+  })
+
+  it('says the employee has left when the member cannot be let back', async () => {
+    api.reactivate.mockRejectedValue(new ApiError({ status: 409, code: 'member_employee_terminated', message: 'm' }))
+    const { wrapper } = await openWith()
+    await wrapper.get('button[aria-label="Kích hoạt lại Phạm Tạm Khoá"]').trigger('click')
+    await settle()
+    expect(toasts().some((message) => message.includes('đã nghỉ việc'))).toBe(true)
+  })
+})
+
+describe('linking a member to an employee', () => {
+  const dialog = () => document.body.querySelector('[role="dialog"]') as HTMLElement
+  const openLink = async (permissions = ['member.view', 'member.update', 'employee.view'], name = 'Lê Thị Hoa') => {
+    const mounted = await open(permissions)
+    await mounted.wrapper.get(`button[aria-label="Liên kết nhân viên của ${name}"]`).trigger('click')
+    await settle()
+    return mounted
+  }
+
+  it('hides the action from a person who cannot also view employees', async () => {
+    const { wrapper } = await open(['member.view', 'member.update'])
+    expect(wrapper.find('button[aria-label^="Liên kết nhân viên"]').exists()).toBe(false)
+  })
+
+  it('locks the action on an invited member', async () => {
+    api.list.mockResolvedValue(page([member({ membership_status: 'INVITED' })]))
+    const { wrapper } = await open(['member.view', 'member.update', 'employee.view'])
+    expect(wrapper.get('button[aria-label="Người này chưa nhận lời mời"]').attributes('disabled')).toBeDefined()
+  })
+
+  it('offers the employees found by a search and marks the ones who left', async () => {
+    await openLink()
+    expect(dialog().textContent).toContain('Hoa Nhân Sự')
+    expect(dialog().querySelector('button[aria-label="Liên kết với nhân viên Hoa Nhân Sự"]')).not.toBeNull()
+    expect((dialog().querySelector('button[aria-label="Nhân viên Cũ Đã Nghỉ đã nghỉ việc, không liên kết được"]') as HTMLButtonElement).disabled).toBe(true)
+  })
+
+  it('links the chosen employee, closes and reads the list again', async () => {
+    api.linkEmployee.mockResolvedValue()
+    await openLink()
+    api.list.mockClear()
+    ;(dialog().querySelector('button[aria-label="Liên kết với nhân viên Hoa Nhân Sự"]') as HTMLButtonElement).click()
+    await settle()
+    expect(api.linkEmployee).toHaveBeenCalledWith('u-hr', 'e1')
+    expect(document.body.querySelector('[role="dialog"]')).toBeNull()
+    expect(api.list).toHaveBeenCalled()
+  })
+
+  it('says the employee already has a member, and keeps the dialog open', async () => {
+    api.linkEmployee.mockRejectedValue(new ApiError({ status: 409, code: 'employee_already_linked', message: 'm' }))
+    await openLink()
+    ;(dialog().querySelector('button[aria-label="Liên kết với nhân viên Hoa Nhân Sự"]') as HTMLButtonElement).click()
+    await settle()
+    expect(dialog().textContent).toContain('đã liên kết với một thành viên khác')
+  })
+
+  it('shows only "unlink" for a member who is linked, and asks before removing it', async () => {
+    api.list.mockResolvedValue(page([member({ employee_id: 'e1' })]))
+    api.unlinkEmployee.mockResolvedValue()
+    await openLink()
+    expect(dialog().textContent).toContain('đã liên kết với một nhân viên')
+    expect(employees.list).not.toHaveBeenCalled()
+    bodyButton('Gỡ liên kết')!.click()
+    await settle()
+    expect(document.body.textContent).toContain('Gỡ liên kết nhân viên của Lê Thị Hoa?')
+    expect(api.unlinkEmployee).not.toHaveBeenCalled()
+    // The question is teleported before the dialog it was asked from, and its confirm button sits right after "Huỷ".
+    ;(bodyButton('Huỷ')!.nextElementSibling as HTMLButtonElement).click()
+    await settle()
+    expect(api.unlinkEmployee).toHaveBeenCalledWith('u-hr')
+  })
+
+  it('keeps the link when the question is answered no', async () => {
+    api.list.mockResolvedValue(page([member({ employee_id: 'e1' })]))
+    await openLink()
+    bodyButton('Gỡ liên kết')!.click()
+    await settle()
+    bodyButton('Huỷ')!.click()
+    await settle()
+    expect(api.unlinkEmployee).not.toHaveBeenCalled()
   })
 })

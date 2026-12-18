@@ -23,3 +23,15 @@ export function useReplaceMemberRoles() {
     onSettled: () => client.invalidateQueries({ queryKey: [MEMBERS] }),
   })
 }
+
+// Status and employee link change what the list shows, and what an employee's screen says about their member.
+export function useMemberMutations() {
+  const client = useQueryClient()
+  const settled = () => Promise.all([client.invalidateQueries({ queryKey: [MEMBERS] }), client.invalidateQueries({ queryKey: ['employees'] })])
+  return {
+    suspend: useMutation({ mutationFn: (input: { userId: string; reason: string | null }) => membersApi.suspend(input.userId, input.reason), onSettled: settled }),
+    reactivate: useMutation({ mutationFn: (userId: string) => membersApi.reactivate(userId), onSettled: settled }),
+    linkEmployee: useMutation({ mutationFn: (input: { userId: string; employeeId: string }) => membersApi.linkEmployee(input.userId, input.employeeId), onSettled: settled }),
+    unlinkEmployee: useMutation({ mutationFn: (userId: string) => membersApi.unlinkEmployee(userId), onSettled: settled }),
+  }
+}
