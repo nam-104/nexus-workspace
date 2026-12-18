@@ -56,6 +56,17 @@ function sweepWorld(): array
 }
 
 /**
+ * Every key that sweepCases() reads from the ids, with a placeholder for a value: the one list that tells the cases
+ * and the dataset of the sweep which resources there are, so a new resource cannot be added to one and missed in the other.
+ *
+ * @return array<string, string>
+ */
+function sweepPlaceholderIds(): array
+{
+    return array_fill_keys(['role', 'department', 'position', 'employee', 'team', 'invitation', 'import', 'user', 'integration-token', 'device-token'], 'x');
+}
+
+/**
  * The cases, keyed by "METHOD uri" exactly as the router lists it (HEAD left out): the address with the ids of the
  * other workspace filled in, and a request body that would be valid if the resource were the caller's own.
  *
@@ -133,7 +144,7 @@ function sweepSnapshot(string $tenant): array
 }
 
 it('has a case for every route that names a resource, and no case for a route that is gone', function () {
-    $cases = array_keys(sweepCases(['role' => 'x', 'department' => 'x', 'position' => 'x', 'employee' => 'x', 'team' => 'x', 'invitation' => 'x', 'import' => 'x', 'user' => 'x', 'integration-token' => 'x', 'device-token' => 'x']));
+    $cases = array_keys(sweepCases(sweepPlaceholderIds()));
     sort($cases);
 
     // Routes an operator reaches by platform role only are checked by their own tests (PlatformAdminTest).
@@ -154,4 +165,4 @@ it('answers 404 to a resource of another workspace and changes nothing there', f
     $response->assertNotFound();
     expect(json_encode($response->json()))->not->toContain('sweep-role');
     expect(sweepSnapshot($world['other']))->toBe($before);
-})->with(array_keys(sweepCases(array_fill_keys(['role', 'department', 'position', 'employee', 'team', 'invitation', 'user', 'integration-token', 'device-token'], 'x'))))->group('sec', 'tenant');
+})->with(array_keys(sweepCases(sweepPlaceholderIds())))->group('sec', 'tenant');
