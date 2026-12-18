@@ -13,6 +13,7 @@ use App\Modules\Tenant\Infrastructure\Services\EloquentMembershipVerifier;
 use App\Modules\Tenant\Infrastructure\Services\EloquentTenantLister;
 use App\Modules\Tenant\Infrastructure\Services\EloquentTenantResolver;
 use App\Modules\Tenant\Infrastructure\Services\QueueInvitationNotifier;
+use App\Modules\Tenant\Presentation\Console\E2eExpireInvitationCommand;
 use App\Modules\Tenant\Presentation\Console\E2eRevokeMembershipCommand;
 use App\Modules\Tenant\Presentation\Console\E2eSeedCommand;
 use App\Modules\Tenant\Presentation\Console\GrantPlatformAdminCommand;
@@ -47,7 +48,7 @@ class ModuleServiceProvider extends ServiceProvider
     public function boot(): void
     {
         if ($this->app->runningInConsole()) {
-            $this->commands([GrantPlatformAdminCommand::class, RevokePlatformAdminCommand::class, E2eSeedCommand::class, E2eRevokeMembershipCommand::class, PerfSeedCommand::class]);
+            $this->commands([GrantPlatformAdminCommand::class, RevokePlatformAdminCommand::class, E2eSeedCommand::class, E2eRevokeMembershipCommand::class, E2eExpireInvitationCommand::class, PerfSeedCommand::class]);
         }
 
         // A removed member lets go of their employee in the same transaction.

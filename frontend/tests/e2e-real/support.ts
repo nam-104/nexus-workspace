@@ -50,6 +50,8 @@ export const seed = (email: string, ...slugs: string[]): string => artisan('e2e:
 export const seedTeam = (): string =>
   artisan('e2e:seed', TEAM_OWNER_EMAIL, TEAM_SLUG, ...Object.values(TEAM).map((member) => `--member=${member.email}:${member.roles}`))
 export const revoke = (email: string, slug: string): string => artisan('e2e:revoke-membership', email, slug)
+// Lets the open invitation of an address lapse at once (P2-11).
+export const expireInvitation = (email: string, slug: string): string => artisan('e2e:expire-invitation', email, slug)
 
 interface MailSummary {
   ID: string
@@ -57,8 +59,9 @@ interface MailSummary {
   To: Array<{ Address: string }>
 }
 
-// The link of the newest mail to an address that has one, once it has arrived (mail goes out after the response).
-export async function resetLinkFor(email: string, since: number): Promise<string> {
+// The link of the newest mail to an address that has one in the shape asked for, once it has arrived (mail goes out after
+// the response).
+async function mailLinkFor(email: string, since: number, shape: RegExp, what: string): Promise<string> {
   let link: string | null = null
   await expect
     .poll(
@@ -67,7 +70,7 @@ export async function resetLinkFor(email: string, since: number): Promise<string
         const fresh = found.messages.filter((message) => Date.parse(message.Created) >= since - 2000)
         for (const message of fresh) {
           const detail = (await (await fetch(`${MAILPIT}/api/v1/message/${message.ID}`)).json()) as { Text: string }
-          const match = /https?:\/\/\S+\/reset-password\?\S+/.exec(detail.Text)
+          const match = shape.exec(detail.Text)
           if (match !== null) {
             link = match[0]
             return true
@@ -75,11 +78,16 @@ export async function resetLinkFor(email: string, since: number): Promise<string
         }
         return false
       },
-      { message: `a reset mail to ${email}`, timeout: 20_000, intervals: [250, 500, 1000] },
+      { message: `${what} to ${email}`, timeout: 20_000, intervals: [250, 500, 1000] },
     )
     .toBe(true)
   return link as unknown as string
 }
+
+export const resetLinkFor = (email: string, since: number): Promise<string> => mailLinkFor(email, since, /https?:\/\/\S+\/reset-password\?\S+/, 'a reset mail')
+
+// The link to accept an invitation, from the mail the invited person was sent.
+export const invitationLinkFor = (email: string, since: number): Promise<string> => mailLinkFor(email, since, /https?:\/\/\S+\/accept-invitation\?\S+/, 'an invitation mail')
 
 export async function mailCountFor(email: string): Promise<number> {
   const found = (await (await fetch(`${MAILPIT}/api/v1/search?query=${encodeURIComponent(`to:${email}`)}`)).json()) as { messages_count: number }

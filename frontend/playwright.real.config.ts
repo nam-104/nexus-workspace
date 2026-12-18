@@ -35,13 +35,13 @@ export default defineConfig({
     // The screens (axe and pictures) are looked at in all four widths; the flows run on desktop and phone only.
     {
       name: 'tablet',
-      testMatch: /screens(-p1-15|-p2-10)?\.spec\.ts/,
+      testMatch: /screens(-p1-15|-p2-10|-p2-11)?\.spec\.ts/,
       dependencies: ['mobile'],
       use: { browserName: 'chromium', viewport: { width: 768, height: 1024 } },
     },
     {
       name: 'wide',
-      testMatch: /screens(-p1-15|-p2-10)?\.spec\.ts/,
+      testMatch: /screens(-p1-15|-p2-10|-p2-11)?\.spec\.ts/,
       dependencies: ['tablet'],
       use: { browserName: 'chromium', viewport: { width: 1920, height: 1080 } },
     },

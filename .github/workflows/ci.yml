@@ -444,6 +444,8 @@ jobs:
           PASSWORD_RESET_PER_IP: 1000
           PASSWORD_RESET_PER_ACCOUNT: 1000
           LOGIN_THROTTLE_PER_IP: 1000
+          INVITATION_PUBLIC_PER_IP: 1000
+          INVITATION_SEND_PER_MINUTE: 1000
           PHP_CLI_SERVER_WORKERS: 4
         run: |
           nohup php -S 127.0.0.1:8000 ../vendor/laravel/framework/src/Illuminate/Foundation/resources/server.php > "$RUNNER_TEMP/backend.log" 2>&1 &
