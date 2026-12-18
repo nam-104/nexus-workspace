@@ -9,14 +9,14 @@
 
 Từ ngày 30/10 đến 26/11/2026 dự án đi từ thiết kế sang một nền tảng chạy được, có test.
 
-| Thành phần | Trạng thái (26/11/2026) |
+| Thành phần | Trạng thái (18/12/2026) |
 | :--- | :--- |
 | Tài liệu kiến trúc, blueprint, kế hoạch phase, UI/UX guidelines | Đã viết; kế hoạch và tiến độ cập nhật theo từng task ([docs/plan/README.md](../plan/README.md)) |
 | Schema CSDL và migration | Chạy được; `SchemaMatchesReferenceTest` giữ [schema_core_identity.sql](../database/schema_core_identity.sql) khớp migration |
-| Backend (Laravel, 6 module: Identity, Tenant, Authorization, Organization, HRM, Audit) | Xong P1-00 đến P1-12, P1-15; ranh giới module do Deptrac và test kiến trúc kiểm |
-| Frontend (Vue 3) | Xong P1-13, P1-14, P1-15; có e2e Playwright, kiểm axe |
-| Kiểm thử | Backend 1030 test, Vitest 1025, e2e 571 (Chromium) |
-| CI | Backend, frontend, e2e, Compose; hai job Infection chạy tay. Các lần chạy từ `ad04cfa` trở đi chưa có số vì lỗi Billing GitHub Actions |
+| Backend (Laravel, 6 module: Identity, Tenant, Authorization, Organization, HRM, Audit) | Phase 1 xong (Gate đóng 01/12/2026, `v0.1.0`); Phase 2 xong P2-01 đến P2-11 (phòng ban, vị trí, nhân viên có cột mã hoá, team và scope `TEAM`, mời và chấp nhận, liên kết thành viên–nhân viên, nghỉ việc tự động, import/export CSV, đình chỉ); P2-12 (Gate) đang làm. Ranh giới module do Deptrac và test kiến trúc kiểm |
+| Frontend (Vue 3) | Xong P1-13 đến P1-15 và P2-09 đến P2-11 (phòng ban và sơ đồ, nhân viên và team, thành viên và lời mời); có e2e Playwright (giả lập và backend thật), kiểm axe |
+| Kiểm thử | Backend 1934 test (CI run 50216796100), Vitest 1435, e2e giả lập 842 đạt, e2e thật 727 đạt, Firefox 90, WebKit 89 |
+| CI | Backend, frontend, e2e giả lập, e2e backend thật, Firefox, WebKit, Compose; các job Infection (phân quyền, `app/Shared`, nhân viên) chỉ chạy tay; lỗi Billing đã hết từ 01/12/2026 |
 
 --- | :--- |
 | Tài liệu kiến trúc (`nexus_workspace_architecture.md`) | Đã viết, nhất quán |

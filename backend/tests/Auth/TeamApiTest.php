@@ -1,5 +1,8 @@
 <?php
 
+use Carbon\Carbon;
+use Illuminate\Database\Events\QueryExecuted;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Testing\TestResponse;
 use Symfony\Component\HttpFoundation\Response;
 use Tests\Support\Http;
@@ -501,4 +504,40 @@ it('does not let a team be made in a department that was deleted', function () {
     Fx::db()->table('departments')->where('id', $world['dept']['SUPPORT'])->update(['deleted_at' => now()]);
 
     teamApiCall($token, $world['tenant'], 'POST', TEAMS_URI, ['name' => 'Late', 'department_id' => $world['dept']['SUPPORT']])->assertUnprocessable();
+})->group('auth', 'tenant');
+
+// --- Queries ----------------------------------------------------------------------------------------------------
+
+it('reads the team list and the people of a team with a constant number of queries', function () {
+    // Sanctum writes last_used_at once per second of the clock: a frozen clock keeps that write out of the count.
+    Carbon::setTestNow(Carbon::now());
+    $world = teamApiWorld();
+    $token = teamApiActor($world, 'E-hq', 'TENANT');
+    $log = [];
+    DB::listen(function (QueryExecuted $query) use (&$log) {
+        $log[] = $query->sql;
+    });
+    $queries = function (string $uri) use ($token, $world, &$log): array {
+        $before = count($log);
+        teamApiCall($token, $world['tenant'], 'GET', $uri.'?per_page=100')->assertOk();
+
+        return array_slice($log, $before);
+    };
+    $lists = [TEAMS_URI, TEAMS_URI.'/'.$world['team']['sales'].'/members'];
+
+    // The first call of each warms what is cached for the person; the second is the count to compare.
+    foreach ($lists as $uri) {
+        $queries($uri);
+    }
+    $few = array_map($queries, $lists);
+
+    foreach (range(1, 30) as $i) {
+        $team = Fx::team($world['tenant'], $world['dept']['SALES'], "More {$i}");
+        Fx::teamMember($world['tenant'], $world['team']['sales'], Fx::employee($world['tenant'], "TQ-{$i}", $world['dept']['SALES']));
+        Fx::teamMember($world['tenant'], $team, $world['emp']['E-hq']);
+    }
+    $many = array_map($queries, $lists);
+    Carbon::setTestNow();
+
+    expect($many)->toBe($few);
 })->group('auth', 'tenant');

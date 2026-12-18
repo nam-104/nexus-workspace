@@ -5,6 +5,9 @@ use App\Modules\Identity\Infrastructure\Persistence\Models\User;
 use App\Modules\Tenant\Application\Invitations\InvitationNotifier;
 use App\Modules\Tenant\Application\Invitations\ManageInvitations;
 use App\Modules\Tenant\Infrastructure\Persistence\Models\Invitation;
+use Carbon\Carbon;
+use Illuminate\Database\Events\QueryExecuted;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Testing\TestResponse;
 use Symfony\Component\HttpFoundation\Response;
 use Tests\Support\Http;
@@ -600,3 +603,42 @@ it('answers 422 to a request to link that is not true or false', function (mixed
     inviteCall($w['token'], $w['tenant'], 'POST', INVITATIONS_URI, inviteBody() + ['link_employee_by_email' => $value])
         ->assertStatus(422)->assertJsonStructure(['error' => ['details' => ['fields' => ['link_employee_by_email']]]]);
 })->with(['a word' => ['yes please'], 'an array' => [[true]], 'a number' => [7]])->group('auth', 'tenant', 'sec');
+
+// --- Queries ----------------------------------------------------------------------------------------------------
+
+it('reads the list with a constant number of queries, the roles of every invitation included', function () {
+    // Sanctum writes last_used_at once per second of the clock: a frozen clock keeps that write out of the count.
+    Carbon::setTestNow(Carbon::now());
+    $w = inviteWorkspace();
+    $log = [];
+    DB::listen(function (QueryExecuted $query) use (&$log) {
+        $log[] = $query->sql;
+    });
+    $queries = function () use ($w, &$log): array {
+        $before = count($log);
+        inviteCall($w['token'], $w['tenant'], 'GET', INVITATIONS_URI.'?per_page=100')->assertOk();
+
+        return array_slice($log, $before);
+    };
+    $invite = function (int $i) use ($w): void {
+        $role = Fx::role($w['tenant'], "list-role-{$i}");
+        $invitation = Fx::invitation($w['tenant'], Fx::membership($w['tenant'], Fx::user(), 'INVITED'), "list{$i}@example.test");
+        Fx::invitationRole($w['tenant'], $invitation, $role);
+        Fx::invitationRole($w['tenant'], $invitation, Fx::role($w['tenant'], "list-extra-{$i}"));
+    };
+
+    // An empty page skips the select of the rows, so the baseline already has a few.
+    $invite(1);
+    $invite(2);
+    $queries();
+    $few = $queries();
+    foreach (range(3, 32) as $i) {
+        $invite($i);
+    }
+    $many = $queries();
+    Carbon::setTestNow();
+
+    // The rows are read with one query for the invitations and one for all their roles, whatever the page holds; only the
+    // number of ? in that second query grows, so the statements are counted, not compared as text.
+    expect(count($many))->toBe(count($few));
+})->group('auth', 'tenant');
