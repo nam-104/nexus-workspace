@@ -1,0 +1,33 @@
+{
+    "$schema": "vendor/infection/infection/resources/schema.json",
+    // The organisation code of Phase 2, for the mutation job (.github/workflows/mutation-phase2.yml, suite "organization"):
+    // departments, positions and teams (the use cases and the access checks), the services that answer for them to other
+    // modules (the department tree, the registries, who is in which team for the TEAM scope), and the HRM side of what
+    // Organization asks (is a department or a position still in use, which employees exist, where one sits).
+    // The authorization layer that applies the TEAM scope is measured by infection.json5, the employee code by
+    // infection.employees.json5. No --group option: Infection picks the tests by coverage.
+    "source": {
+        "directories": [
+            "app/Modules/Organization/Application",
+            "app/Modules/Organization/Infrastructure/Services",
+            "app/Modules/HRM/Infrastructure/Services"
+        ],
+        // The link between a member and an employee belongs to infection.members.json5.
+        "excludes": ["EloquentEmployeeAccountLink"]
+    },
+    "logs": {
+        "text": "storage/logs/infection-organization.log",
+        "summary": "storage/logs/infection-organization-summary.log"
+    },
+    // The tests are Pest tests: Infection starts them through a small script (see its comment), not plain phpunit.
+    "phpUnit": {
+        "customPath": "infection/phpunit-through-pest.php"
+    },
+    // The tests use a real PostgreSQL, so many take long; a mutant whose tests exceed this is skipped and not counted
+    // as missed (see infection.authorization.json5).
+    "timeout": 120,
+    "threads": 1,
+    "mutators": {
+        "@default": true
+    }
+}

@@ -1,0 +1,46 @@
+{
+    "$schema": "vendor/infection/infection/resources/schema.json",
+    // The member lifecycle of Phase 2, for the mutation job (.github/workflows/mutation-phase2.yml, suite "members"):
+    // invitations (make, resend, revoke, accept, the mail and the two throttles), the manual suspension and the link
+    // between a member and an employee, and the services that carry the lifecycle across modules (offboarding when an
+    // employee leaves, the pointer from a member to an employee, the employee side of the link).
+    // The member list (MemberQuery, MemberRow), the workspace and tenant services are not Phase 2 and stay out.
+    // No --group option: Infection picks the tests by coverage.
+    "source": {
+        "directories": [
+            "app/Modules/Tenant/Application/Invitations",
+            "app/Modules/Tenant/Application/Members",
+            "app/Modules/Tenant/Infrastructure/Services",
+            "app/Modules/HRM/Infrastructure/Services"
+        ],
+        // Each name is matched against the path inside a source directory.
+        "excludes": [
+            "EloquentMembershipVerifier",
+            "EloquentTenantLister",
+            "EloquentTenantResolver",
+            "MemberQuery",
+            "MemberRow",
+            "WorkspaceQuery",
+            // The HRM services that answer for Organization are in infection.organization.json5.
+            "EloquentDepartmentOccupancy",
+            "EloquentEmployeeDirectory",
+            "EloquentEmployeePlacement",
+            "EloquentPositionOccupancy"
+        ]
+    },
+    "logs": {
+        "text": "storage/logs/infection-members.log",
+        "summary": "storage/logs/infection-members-summary.log"
+    },
+    // The tests are Pest tests: Infection starts them through a small script (see its comment), not plain phpunit.
+    "phpUnit": {
+        "customPath": "infection/phpunit-through-pest.php"
+    },
+    // The tests use a real PostgreSQL, so many take long; a mutant whose tests exceed this is skipped and not counted
+    // as missed (see infection.authorization.json5).
+    "timeout": 120,
+    "threads": 1,
+    "mutators": {
+        "@default": true
+    }
+}

@@ -1,0 +1,32 @@
+{
+    "$schema": "vendor/infection/infection/resources/schema.json",
+    // The CSV import and export of employees (P2-08), for the mutation job (.github/workflows/mutation-phase2.yml,
+    // suite "import"): the import (start, check the whole file, plan, write in bulk, report), its queued job, the export,
+    // and the CSV reader, writer and cell guard in app/Shared/Support/Csv (written for it, after the Shared run of P1-16).
+    // The import tests start a real file and a real database each, so this is the slowest suite: if a run does not end
+    // in time, run it again with the "filter" input of the workflow on one file at a time.
+    // No --group option: Infection picks the tests by coverage.
+    "source": {
+        "directories": [
+            "app/Modules/HRM/Application/Imports",
+            "app/Modules/HRM/Application/Exports",
+            "app/Modules/HRM/Infrastructure/Jobs",
+            "app/Shared/Support/Csv"
+        ]
+    },
+    "logs": {
+        "text": "storage/logs/infection-import.log",
+        "summary": "storage/logs/infection-import-summary.log"
+    },
+    // The tests are Pest tests: Infection starts them through a small script (see its comment), not plain phpunit.
+    "phpUnit": {
+        "customPath": "infection/phpunit-through-pest.php"
+    },
+    // The tests use a real PostgreSQL, so many take long; a mutant whose tests exceed this is skipped and not counted
+    // as missed (see infection.authorization.json5).
+    "timeout": 120,
+    "threads": 1,
+    "mutators": {
+        "@default": true
+    }
+}
