@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { TEAM, TEAM_SLUG, basePassword, greeting, signIn, unique } from './support'
+import { TEAM, TEAM_SLUG, basePassword, endSession, greeting, signIn, unique } from './support'
 
 // Task P2-09: what the department and position screens do against the real backend (P2-01, P2-02). Departments and positions
 // are created, changed and deleted for real; every test deletes what it made. The accounts are those of the e2e command
@@ -236,8 +236,7 @@ test.describe('departments, as other roles', () => {
     await page.keyboard.press('Escape')
 
     // The department is cleaned up by the admin, who may delete.
-    await page.context().clearCookies()
-    await page.evaluate(() => sessionStorage.clear())
+    await endSession(page)
     await signInTo(page, TEAM.admin.email)
     await page.goto('/organization/departments')
     await deleteDepartment(page, name)

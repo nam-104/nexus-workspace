@@ -124,6 +124,14 @@ export async function signIn(page: Page, email: string, password: string, path =
   await page.getByRole('button', { name: 'Đăng nhập' }).click()
 }
 
+// Ends the session of the page for good. The storage goes first (about:blank has no sessionStorage and throws), then
+// the page leaves the app so that no request of it can plant the session cookie again, and only then are the cookies cleared.
+export async function endSession(page: Page): Promise<void> {
+  if (page.url() !== 'about:blank') await page.evaluate(() => sessionStorage.clear())
+  await page.goto('about:blank')
+  await page.context().clearCookies()
+}
+
 export const workspaceName = (slug: string): string => `E2E ${slug}`
 export const greeting = (slug: string): string => `Chào mừng đến ${workspaceName(slug)}`
 

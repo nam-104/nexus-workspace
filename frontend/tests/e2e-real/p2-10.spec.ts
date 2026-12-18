@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { expect, test, type Page } from '@playwright/test'
-import { DEPT_EMAIL, TEAM, TEAM_OWNER_EMAIL, TEAM_SLUG, apiOf, basePassword, greeting, signIn, unique, type Api } from './support'
+import { DEPT_EMAIL, TEAM, TEAM_OWNER_EMAIL, TEAM_SLUG, apiOf, basePassword, endSession, greeting, signIn, unique, type Api } from './support'
 
 // Task P2-10: what the employee and team screens do against the real backend (P2-03, P2-04, P2-08). The data a test looks
 // at is prepared (and removed) through the API with the session of the account that is allowed to, as support.ts apiOf
@@ -330,13 +330,12 @@ test.describe('confidential fields are not on the screen without their permissio
     const u = unique()
     const id = nationalId()
     const made = await makeEmployee(api, { code: `P210C-${u}`, name: `Bí mật ${u}`, salary: SALARY, national_id: id })
-    await page.context().clearCookies()
-    await page.evaluate(() => sessionStorage.clear())
+    await endSession(page)
     return { api, u, id, made }
   }
 
   async function cleanUp(page: Page, made: Made): Promise<void> {
-    await page.context().clearCookies()
+    await endSession(page)
     const api = await asOwner(page)
     await removeAll(api, { employees: [made] })
   }

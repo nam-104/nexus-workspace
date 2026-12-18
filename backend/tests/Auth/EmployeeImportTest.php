@@ -302,16 +302,16 @@ it('tells what is wrong with a confidential column without showing it', function
     $report = importRun($w, importCsv($header, [[...importRow('IMP-1'), ...$row]]));
 
     expect($report->json('data.errors'))->toBe([$expected]);
-    expect($report->getContent())->not->toContain('111111111')->and($report->getContent())->not->toContain('abc');
+    expect($report->getContent())->not->toContain('111111111')->and($report->getContent())->not->toContain('zzz');
 })->with([
-    'a salary that is not a whole number' => [['abc', '', '', '', '', '', ''], ['row' => 2, 'column' => 'salary', 'code' => 'invalid_format']],
+    'a salary that is not a whole number' => [['zzz', '', '', '', '', '', ''], ['row' => 2, 'column' => 'salary', 'code' => 'invalid_format']],
     'a salary with a decimal' => [['1500.5', '', '', '', '', '', ''], ['row' => 2, 'column' => 'salary', 'code' => 'invalid_format']],
     'a currency and no salary' => [['', 'VND', '', '', '', '', ''], ['row' => 2, 'column' => 'salary', 'code' => 'required']],
     'a currency that is not one' => [['100', 'dong', '', '', '', '', ''], ['row' => 2, 'column' => 'salary_currency', 'code' => 'invalid_format']],
     'a contract with no start' => [['', '', 'PERMANENT', '', '', '', ''], ['row' => 2, 'column' => 'contract_start_date', 'code' => 'required']],
     'a contract with no type' => [['', '', '', '2025-03-01', '', '', ''], ['row' => 2, 'column' => 'contract_type', 'code' => 'required']],
     'a contract that ends before it starts' => [['', '', 'PERMANENT', '2025-03-01', '2024-01-01', '', ''], ['row' => 2, 'column' => 'contract_end_date', 'code' => 'out_of_range']],
-    'an ID number that is not one' => [['', '', '', '', '', 'abc', ''], ['row' => 2, 'column' => 'national_id', 'code' => 'invalid_format']],
+    'an ID number that is not one' => [['', '', '', '', '', 'zzz', ''], ['row' => 2, 'column' => 'national_id', 'code' => 'invalid_format']],
     'an ID number that is taken' => [['', '', '', '', '', '111 111 111', ''], ['row' => 2, 'column' => 'national_id', 'code' => 'already_exists']],
     'a birthday in the future' => [['', '', '', '', '', '', '2999-01-01'], ['row' => 2, 'column' => 'date_of_birth', 'code' => 'out_of_range']],
 ])->group('auth', 'tenant', 'sec');
