@@ -90,6 +90,8 @@ function sweepCases(array $ids): array
         'PUT api/v1/members/{user}/roles' => ["/api/v1/members/{$ids['user']}/roles", ['roles' => []]],
         'PUT api/v1/members/{user}/employee' => ["/api/v1/members/{$ids['user']}/employee", ['employee_id' => $ids['employee']]],
         'DELETE api/v1/members/{user}/employee' => ["/api/v1/members/{$ids['user']}/employee", []],
+        'POST api/v1/members/{user}/suspend' => ["/api/v1/members/{$ids['user']}/suspend", []],
+        'POST api/v1/members/{user}/reactivate' => ["/api/v1/members/{$ids['user']}/reactivate", []],
         'DELETE api/v1/integration-tokens/{token}' => ["/api/v1/integration-tokens/{$ids['integration-token']}", []],
         'DELETE api/v1/auth/tokens/{token}' => ["/api/v1/auth/tokens/{$ids['device-token']}", []],
     ];

@@ -74,6 +74,7 @@ class MemberQuery
                 fullName: $profiles[$id]['full_name'] ?? '',
                 email: $profiles[$id]['email'] ?? '',
                 membershipStatus: $member->status,
+                suspensionReason: $member->suspension_reason,
                 isOwner: (bool) $member->is_owner,
                 employeeId: $member->employee_id,
                 joinedAt: $member->created_at,

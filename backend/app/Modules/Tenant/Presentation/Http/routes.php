@@ -24,6 +24,13 @@ Route::middleware(['auth:sanctum', 'human', 'tenant', 'permission:member.update'
     Route::delete('/', [MemberController::class, 'unlinkEmployee']);
 });
 
+// A member suspended by hand and let back in (member.update): the owner and the person themselves cannot be suspended, and a member
+// whose employee has left is not let back until the employee or the link is dealt with.
+Route::middleware(['auth:sanctum', 'human', 'tenant', 'permission:member.update'])->prefix('members/{user}')->whereUuid('user')->group(function () {
+    Route::post('suspend', [MemberController::class, 'suspend']);
+    Route::post('reactivate', [MemberController::class, 'reactivate']);
+});
+
 // What a person does with the invitation they were sent: no sign-in and no workspace chosen, the token is the key.
 Route::post('invitations/inspect', [InvitationAcceptanceController::class, 'inspect']);
 Route::post('invitations/accept', [InvitationAcceptanceController::class, 'accept']);

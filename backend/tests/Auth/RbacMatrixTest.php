@@ -556,3 +556,49 @@ it('lets employee.update reach only the employees of its scope, and offboards on
         ->and(Fx::db()->table('tenant_users')->whereIn('id', [$inside, $below])->pluck('status')->unique()->all())->toBe(['SUSPENDED'])
         ->and(Fx::db()->table('tenant_users')->where('id', $outside)->value('status'))->toBe('ACTIVE');
 })->group('auth', 'rbac', 'sec');
+
+it('gates suspending a member and letting them back on member.update alone, and refuses integration tokens', function () {
+    $tenant = matrixWorkspace();
+    [, $owner] = matrixPerson($tenant, owner: true);
+    $people = [
+        'owner' => $owner,
+        'admin' => matrixPerson($tenant, ['admin'])[1],
+        'member' => matrixPerson($tenant, ['member'])[1],
+        'no role' => matrixPerson($tenant)[1],
+        'only member.view' => matrixPerson($tenant, grants: ['member.view' => 'TENANT'])[1],
+        'only role.assign' => matrixPerson($tenant, grants: ['role.assign' => 'TENANT'])[1],
+        'only member.update' => matrixPerson($tenant, grants: ['member.update' => 'TENANT'])[1],
+    ];
+    $secret = (string) matrixCall($owner, $tenant, 'POST', '/api/v1/integration-tokens', ['name' => 'ERP', 'abilities' => ['*']])->assertCreated()->json('data.token');
+
+    // A member of their own for every call, suspended or not as the call needs.
+    $fresh = function (string $status) use ($tenant): string {
+        $user = Fx::user();
+        Fx::membership($tenant, $user, $status);
+
+        return $user;
+    };
+
+    $endpoints = [['suspend', 'ACTIVE'], ['reactivate', 'SUSPENDED']];
+    $wrong = [];
+    foreach ($endpoints as [$action, $status]) {
+        foreach ($people as $who => $token) {
+            $expected = in_array($who, ['owner', 'admin', 'only member.update'], true) ? 200 : 403;
+            $got = matrixCall($token, $tenant, 'POST', "/api/v1/members/{$fresh($status)}/{$action}", [])->getStatusCode();
+            if ($got !== $expected) {
+                $wrong[] = "{$who} on {$action}: expected {$expected}, got {$got}";
+            }
+        }
+
+        $integration = Http::send('POST', "/api/v1/members/{$fresh($status)}/{$action}", ['Authorization' => 'Bearer '.$secret], [])->getStatusCode();
+        $anonymous = Http::send('POST', "/api/v1/members/{$fresh($status)}/{$action}", ['X-Tenant-ID' => $tenant], [])->getStatusCode();
+        if ($integration !== 403) {
+            $wrong[] = "integration token on {$action}: expected 403, got {$integration}";
+        }
+        if ($anonymous !== 401) {
+            $wrong[] = "anonymous on {$action}: expected 401, got {$anonymous}";
+        }
+    }
+
+    expect($wrong)->toBe([]);
+})->group('auth', 'rbac', 'sec');

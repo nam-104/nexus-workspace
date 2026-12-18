@@ -1133,3 +1133,45 @@ it('answers the member employee link endpoints as documented', function () {
     expectDocumented('DELETE', $path, Http::send('DELETE', $uri($member()), $writer));
     expectDocumented('DELETE', $path, Http::send('DELETE', $uri($target), $writer));
 })->group('contract', 'rbac');
+
+it('answers the member suspend and reactivate endpoints as documented', function () {
+    $world = ScopeFixtures::world();
+    $tenant = $world['tenant'];
+    $writerUser = ScopeFixtures::person($tenant, null, ['member.update' => 'TENANT']);
+    $writer = ['Authorization' => 'Bearer '.ScopeFixtures::token($writerUser), 'X-Tenant-ID' => $tenant];
+    $noUpdate = ['Authorization' => 'Bearer '.ScopeFixtures::token(ScopeFixtures::person($tenant, null, ['member.view' => 'TENANT'])), 'X-Tenant-ID' => $tenant];
+    $anonymous = ['X-Tenant-ID' => $tenant];
+    $missing = '0198a1c2-0000-7000-8000-0000000000ff';
+    $member = fn (string $status = 'ACTIVE') => (string) tap(ScopeFixtures::person($tenant, null, []), fn (User $user) => Fx::db()->table('tenant_users')->where('tenant_id', $tenant)->where('user_id', $user->id)->update(['status' => $status]))->id;
+    $suspend = '/api/v1/members/{user}/suspend';
+    $reactivate = '/api/v1/members/{user}/reactivate';
+    $uri = fn (string $user, string $action) => "/api/v1/members/{$user}/{$action}";
+
+    // POST /members/{user}/suspend
+    $suspended = Http::send('POST', $uri($member(), 'suspend'), $writer, ['reason' => 'Away']);
+    expectDocumented('POST', $suspend, $suspended);
+    expect(itemFields($suspended->json('data')))->toBe(OpenApiSpec::dataFields('POST', $suspend, 200));
+    expectDocumented('POST', $suspend, Http::send('POST', $uri($member(), 'suspend'), $anonymous));
+    expectDocumented('POST', $suspend, Http::send('POST', $uri($member(), 'suspend'), $noUpdate));
+    expectDocumented('POST', $suspend, Http::send('POST', $uri($missing, 'suspend'), $writer));
+    expectDocumented('POST', $suspend, Http::send('POST', $uri((string) $writerUser->id, 'suspend'), $writer));
+    expectDocumented('POST', $suspend, Http::send('POST', $uri($member('INVITED'), 'suspend'), $writer));
+    expectDocumented('POST', $suspend, Http::send('POST', $uri($member('SUSPENDED'), 'suspend'), $writer));
+    $owner = $member();
+    Fx::db()->table('tenant_users')->where('tenant_id', $tenant)->where('user_id', $owner)->update(['is_owner' => true]);
+    expectDocumented('POST', $suspend, Http::send('POST', $uri($owner, 'suspend'), $writer));
+    expectDocumented('POST', $suspend, Http::send('POST', $uri($member(), 'suspend'), $writer, ['reason' => str_repeat('x', 501)]));
+
+    // POST /members/{user}/reactivate
+    $back = Http::send('POST', $uri($member('SUSPENDED'), 'reactivate'), $writer);
+    expectDocumented('POST', $reactivate, $back);
+    expect(itemFields($back->json('data')))->toBe(OpenApiSpec::dataFields('POST', $reactivate, 200));
+    expectDocumented('POST', $reactivate, Http::send('POST', $uri($member('SUSPENDED'), 'reactivate'), $anonymous));
+    expectDocumented('POST', $reactivate, Http::send('POST', $uri($member('SUSPENDED'), 'reactivate'), $noUpdate));
+    expectDocumented('POST', $reactivate, Http::send('POST', $uri($missing, 'reactivate'), $writer));
+    expectDocumented('POST', $reactivate, Http::send('POST', $uri($member(), 'reactivate'), $writer));
+    $leaver = $member('SUSPENDED');
+    Fx::db()->table('employees')->where('id', $world['emp']['E-north'])->update(['status' => 'TERMINATED', 'user_id' => $leaver]);
+    Fx::db()->table('tenant_users')->where('tenant_id', $tenant)->where('user_id', $leaver)->update(['employee_id' => $world['emp']['E-north']]);
+    expectDocumented('POST', $reactivate, Http::send('POST', $uri($leaver, 'reactivate'), $writer));
+})->group('contract', 'rbac');

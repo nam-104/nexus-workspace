@@ -18,6 +18,8 @@ final readonly class MemberRow
         public string $fullName,
         public string $email,
         public string $membershipStatus,
+        // Why a suspended member is suspended: EMPLOYEE_TERMINATED when their employee left, null for one suspended by hand (and for any member not suspended).
+        public ?string $suspensionReason,
         public bool $isOwner,
         public ?string $employeeId,
         public Carbon $joinedAt,
