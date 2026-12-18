@@ -7,12 +7,14 @@ import type { RoleGrantInput } from '@/modules/authorization/types'
 // when the workspace changes (setupHttp), so one workspace never shows another's roles.
 const ROLES = 'roles'
 
-export function useRoleList(params: MaybeRefOrGetter<Record<string, string | number>>) {
+// `enabled` false does not ask at all (a person who may not list roles, so no 403 is provoked).
+export function useRoleList(params: MaybeRefOrGetter<Record<string, string | number>>, enabled: MaybeRefOrGetter<boolean> = true) {
   return useQuery({
     queryKey: computed(() => [ROLES, 'list', toValue(params)]),
     queryFn: () => rolesApi.list(toValue(params)),
     // The previous page stays on screen (dimmed) while the next one loads.
     placeholderData: keepPreviousData,
+    enabled: () => toValue(enabled),
   })
 }
 

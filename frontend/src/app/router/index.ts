@@ -13,7 +13,7 @@ const routes: RouteRecordRaw[] = [
     path: '/members',
     name: 'members',
     component: () => import('@/modules/members/pages/MembersPage.vue'),
-    meta: { layout: 'app', permission: 'member.view', titleKey: 'members.title' },
+    meta: { layout: 'app', permission: ['member.view', 'member.invite'], titleKey: 'members.title' },
   },
   {
     path: '/employees',
@@ -70,6 +70,7 @@ const routes: RouteRecordRaw[] = [
     meta: { layout: 'app', permission: 'role.view', titleKey: 'roles.title' },
   },
   { path: '/login', name: 'login', component: () => import('@/app/pages/LoginPage.vue'), meta: { layout: 'auth', access: 'guest', titleKey: 'shell.login' } },
+  { path: '/accept-invitation', name: 'accept-invitation', component: () => import('@/modules/members/pages/AcceptInvitationPage.vue'), meta: { layout: 'auth', access: 'public', titleKey: 'accept.title' } },
   { path: '/forgot-password', name: 'forgot-password', component: () => import('@/app/pages/ForgotPasswordPage.vue'), meta: { layout: 'auth', access: 'public', titleKey: 'shell.forgotPassword' } },
   { path: '/reset-password', name: 'reset-password', component: () => import('@/app/pages/ResetPasswordPage.vue'), meta: { layout: 'auth', access: 'public', titleKey: 'shell.resetPassword' } },
   { path: '/workspaces', name: 'workspaces', component: () => import('@/app/pages/WorkspacesPage.vue'), meta: { layout: 'auth', access: 'user', titleKey: 'shell.workspaces' } },

@@ -47,6 +47,17 @@ describe('route layouts', () => {
     expect(metaOf('server-error').access).toBe('public')
   })
 
+  it('opens the members screen to a person who may view members or invite, in the page and in the menu alike', () => {
+    expect(metaOf('members').permission).toEqual(['member.view', 'member.invite'])
+    expect(APP_MENU.find((item) => item.key === 'members')?.permission).toEqual(['member.view', 'member.invite'])
+  })
+
+  it('opens the page that accepts an invitation to anyone, without a sign-in or a workspace, in the card layout', () => {
+    expect(router.resolve('/accept-invitation').name).toBe('accept-invitation')
+    expect(metaOf('accept-invitation').access).toBe('public')
+    expect(metaOf('accept-invitation').layout).toBe('auth')
+  })
+
   it('asks workspace.view for the settings page and for its menu entry alike', () => {
     expect(metaOf('settings').permission).toBe('workspace.view')
     expect(metaOf('settings').layout).toBe('app')

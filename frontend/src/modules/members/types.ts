@@ -19,3 +19,37 @@ export interface Member {
   roles: MemberRole[]
   joined_at: string
 }
+
+// open can still be accepted, expired could be but its time is over, accepted and revoked have ended.
+export type InvitationStatus = 'open' | 'expired' | 'accepted' | 'revoked'
+
+// An invitation as the people who send them see it (the token is never in it).
+export interface Invitation {
+  id: string
+  email: string
+  status: InvitationStatus
+  expires_at: string
+  invited_by_user_id: string
+  role_ids: string[]
+  link_employee_by_email: boolean
+  created_at: string
+}
+
+export interface InvitationBody {
+  email: string
+  full_name: string
+  role_ids?: string[]
+  link_employee_by_email?: boolean
+}
+
+// What the screen of the invited person is told before they accept: whether they must choose a password.
+export interface InspectedInvitation {
+  needs_password: boolean
+  expires_at: string
+}
+
+export interface JoinedWorkspace {
+  tenant_id: string
+  name: string
+  slug: string
+}

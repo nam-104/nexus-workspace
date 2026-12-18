@@ -5,6 +5,9 @@ export type StatusVariant = 'success' | 'warning' | 'danger' | 'info' | 'neutral
 export const STATUS_VARIANT: Readonly<Record<string, StatusVariant>> = {
   ACTIVE: 'success',
   INVITED: 'info',
+  OPEN: 'info',
+  ACCEPTED: 'success',
+  REVOKED: 'neutral',
   PENDING: 'info',
   SUSPENDED: 'warning',
   LEAVE: 'warning',

@@ -17,7 +17,7 @@ export interface MenuItem {
 // The workspace menu. Business modules add their entries as they arrive (P1-15 onwards).
 export const APP_MENU: MenuItem[] = [
   { key: 'dashboard', labelKey: 'menu.dashboard', icon: LayoutDashboard, to: '/' },
-  { key: 'members', labelKey: 'menu.members', icon: Users, to: '/members', permission: 'member.view' },
+  { key: 'members', labelKey: 'menu.members', icon: Users, to: '/members', permission: ['member.view', 'member.invite'] },
   {
     key: 'hr',
     labelKey: 'menu.hr',
