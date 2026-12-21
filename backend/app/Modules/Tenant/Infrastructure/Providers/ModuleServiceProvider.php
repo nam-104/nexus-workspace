@@ -18,6 +18,7 @@ use App\Modules\Tenant\Presentation\Console\E2eRevokeMembershipCommand;
 use App\Modules\Tenant\Presentation\Console\E2eSeedCommand;
 use App\Modules\Tenant\Presentation\Console\GrantPlatformAdminCommand;
 use App\Modules\Tenant\Presentation\Console\PerfSeedCommand;
+use App\Modules\Tenant\Presentation\Console\PerfSeedOrganizationCommand;
 use App\Modules\Tenant\Presentation\Console\RevokePlatformAdminCommand;
 use App\Shared\Contracts\EmployeeMembership;
 use App\Shared\Contracts\MemberEmployee;
@@ -48,7 +49,7 @@ class ModuleServiceProvider extends ServiceProvider
     public function boot(): void
     {
         if ($this->app->runningInConsole()) {
-            $this->commands([GrantPlatformAdminCommand::class, RevokePlatformAdminCommand::class, E2eSeedCommand::class, E2eRevokeMembershipCommand::class, E2eExpireInvitationCommand::class, PerfSeedCommand::class]);
+            $this->commands([GrantPlatformAdminCommand::class, RevokePlatformAdminCommand::class, E2eSeedCommand::class, E2eRevokeMembershipCommand::class, E2eExpireInvitationCommand::class, PerfSeedCommand::class, PerfSeedOrganizationCommand::class]);
         }
 
         // A removed member lets go of their employee in the same transaction.

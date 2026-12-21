@@ -2,6 +2,7 @@
 
 namespace App\Modules\Tenant\Infrastructure\Admin;
 
+use App\Shared\Contracts\DataScope;
 use App\Shared\Contracts\RoleProvisioner;
 use App\Shared\Contracts\RoleSeeding;
 use App\Shared\MultiTenancy\TenantContext;
@@ -23,6 +24,11 @@ class LargeDataset
     public const string SLUG_PREFIX = 'perf-';
 
     public const string EMAIL_DOMAIN = 'perf.example.test';
+
+    /** The two roles of the large workspace that let a person see employees by the TEAM and by the DEPARTMENT scope. */
+    public const string TEAM_SCOPE_ROLE = 'perf_scope_team';
+
+    public const string DEPARTMENT_SCOPE_ROLE = 'perf_scope_dept';
 
     private const array AUDIT_ACTIONS = ['role.created', 'role.updated', 'role.permissions_replaced', 'member.roles_replaced', 'integration_token.created'];
 
@@ -127,6 +133,164 @@ class LargeDataset
         }
 
         return ['slug' => $slug, 'owner' => $owner, 'members' => $members, 'employees' => $employees, 'departments' => count($departments), 'audit' => $audit];
+    }
+
+    /**
+     * The data of Phase 2 on top of the workspaces that are there: positions held by the employees, teams in every
+     * department with every employee in two of them, invitations in every state, a history of imports and, in the large
+     * workspace, two people who see employees by the TEAM and by the DEPARTMENT scope. It can be run again: a workspace
+     * that already has teams is left as it is, and the roles of the large workspace are only given when they are not held.
+     *
+     * @param  callable(string): void  $progress  told what is being written
+     * @return list<array{slug: string, skipped: bool, positions: int, teams: int, team_members: int, invitations: int, import_jobs: int}>
+     */
+    public function organization(callable $progress): array
+    {
+        $db = $this->admin();
+        $summary = [];
+
+        foreach ($db->table('tenants')->where('slug', 'like', self::SLUG_PREFIX.'%')->orderBy('slug')->get(['id', 'slug']) as $row) {
+            $tenant = (string) $row->id;
+            $slug = (string) $row->slug;
+            $large = $slug === self::SLUG_PREFIX.'001';
+            $skipped = $db->table('teams')->where('tenant_id', $tenant)->exists();
+
+            if (! $skipped) {
+                $progress($large ? "{$slug} (the large workspace): positions, teams, invitations, imports" : $slug);
+                $db->transaction(fn () => $this->organizationRows($db, $tenant, $slug, $large));
+            }
+
+            if ($large) {
+                $this->scopeRoles($slug);
+            }
+
+            $summary[] = [
+                'slug' => $slug, 'skipped' => $skipped,
+                'positions' => $db->table('positions')->where('tenant_id', $tenant)->count(),
+                'teams' => $db->table('teams')->where('tenant_id', $tenant)->count(),
+                'team_members' => $db->table('team_members')->where('tenant_id', $tenant)->count(),
+                'invitations' => $db->table('invitations')->where('tenant_id', $tenant)->count(),
+                'import_jobs' => $db->table('import_jobs')->where('tenant_id', $tenant)->count(),
+            ];
+        }
+
+        $progress('ANALYZE');
+        DB::connection('pgsql_migrate')->statement('ANALYZE positions, employees, teams, team_members, tenant_users, invitations, invitation_roles, import_jobs');
+
+        return $summary;
+    }
+
+    private function organizationRows(ConnectionInterface $db, string $tenant, string $slug, bool $large): void
+    {
+        $positions = $large ? 30 : 4;
+        $teamsPerDepartment = $large ? 2 : 1;
+        $invitations = $large ? 1500 : 8;
+        $imports = $large ? 20 : 1;
+        $owner = 'm1.'.$slug.'@'.self::EMAIL_DOMAIN;
+
+        $positionIds = $this->ids($db->select(
+            "INSERT INTO positions (tenant_id, name, code, level) SELECT ?, 'Position ' || g, 'POS-' || g, 1 + (g % 9) FROM generate_series(1, ?) g RETURNING id",
+            [$tenant, $positions],
+        ));
+        $db->update(
+            'UPDATE employees e SET position_id = (?::uuid[])[1 + (n.rn % ?)]
+             FROM (SELECT id, row_number() OVER (ORDER BY id) AS rn FROM employees WHERE tenant_id = ?) n
+             WHERE e.id = n.id AND e.tenant_id = ?',
+            [$this->literal($positionIds), count($positionIds), $tenant, $tenant],
+        );
+
+        $teamIds = $this->ids($db->select(
+            "INSERT INTO teams (tenant_id, department_id, name)
+             SELECT ?, d.id, 'Team ' || t FROM departments d CROSS JOIN generate_series(1, ?) t
+             WHERE d.tenant_id = ? AND d.deleted_at IS NULL RETURNING id",
+            [$tenant, $teamsPerDepartment, $tenant],
+        ));
+        // Every employee is in the first team of their own department and in one more, picked from the whole workspace.
+        $db->insert(
+            'WITH emp AS (SELECT id, department_id, row_number() OVER (ORDER BY id) AS rn FROM employees WHERE tenant_id = ? AND deleted_at IS NULL),
+                  own AS (SELECT DISTINCT ON (department_id) department_id, id FROM teams WHERE tenant_id = ? AND deleted_at IS NULL ORDER BY department_id, id)
+             INSERT INTO team_members (tenant_id, team_id, employee_id)
+             SELECT ?, x.team_id, x.employee_id FROM (
+                 SELECT own.id AS team_id, emp.id AS employee_id FROM emp JOIN own ON own.department_id = emp.department_id
+                 UNION
+                 SELECT (?::uuid[])[1 + ((emp.rn * 13 + 5) % ?)], emp.id FROM emp
+             ) x',
+            [$tenant, $tenant, $tenant, $this->literal($teamIds), count($teamIds)],
+        );
+
+        // Invitations in four states (open, expired, accepted, revoked), each for an account made for it.
+        $db->insert(
+            // An account that waits for its invitation has no password yet: the hash is one that nothing verifies.
+            "INSERT INTO users (email, password_hash, full_name) SELECT 'inv' || g || '.' || ? || '@' || ?, '!', 'Invited ' || g FROM generate_series(1, ?) g",
+            [$slug, self::EMAIL_DOMAIN, $invitations],
+        );
+        $like = 'inv%.'.$slug.'@'.self::EMAIL_DOMAIN;
+        $db->insert(
+            "INSERT INTO tenant_users (tenant_id, user_id, status)
+             SELECT ?, u.id, CASE WHEN substring(u.full_name from 9)::int % 4 = 2 THEN 'ACTIVE' ELSE 'INVITED' END FROM users u WHERE u.email LIKE ?",
+            [$tenant, $like],
+        );
+        $db->insert(
+            "INSERT INTO invitations (tenant_id, tenant_user_id, email, token_hash, expires_at, accepted_at, revoked_at, invited_by_user_id, created_at)
+             SELECT ?, tu.id, lower(u.email), encode(sha256((gen_random_uuid()::text || u.id::text)::bytea), 'hex'),
+                    CASE WHEN s.state = 1 THEN now() - interval '2 days' ELSE now() + interval '5 days' END,
+                    CASE WHEN s.state = 2 THEN now() - interval '1 day' END,
+                    CASE WHEN s.state = 3 THEN now() - interval '1 day' END,
+                    (SELECT o.id FROM users o WHERE o.email = ?),
+                    now() - (s.state || ' days')::interval
+             FROM tenant_users tu JOIN users u ON u.id = tu.user_id
+             CROSS JOIN LATERAL (SELECT substring(u.full_name from 9)::int % 4 AS state) s
+             WHERE tu.tenant_id = ? AND u.email LIKE ?",
+            [$tenant, $owner, $tenant, $like],
+        );
+        $db->insert(
+            "INSERT INTO invitation_roles (tenant_id, invitation_id, role_id)
+             SELECT i.tenant_id, i.id, r.id FROM invitations i JOIN roles r ON r.tenant_id = i.tenant_id AND r.code = 'member' WHERE i.tenant_id = ?",
+            [$tenant],
+        );
+
+        $db->insert(
+            "INSERT INTO import_jobs (tenant_id, kind, mode, status, total_rows, created_count, error_count, errors, created_by_user_id, started_at, finished_at, created_at)
+             SELECT ?, 'EMPLOYEES', CASE WHEN g % 2 = 0 THEN 'COMMIT' ELSE 'DRY_RUN' END, CASE WHEN g % 5 = 0 THEN 'FAILED' ELSE 'SUCCEEDED' END,
+                    100 * g, CASE WHEN g % 5 = 0 OR g % 2 = 1 THEN 0 ELSE 100 * g END, CASE WHEN g % 5 = 0 THEN 1 ELSE 0 END,
+                    CASE WHEN g % 5 = 0 THEN '[{\"row\": 2, \"column\": \"salary\", \"code\": \"invalid_format\"}]'::jsonb ELSE '[]'::jsonb END,
+                    (SELECT o.id FROM users o WHERE o.email = ?),
+                    now() - (g || ' days')::interval, now() - (g || ' days')::interval + interval '1 minute', now() - (g || ' days')::interval
+             FROM generate_series(1, ?) g",
+            [$tenant, $owner, $imports],
+        );
+    }
+
+    /**
+     * Member 2 of the large workspace sees employees by the TEAM scope, member 3 by the DEPARTMENT scope (of a department
+     * high in the tree, whose subtree holds about a quarter of the employees); member 4 keeps the built-in role, which
+     * is the OWN scope. Both roles go through the Authorization module, and a second run changes nothing (not even the audit trail).
+     */
+    private function scopeRoles(string $slug): void
+    {
+        $db = $this->admin();
+        $tenant = (string) $db->table('tenants')->where('slug', $slug)->value('id');
+        $user = fn (int $n): string => (string) $db->table('users')->where('email', 'm'.$n.'.'.$slug.'@'.self::EMAIL_DOMAIN)->value('id');
+
+        $this->context->run($tenant, function () use ($user, $db, $tenant): void {
+            $owner = $user(1);
+            $this->seeding->ensureRole($owner, self::TEAM_SCOPE_ROLE, 'Perf team scope', [
+                'employee.view' => DataScope::Team, 'team.view' => DataScope::Team, 'employee.export' => DataScope::Tenant,
+            ]);
+            $this->seeding->ensureRole($owner, self::DEPARTMENT_SCOPE_ROLE, 'Perf department scope', [
+                'employee.view' => DataScope::Department, 'team.view' => DataScope::Department, 'employee.export' => DataScope::Tenant,
+            ]);
+            // Giving a role that is held already would write an audit entry for nothing.
+            foreach ([[2, self::TEAM_SCOPE_ROLE], [3, self::DEPARTMENT_SCOPE_ROLE]] as [$n, $code]) {
+                $held = $db->table('user_roles as ur')
+                    ->join('roles as r', fn ($join) => $join->on('r.tenant_id', 'ur.tenant_id')->on('r.id', 'ur.role_id'))
+                    ->where('ur.tenant_id', $tenant)->where('ur.user_id', $user($n))->where('r.code', $code)->exists();
+
+                if (! $held) {
+                    $this->seeding->give($owner, $user($n), $code);
+                }
+            }
+        });
     }
 
     /**

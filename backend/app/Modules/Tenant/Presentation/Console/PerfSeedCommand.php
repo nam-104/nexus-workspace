@@ -22,6 +22,7 @@ final class PerfSeedCommand extends Command
         {--small-members=30 : Members (and employees) of each other workspace}
         {--depth=6 : Levels of the department tree of the large workspace}
         {--fan-out=4 : Children of each department of the large workspace}
+        {--skip-organization : Leave out the Phase 2 data (positions, teams, invitations, imports), to add it later with perf:seed-organization}
         {--password= : Password of every account (default: the PERF_USER_PASSWORD environment variable)}';
 
     protected $description = 'Write the large data set for performance measurements (development and test machines only)';
@@ -57,6 +58,10 @@ final class PerfSeedCommand extends Command
             passwordHash: Hash::make($password),
             progress: fn (string $step) => $this->line($step),
         );
+
+        if (! $this->option('skip-organization')) {
+            $dataset->organization(fn (string $step) => $this->line($step));
+        }
 
         $large = $summary['large'];
         $this->components->info("{$summary['tenants']} workspaces written.");

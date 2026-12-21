@@ -6,7 +6,7 @@ use Tests\Support\SchemaFixtures as Fx;
 // perf:seed writes the standard large data set (docs/architecture/performance-guidelines.md). The tests run it small, and
 // remove what it wrote, because the command refuses to run on a database that already holds its data.
 
-const PERF_SMALL = ['--tenants' => 3, '--members' => 12, '--employees' => 15, '--audit' => 0, '--small-members' => 4, '--depth' => 3, '--fan-out' => 2, '--password' => 'perf-test-only'];
+const PERF_SMALL = ['--tenants' => 3, '--members' => 12, '--employees' => 15, '--audit' => 0, '--small-members' => 4, '--depth' => 3, '--fan-out' => 2, '--skip-organization' => true, '--password' => 'perf-test-only'];
 
 /**
  * Retires what an earlier run wrote. It cannot be deleted: giving the roles left audit entries, and the audit trail is
@@ -107,4 +107,78 @@ it('refuses to run outside a development or test machine', function () {
 
     expect(Artisan::call('perf:seed', PERF_SMALL))->toBe(1)
         ->and(Fx::db()->table('tenants')->count())->toBe($before);
+});
+
+// --- The data of Phase 2 --------------------------------------------------------------------------------------------
+
+const PERF_ORGANIZATION = ['--tenants' => 3, '--members' => 12, '--employees' => 15, '--audit' => 0, '--small-members' => 4, '--depth' => 3, '--fan-out' => 2, '--password' => 'perf-test-only'];
+
+/** @return array<string, int> what the workspace holds of the Phase 2 tables */
+function perfOrganization(string $slug): array
+{
+    $tenant = perfTenant($slug);
+    $count = fn (string $table): int => Fx::db()->table($table)->where('tenant_id', $tenant)->count();
+
+    return [
+        'positions' => $count('positions'), 'teams' => $count('teams'), 'team_members' => $count('team_members'), 'invitations' => $count('invitations'),
+        'invitation_roles' => $count('invitation_roles'), 'import_jobs' => $count('import_jobs'), 'users' => Fx::db()->table('users')->where('email', 'like', '%.'.$slug.'@perf.example.test')->count(),
+        'user_roles' => $count('user_roles'), 'roles' => $count('roles'),
+    ];
+}
+
+it('writes positions, teams with their people, invitations in every state and imports, with perf:seed or after it', function (bool $afterwards) {
+    expect(Artisan::call('perf:seed', $afterwards ? PERF_ORGANIZATION + ['--skip-organization' => true] : PERF_ORGANIZATION))->toBe(0);
+    if ($afterwards) {
+        expect(Fx::db()->table('teams')->count())->toBe(0)
+            ->and(Artisan::call('perf:seed-organization'))->toBe(0);
+    }
+
+    $large = perfTenant('perf-001');
+    $small = perfTenant('perf-002');
+    $db = Fx::db();
+    $invitations = fn (string $tenant) => $db->table('invitations')->where('tenant_id', $tenant);
+    $state = fn (string $tenant, string $which): int => match ($which) {
+        'accepted' => $invitations($tenant)->whereNotNull('accepted_at')->count(),
+        'revoked' => $invitations($tenant)->whereNotNull('revoked_at')->count(),
+        'expired' => $invitations($tenant)->whereNull('accepted_at')->whereNull('revoked_at')->where('expires_at', '<=', now())->count(),
+        default => $invitations($tenant)->whereNull('accepted_at')->whereNull('revoked_at')->where('expires_at', '>', now())->count(),
+    };
+
+    expect(perfOrganization('perf-001'))->toMatchArray(['positions' => 30, 'teams' => 14, 'invitations' => 1500, 'invitation_roles' => 1500, 'import_jobs' => 20])
+        // a team of the department and one more for everybody: the 15 employees are all in a team, some in two
+        ->and($db->table('team_members')->where('tenant_id', $large)->distinct()->count('employee_id'))->toBe(15)
+        ->and($db->table('team_members')->where('tenant_id', $large)->count())->toBeGreaterThan(15)->toBeLessThanOrEqual(30)
+        ->and($db->table('employees')->where('tenant_id', $large)->whereNull('position_id')->count())->toBe(0)
+        ->and([$state($large, 'open'), $state($large, 'expired'), $state($large, 'accepted'), $state($large, 'revoked')])->toBe([375, 375, 375, 375])
+        // the invited are members that wait, except the ones who accepted
+        ->and($db->table('tenant_users')->where('tenant_id', $large)->where('status', 'INVITED')->count())->toBe(1125)
+        ->and($db->table('import_jobs')->where('tenant_id', $large)->whereIn('status', ['PENDING', 'RUNNING'])->count())->toBe(0)
+        ->and(perfOrganization('perf-002'))->toMatchArray(['positions' => 4, 'teams' => 4, 'invitations' => 8, 'import_jobs' => 1]);
+
+    // member 2 is seen by the TEAM scope and member 3 by the DEPARTMENT scope; nobody else of the workspace got these roles
+    $holders = fn (string $code) => $db->table('user_roles as ur')->join('roles as r', fn ($j) => $j->on('r.tenant_id', 'ur.tenant_id')->on('r.id', 'ur.role_id'))
+        ->join('users as u', 'u.id', 'ur.user_id')->where('ur.tenant_id', $large)->where('r.code', $code)->pluck('u.email')->all();
+    expect($holders('perf_scope_team'))->toBe(['m2.perf-001@perf.example.test'])
+        ->and($holders('perf_scope_dept'))->toBe(['m3.perf-001@perf.example.test']);
+})->with(['with perf:seed' => [false], 'added afterwards' => [true]]);
+
+it('can be run again: what is there is left as it is', function () {
+    Artisan::call('perf:seed', PERF_ORGANIZATION);
+    $before = [perfOrganization('perf-001'), perfOrganization('perf-002'), Fx::db()->table('users')->count(), Fx::db()->table('audit_logs')->count()];
+
+    expect(Artisan::call('perf:seed-organization'))->toBe(0);
+    $after = [perfOrganization('perf-001'), perfOrganization('perf-002'), Fx::db()->table('users')->count(), Fx::db()->table('audit_logs')->count()];
+
+    // Not a row more, the audit trail included (the roles are only given when they are missing).
+    expect($after)->toBe($before);
+});
+
+it('needs the data set of perf:seed to add to, and refuses outside a development or test machine', function () {
+    expect(Artisan::call('perf:seed-organization'))->toBe(1);
+
+    Artisan::call('perf:seed', PERF_ORGANIZATION + ['--skip-organization' => true]);
+    app()['env'] = 'production';
+
+    expect(Artisan::call('perf:seed-organization'))->toBe(1)
+        ->and(Fx::db()->table('teams')->count())->toBe(0);
 });
