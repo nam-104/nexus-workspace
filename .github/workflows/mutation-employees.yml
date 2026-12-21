@@ -2,7 +2,7 @@ name: Mutation tests (employees)
 
 # Infection on the confidential-data code of P2-03: app/Shared/Security (keyring, cast, blind index) and the HRM
 # code that guards the fields (app/Modules/HRM/Application/Employees, app/Modules/HRM/Domain). Like the other two
-# mutation jobs it is slow, so not on every push: by hand and once when this file or its config changes, and apart from
+# mutation jobs it is slow, so there is no push trigger: by hand only, and apart from
 # mutation.yml so that running it does not run the authorization job again. MIN_MSI is the floor of the mutation score:
 # 70 (docs/plan/00-nguyen-tac-va-kiem-thu.md); the first measured score goes to docs/evidence/P2-03/index.md.
 
@@ -13,12 +13,6 @@ on:
         description: Minimum mutation score (percent); the run fails below it
         required: false
         default: '70'
-  push:
-    branches: [main]
-    paths:
-      - .github/workflows/mutation-employees.yml
-      - backend/infection.employees.json5
-      - backend/infection/**
 
 concurrency:
   group: mutation-employees-${{ github.ref }}
