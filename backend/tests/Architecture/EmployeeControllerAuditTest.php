@@ -4,7 +4,7 @@
 // write the read entry (ConfidentialReadAudit::flush) before it returns. A new action that forgets turns this red.
 
 it('writes the read audit entry in every action of EmployeeController that renders an EmployeeResource', function () {
-    $source = (string) file_get_contents(base_path('app/Modules/HRM/Presentation/Http/Controllers/EmployeeController.php'));
+    $source = (string) file_get_contents(dirname(__DIR__, 2).'/app/Modules/HRM/Presentation/Http/Controllers/EmployeeController.php');
     $actions = explode("\n    public function ", $source);
     array_shift($actions);
 
