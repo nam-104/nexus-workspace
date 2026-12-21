@@ -66,8 +66,8 @@ Dữ liệu `nexus_perf`: 10.000 nhân viên, 1.365 phòng ban, 2.730 team, 1.50
 | Vitest | **1435 đạt** (14,8 giây) |
 | ESLint, Stylelint, `vue-tsc` | sạch |
 | Playwright giả lập, Chromium | **842 đạt, 590 bỏ qua theo thiết kế** |
-| Firefox | **100 đạt**, 1332 bỏ qua |
-| WebKit | **99 đạt**, 1333 bỏ qua |
+| Firefox | **100 đạt**, 1332 bỏ qua (local; CI đếm 90, xem "CI") |
+| WebKit | **99 đạt**, 1333 bỏ qua (local; CI đếm 89, xem "CI") |
 | Playwright backend thật | **727 đạt, 336 bỏ qua, 0 hỏng** (20,6 phút) |
 
 Số backend thật và Chromium giả lập bằng đúng số của CI run `50216796100` ở P2-11 (727, 842); Pest tăng 13 test so với cuối P2-11 (các test thêm ở 12.2 đến 12.4).
@@ -106,7 +106,9 @@ Run `50721176731` (push `3786608` lên `main`): `Backend` xanh (11 phút 19 giâ
 
 Với bốn dòng cuối: frontend không đổi từ `faf9b98` (`git diff faf9b98..HEAD -- frontend` rỗng) và run `50262465683` ở đúng commit đó xanh đủ các job frontend (`Frontend`, `Frontend e2e`, Firefox, WebKit, e2e thật). Số máy sạch trùng số P2-11 (Vitest 1435, Chromium 842).
 
-**`npm audit`:** `--omit=dev` có 5 cảnh báo mức vừa, cùng một advisory của `vue-i18n` (GHSA-786j-gfwp-vhm5, chỉ ảnh hưởng trang SSR; frontend là SPA), 0 high, 0 critical ở runtime. Đầy đủ có 18 (17 vừa, 1 critical) ở công cụ dev, không vào bản build. Chưa sửa; vào backlog cho Phase 3.
+**Điểm lệch Firefox và WebKit (ghi nhận 21/12/2026):** máy sạch đếm 100 và 99 ca đạt, còn CI đếm 90 và 89 (run `50746852739`; cùng số với CI của P2-11, run `50216796100`). Chromium (842) và e2e thật (727) khớp ở cả hai nơi. Chênh 10 ca ở cả hai trình duyệt chưa được giải thích (chưa so danh sách ca). Số CI là số chuẩn của Gate.
+
+**`npm audit` (đầu Gate, trước khi nâng `vue-i18n`):** `--omit=dev` có 5 cảnh báo mức vừa, cùng một advisory của `vue-i18n` (GHSA-786j-gfwp-vhm5, chỉ ảnh hưởng trang SSR; frontend là SPA), 0 high, 0 critical ở runtime. Đầy đủ có 18 (17 vừa, 1 critical) ở công cụ dev, không vào bản build. **Đã xử lý sau Gate (21/12/2026):** commit `a91fd37` vá `cross-spawn` (critical, dev) trong lockfile và thêm workflow `security-audit.yml`; PR #6 nâng `vue-i18n` lên 11.5.2. Run `50752548656` (`security-audit.yml`, `main` tại `9ce7259`): `composer audit` sạch, `npm audit --omit=dev` **0 lỗ hổng**; bản đầy đủ còn 6 mức vừa ở công cụ dev (không vào bản build).
 
 ## Còn mở
 
