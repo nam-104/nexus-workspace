@@ -261,7 +261,7 @@ jobs:
       # Screenshots written by the run are not committed; they are kept only when something fails.
       - name: Keep report and screenshots of a failure
         if: failure()
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@v7
         with:
           name: e2e-failure
           path: |
@@ -323,7 +323,7 @@ jobs:
 
       - name: Keep the report of a failure
         if: failure()
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@v7
         with:
           name: e2e-failure-${{ matrix.browser }}
           path: frontend/test-results-${{ matrix.browser }}
@@ -504,7 +504,7 @@ jobs:
 
       - name: Keep the report and the backend log of a failure
         if: failure()
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@v7
         with:
           name: e2e-real-failure
           path: |

@@ -148,7 +148,7 @@ jobs:
 
       - name: Upload the mutation log
         if: always()
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@v7
         with:
           name: infection-authorization
           path: backend/storage/logs/infection-authorization*.log
