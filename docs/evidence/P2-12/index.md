@@ -1,6 +1,6 @@
 # Bằng chứng P2-12 · Gate Phase 2
 
-Trạng thái: **đang làm (21/12/2026).** 12.1 đến 12.5 đã commit trên nhánh `feature/p2-12-gate`; 12.6 (dựng sạch, tài liệu này) chạy xong ở máy local, **chưa có CI của nhánh này và chưa gắn tag**. `v0.2.0` chỉ gắn khi bạn cho phép sau CI xanh.
+Trạng thái: **Xong (21/12/2026).** 12.1 đến 12.6 đã vào `main` (đầu `3786608`), CI run `50721176731` xanh (xem "CI" bên dưới). **Chưa gắn tag `v0.2.0`**: chỉ gắn khi bạn cho phép riêng.
 
 ## Các bước
 
@@ -89,13 +89,28 @@ Số backend thật và Chromium giả lập bằng đúng số của CI run `50
 | `EXPLAIN` các truy vấn scope dùng index | Đạt, **trừ `TEAM`** (Seq Scan, đã vào backlog) | 12.5 |
 | Dựng từ máy sạch và chạy lại toàn bộ | Đạt | 12.6 |
 | Cập nhật tài liệu, OpenAPI, bảng tiến độ | Tài liệu và OpenAPI ở 12.2; bảng tiến độ cập nhật khi đóng Gate | 12.2 |
-| CI xanh cho các commit của nhánh | **Chưa chạy** (nhánh chưa push) | còn mở |
-| Tag `v0.2.0` | **Chưa gắn**, chờ phép của bạn sau CI xanh | còn mở |
+| CI xanh cho các commit của nhánh | Xanh, run `50721176731` (xem "CI") | CI |
+| Tag `v0.2.0` | **Chưa gắn**, chờ phép của bạn | còn mở |
+
+## CI (21/12/2026)
+
+Run `50721176731` (push `3786608` lên `main`): `Backend` xanh (11 phút 19 giây), `Frontend e2e (real backend)` xanh (22 phút 9 giây). Các job `Frontend`, `Frontend e2e`, Firefox, WebKit và `Docker Compose config` được bỏ qua theo bộ lọc `changes` vì commit chỉ đổi backend và tài liệu.
+
+| Hạng mục | CI | Máy sạch | Khớp |
+| :--- | :--- | :--- | :-: |
+| Pest | 1947 đạt, 10.490 assertion (585 giây) | 1947, 10.490 | có |
+| e2e backend thật | 727 đạt, 336 bỏ qua | 727, 336 | có |
+| `composer audit` | không có advisory | không đo | |
+| Độ phủ `app/Shared` | 97,7% | không đo (PCOV bị chặn ở máy) | |
+| Vitest, Chromium, Firefox, WebKit | bỏ qua theo bộ lọc | 1435, 842, 100, 99 | |
+
+Với bốn dòng cuối: frontend không đổi từ `faf9b98` (`git diff faf9b98..HEAD -- frontend` rỗng) và run `50262465683` ở đúng commit đó xanh đủ các job frontend (`Frontend`, `Frontend e2e`, Firefox, WebKit, e2e thật). Số máy sạch trùng số P2-11 (Vitest 1435, Chromium 842).
+
+**`npm audit`:** `--omit=dev` có 5 cảnh báo mức vừa, cùng một advisory của `vue-i18n` (GHSA-786j-gfwp-vhm5, chỉ ảnh hưởng trang SSR; frontend là SPA), 0 high, 0 critical ở runtime. Đầy đủ có 18 (17 vừa, 1 critical) ở công cụ dev, không vào bản build. Chưa sửa; vào backlog cho Phase 3.
 
 ## Còn mở
 
-1. Commit 12.6, ff-merge vào `main`, push, đợi CI xanh (cần số CI khớp số máy sạch ở trên).
-2. Tag `v0.2.0` khi bạn cho phép riêng.
-3. Backlog: `TEAM` Seq Scan; Admin đình chỉ được Admin khác; tra tên thành viên team; chưa có `en.json`.
-4. Infection: giảm phần Skipped của `import` và `employees` (tăng `timeout` hoặc tách ca 10.000 dòng); chưa xem từng mutant lọt.
-5. README: ghi cách chạy dựng sạch song song với dev (`name:` của Compose).
+1. Tag `v0.2.0` khi bạn cho phép riêng.
+2. Backlog: `TEAM` Seq Scan; Admin đình chỉ được Admin khác; tra tên thành viên team; chưa có `en.json`; `npm audit` (`vue-i18n`).
+3. Infection: giảm phần Skipped của `import` và `employees` (tăng `timeout` hoặc tách ca 10.000 dòng); chưa xem từng mutant lọt.
+4. README: ghi cách chạy dựng sạch song song với dev (`name:` của Compose).

@@ -17,7 +17,7 @@ Mục tiêu: cây phòng ban, vị trí, hồ sơ nhân viên, team (mở khoá 
 | P2-09 | Giao diện phòng ban và sơ đồ tổ chức | P2-01, P2-02 | Xong | [bằng chứng](../evidence/P2-09/index.md) (vào `main` 02/12/2026, CI xanh) |
 | P2-10 | Giao diện nhân viên và team | P2-03, P2-04, P2-08 | Xong | [bằng chứng](../evidence/P2-10/index.md) (vào `main` 17/12/2026, CI run 50015708080 xanh) |
 | P2-11 | Giao diện mời và quản lý thành viên | P2-05, P2-06, P2-07 | Xong | [bằng chứng](../evidence/P2-11/index.md) (vào `main` 18/12/2026, CI run 50216796100 xanh sau một lần chạy lại job real backend) |
-| P2-12 | Gate Phase 2 | tất cả | Đang làm | [bằng chứng](../evidence/P2-12/index.md) (nhánh `feature/p2-12-gate`; chưa vào `main`) |
+| P2-12 | Gate Phase 2 | tất cả | Xong | [bằng chứng](../evidence/P2-12/index.md) (đóng 21/12/2026; CI run `50721176731` xanh: Pest 1947, e2e thật 727, độ phủ `app/Shared` 97,7%; tag `v0.2.0` chờ phép) |
 
 ---
 
@@ -108,9 +108,10 @@ Mục tiêu: cây phòng ban, vị trí, hồ sơ nhân viên, team (mở khoá 
 - **Xong khi:** `docs/evidence/P2-11/` đầy đủ.
 - **Tình trạng (18/12/2026):** bốn bước 11.1–11.4 xong, đạt trên máy local (Pest 1934/1934, Pint, PHPStan, Deptrac; Vitest 1435/1435 ở 72 file, ESLint, Stylelint, `vue-tsc`; e2e thật với backend: 14 ca luồng đạt ở desktop và mobile, gồm mời từ màn hình rồi đọc link từ Mailpit, đặt mật khẩu, đăng nhập; lời mời hết hạn, đã dùng, thu hồi, sai token, sai tài khoản; đình chỉ thì yêu cầu kế tiếp trả `403 not_a_member` ngay và kích hoạt lại thì vào lại được; liên kết nhân viên, trạng thái "Do nghỉ việc", chặn kích hoạt lại khi nhân viên còn `TERMINATED`, gỡ liên kết rồi kích hoạt lại; axe 0 vi phạm nghiêm trọng, 108 ảnh ở 4 khung sáng và tối, đã mở xem 10 ảnh). Làm hỏng có chủ đích 38 phép, 34 bị bắt ngay, 4 sống sót rồi đã bổ sung test. Thêm `POST /members/{user}/suspend` và `reactivate` (`member.update`; chủ sở hữu và chính mình không đình chỉ được, kích hoạt lại bị chặn khi nhân viên liên kết còn `TERMINATED`), tab Lời mời, hộp mời tối đa 20 người mỗi lần (gửi lần lượt, báo từng địa chỉ), trang công khai `/accept-invitation`, lệnh `e2e:expire-invitation`; CI phải đặt `INVITATION_PUBLIC_PER_IP` và `INVITATION_SEND_PER_MINUTE` ở bước khởi động backend (đã thêm vào `ci.yml`). Đã ff-merge vào `main` từ nhánh `feature/p2-11-member-ui` (đầu `fb33375`), CI run `50216796100` xanh toàn bộ (Pest 1934, Vitest 1435, e2e giả lập 842 đạt, e2e thật 727 đạt, firefox 90, webkit 89), nên P2-11 là `Xong` ngày 18/12/2026. Lượt đầu job `Frontend e2e (real backend)` đỏ ở `p2-10.spec.ts:344` (khung mobile, hết giờ chờ ô Email trong `cleanUp`) và xanh khi chạy lại đúng job; **việc cho P2-12:** làm cứng `cleanUp` của `p2-10.spec.ts` (`goto('about:blank')` trước `clearCookies()`). Giới hạn: Admin đình chỉ được Admin khác (backlog), chưa có `en.json`, chưa thử cảm ứng thật. Chi tiết ở [bằng chứng](../evidence/P2-11/index.md).
 
-### P2-12 · Gate Phase 2 — `Đang làm`
+### P2-12 · Gate Phase 2 — `Xong` (21/12/2026)
 - **Phụ thuộc:** tất cả task Phase 2.
 - **Việc làm:** chạy `all` (gồm toàn bộ test Phase 1); Infection cho phần mới; kiểm danh sách mục 6 cho mọi bảng/endpoint/màn hình mới; kịch bản bảo mật thủ công (IDOR qua id nhân viên/team, xuất dữ liệu ngoài scope, lời mời bị đoán token, đọc cột mã hoá); k6 với 10.000 nhân viên và cây phòng ban sâu; cập nhật tài liệu, OpenAPI, bảng tiến độ.
 - **Kiểm tra task:** không có hồi quy Phase 1; `EXPLAIN` các truy vấn scope trên dữ liệu lớn dùng index.
 - **Kiểm tra chéo:** dựng từ máy sạch và chạy lại toàn bộ.
 - **Xong khi:** báo cáo `docs/evidence/P2-12/`; tag `v0.2.0` (khi bạn cho phép).
+- **Tình trạng (21/12/2026):** báo cáo đã có, Gate đóng. Máy sạch: Pest 1947, Vitest 1435, Chromium 842, Firefox 100, WebKit 99, e2e thật 727. CI run `50721176731` (`3786608`) xanh cho Backend và e2e thật; các job frontend được bỏ qua theo bộ lọc `changes` vì frontend không đổi từ `faf9b98` (run `50262465683` xanh đủ). Infection 4 bộ 77,83 đến 86,99% nhưng `import` và `employees` có nhiều mutant Skipped (chưa được kiểm). Còn lại: tag `v0.2.0` chờ phép; backlog `TEAM` Seq Scan, Admin đình chỉ Admin khác, `npm audit`.
