@@ -1,0 +1,56 @@
+name: Security audit
+
+# Weekly check of the locked dependencies against the published advisories, and by hand. There is no push trigger: ci.yml
+# already runs "composer audit --locked" on every push, and an advisory can appear without any change to this repository,
+# which is why this one runs on a schedule. GitHub only offers a manual run once this file is on the default branch.
+#   backend   fails on any advisory of the locked Composer packages
+#   frontend  fails when the packages that ship in the build (--omit=dev) have a high or critical advisory; the full report,
+#             with the development tools and the moderate ones, is printed after it but never fails the job
+
+on:
+  schedule:
+    - cron: '0 2 * * 1' # Monday 02:00 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    name: Backend (composer audit)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.5'
+          tools: composer:v2
+
+      # The patch version of PHP that the runner got, for the log.
+      - name: PHP version
+        run: php -v
+
+      - name: Audit the locked packages
+        working-directory: backend
+        run: composer audit --locked
+
+  frontend:
+    name: Frontend (npm audit)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+
+      - name: Audit the packages of the build (high and critical fail)
+        working-directory: frontend
+        run: npm audit --omit=dev --audit-level=high
+
+      # Always runs, so a failure above still comes with the whole picture. It does not fail on its own.
+      - name: Full report (development tools and moderate advisories included)
+        if: always()
+        working-directory: frontend
+        run: npm audit || true
