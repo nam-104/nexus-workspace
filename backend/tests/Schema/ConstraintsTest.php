@@ -50,6 +50,16 @@ it('rejects a reference to another tenant on every composite foreign key', funct
         fn (string $a, string $b) => Fx::teamMember($b, Fx::team($b, Fx::department($b)), Fx::employee($a)),
         fn (string $a) => Fx::teamMember($a, Fx::team($a, Fx::department($a)), Fx::employee($a)),
     ],
+    'workspace_members.workspace_id' => [
+        'workspace_members.workspace_id',
+        fn (string $a, string $b) => Fx::workspaceMember($b, Fx::workspace($a), Fx::membership($b, Fx::user())),
+        fn (string $a) => Fx::workspaceMember($a, Fx::workspace($a), Fx::membership($a, Fx::user())),
+    ],
+    'workspace_members.tenant_user_id' => [
+        'workspace_members.tenant_user_id',
+        fn (string $a, string $b) => Fx::workspaceMember($b, Fx::workspace($b), Fx::membership($a, Fx::user())),
+        fn (string $a) => Fx::workspaceMember($a, Fx::workspace($a), Fx::membership($a, Fx::user())),
+    ],
     'tenant_users.employee_id' => [
         'tenant_users.employee_id',
         fn (string $a, string $b) => Fx::membership($b, Fx::user(), 'ACTIVE', Fx::employee($a)),
@@ -106,6 +116,56 @@ it('keeps a team name unique per department among live teams, ignoring case, and
     Fx::teamMember($tenant, $team, $employee);
     // Across departments is allowed (the employee is in ENG, the team in OPS), twice in one team is not.
     expect(Fx::sqlState(fn () => Fx::teamMember($tenant, $team, $employee)))->toBe(UNIQUE_VIOLATION);
+})->group('db');
+
+it('keeps a workspace code unique among live workspaces, ignoring case, and a member listed once', function () {
+    $a = Fx::tenant();
+    $b = Fx::tenant();
+
+    $first = Fx::workspace($a, 'Core');
+    expect(Fx::sqlState(fn () => Fx::workspace($a, 'CORE')))->toBe(UNIQUE_VIOLATION)
+        ->and(Fx::sqlState(fn () => Fx::workspace($b, 'Core')))->toBeNull();
+
+    // A soft-deleted workspace frees its code.
+    Fx::db()->table('workspaces')->where('id', $first)->update(['deleted_at' => now()]);
+    expect(Fx::sqlState(fn () => Fx::workspace($a, 'core')))->toBeNull();
+
+    $workspace = Fx::workspace($a, 'Other');
+    $member = Fx::membership($a, Fx::user());
+    Fx::workspaceMember($a, $workspace, $member);
+    expect(Fx::sqlState(fn () => Fx::workspaceMember($a, $workspace, $member, 'OWNER')))->toBe(UNIQUE_VIOLATION);
+})->group('db');
+
+it('accepts only the three roles of a workspace member', function () {
+    $tenant = Fx::tenant();
+    $workspace = Fx::workspace($tenant);
+
+    foreach (['OWNER', 'MEMBER', 'VIEWER'] as $role) {
+        expect(Fx::sqlState(fn () => Fx::workspaceMember($tenant, $workspace, Fx::membership($tenant, Fx::user()), $role)))->toBeNull($role);
+    }
+    foreach (['ADMIN', 'owner', ''] as $role) {
+        expect(Fx::sqlState(fn () => Fx::workspaceMember($tenant, $workspace, Fx::membership($tenant, Fx::user()), $role)))->toBe(CHECK_VIOLATION, "role '{$role}'");
+    }
+})->group('db');
+
+it('removes the members with their workspace and with their tenant membership, and keeps them when only soft-deleted', function () {
+    $tenant = Fx::tenant();
+    $workspace = Fx::workspace($tenant);
+    $kept = Fx::membership($tenant, Fx::user());
+    $gone = Fx::membership($tenant, Fx::user());
+    Fx::workspaceMember($tenant, $workspace, $kept);
+    Fx::workspaceMember($tenant, $workspace, $gone);
+
+    // Soft delete is not a delete: the membership contract (step 1.2) is what skips these rows.
+    Fx::db()->table('workspaces')->where('id', $workspace)->update(['deleted_at' => now()]);
+    Fx::db()->table('tenant_users')->where('id', $gone)->update(['deleted_at' => now()]);
+    expect(Fx::db()->table('workspace_members')->where('workspace_id', $workspace)->count())->toBe(2);
+
+    Fx::db()->table('tenant_users')->where('id', $gone)->delete();
+    expect(Fx::db()->table('workspace_members')->where('workspace_id', $workspace)->pluck('tenant_user_id')->all())->toBe([$kept]);
+
+    Fx::db()->table('workspaces')->where('id', $workspace)->delete();
+    expect(Fx::db()->table('workspace_members')->count())->toBe(0);
 })->group('db');
 
 it('refuses a team without a department', function () {

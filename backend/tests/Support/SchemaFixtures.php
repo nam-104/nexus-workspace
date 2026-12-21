@@ -65,6 +65,19 @@ final class SchemaFixtures
         self::db()->table('team_members')->insert(['tenant_id' => $tenantId, 'team_id' => $teamId, 'employee_id' => $employeeId]);
     }
 
+    public static function workspace(string $tenantId, string $code = 'WS-1', ?string $createdBy = null): string
+    {
+        $id = (string) Str::uuid();
+        self::db()->table('workspaces')->insert(['id' => $id, 'tenant_id' => $tenantId, 'code' => $code, 'name' => 'Workspace '.$code, 'created_by' => $createdBy]);
+
+        return $id;
+    }
+
+    public static function workspaceMember(string $tenantId, string $workspaceId, string $tenantUserId, string $role = 'MEMBER'): void
+    {
+        self::db()->table('workspace_members')->insert(['tenant_id' => $tenantId, 'workspace_id' => $workspaceId, 'tenant_user_id' => $tenantUserId, 'role' => $role]);
+    }
+
     public static function employee(string $tenantId, string $code = 'E-1', ?string $departmentId = null, ?string $positionId = null): string
     {
         $id = (string) Str::uuid();

@@ -221,6 +221,37 @@ CREATE TABLE user_roles (
 CREATE INDEX idx_user_roles_tenant_role ON user_roles (tenant_id, role_id);
 CREATE INDEX idx_user_roles_user ON user_roles (user_id);
 
+-- 9a. WORKSPACES (P3-01): a group of projects inside a tenant; its members are what the PARTICIPANT scope reads.
+-- workspace_members points at tenant_users(tenant_id, id): uq_tenant_user is partial, so (tenant_id, user_id) cannot be a
+-- foreign key target. Rows of workspace_members are hard-deleted, like team_members.
+CREATE TABLE workspaces (
+    id UUID PRIMARY KEY DEFAULT uuidv7(),
+    tenant_id UUID NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+    code VARCHAR(50) NOT NULL,
+    name VARCHAR(255) NOT NULL,
+    description TEXT,
+    created_by UUID REFERENCES users(id) ON DELETE SET NULL,
+    created_at TIMESTAMP(6) WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP(6) WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    deleted_at TIMESTAMP(6) WITH TIME ZONE,
+    CONSTRAINT uq_workspaces_tenant_id_id UNIQUE (tenant_id, id)
+);
+CREATE UNIQUE INDEX uq_workspaces_code ON workspaces (tenant_id, lower(code)) WHERE deleted_at IS NULL;
+CREATE INDEX idx_workspaces_created_by ON workspaces (created_by);
+
+CREATE TABLE workspace_members (
+    tenant_id UUID NOT NULL,
+    workspace_id UUID NOT NULL,
+    tenant_user_id UUID NOT NULL,
+    role VARCHAR(20) NOT NULL,
+    created_at TIMESTAMP(6) WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (tenant_id, workspace_id, tenant_user_id),
+    CONSTRAINT chk_workspace_members_role CHECK (role IN ('OWNER', 'MEMBER', 'VIEWER')),
+    CONSTRAINT fk_workspace_members_workspace FOREIGN KEY (tenant_id, workspace_id) REFERENCES workspaces(tenant_id, id) ON DELETE CASCADE,
+    CONSTRAINT fk_workspace_members_member FOREIGN KEY (tenant_id, tenant_user_id) REFERENCES tenant_users(tenant_id, id) ON DELETE CASCADE
+);
+CREATE INDEX idx_workspace_members_tenant_member ON workspace_members (tenant_id, tenant_user_id);
+
 -- 9b. INVITATIONS (P2-05): one per invited member, open until accepted or revoked; only the SHA-256 of the token is kept.
 -- The roles to give are written to user_roles when the invitation is accepted.
 CREATE TABLE invitations (
@@ -308,6 +339,12 @@ ALTER TABLE teams FORCE ROW LEVEL SECURITY;
 ALTER TABLE team_members ENABLE ROW LEVEL SECURITY;
 ALTER TABLE team_members FORCE ROW LEVEL SECURITY;
 
+ALTER TABLE workspaces ENABLE ROW LEVEL SECURITY;
+ALTER TABLE workspaces FORCE ROW LEVEL SECURITY;
+
+ALTER TABLE workspace_members ENABLE ROW LEVEL SECURITY;
+ALTER TABLE workspace_members FORCE ROW LEVEL SECURITY;
+
 ALTER TABLE tenant_users ENABLE ROW LEVEL SECURITY;
 ALTER TABLE tenant_users FORCE ROW LEVEL SECURITY;
 
@@ -343,6 +380,12 @@ CREATE POLICY tenant_isolation_teams ON teams
     USING (tenant_id = NULLIF(current_setting('app.current_tenant_id', true), '')::uuid);
 
 CREATE POLICY tenant_isolation_team_members ON team_members
+    USING (tenant_id = NULLIF(current_setting('app.current_tenant_id', true), '')::uuid);
+
+CREATE POLICY tenant_isolation_workspaces ON workspaces
+    USING (tenant_id = NULLIF(current_setting('app.current_tenant_id', true), '')::uuid);
+
+CREATE POLICY tenant_isolation_workspace_members ON workspace_members
     USING (tenant_id = NULLIF(current_setting('app.current_tenant_id', true), '')::uuid);
 
 CREATE POLICY tenant_isolation_tenant_users ON tenant_users
