@@ -59,7 +59,10 @@
         "test:rbac": "pest --group=rbac",
         "test:scope": "pest --group=scope",
         "test:contract": "pest --group=contract",
-        "test:all": "pest",
+        "test:all": [
+            "Composer\\Config::disableProcessTimeout",
+            "pest"
+        ],
         "coverage": "pest --configuration=phpunit.coverage.xml --coverage --min=90",
         "coverage:all": "pest --coverage",
         "mutation": "infection --threads=4 --show-mutations",
