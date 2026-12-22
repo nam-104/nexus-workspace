@@ -6,9 +6,11 @@ use App\Modules\Project\Domain\ProjectStatus;
 use App\Modules\Project\Infrastructure\Persistence\Models\Project;
 use App\Modules\Project\Infrastructure\Persistence\Models\ProjectMember;
 use App\Modules\Project\Infrastructure\Persistence\Models\Workspace;
+use App\Modules\Project\Infrastructure\Services\ProjectRoster;
 use App\Modules\Project\Infrastructure\Services\WorkspaceRoster;
 use App\Shared\Contracts\AuditLogger;
 use App\Shared\Exceptions\BusinessException;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 
@@ -26,12 +28,16 @@ use Illuminate\Support\Facades\DB;
  *   back to it; an archived project cannot be changed, moved or archived again (409 project_archived), only restored or
  *   deleted.
  * - Deleting is soft; the code is free again afterwards, and the members stay (they count for nothing, ProjectMembership).
+ * - Only an active member of the project's workspace can be put in the project; the people of an archived project do
+ *   not change (409 project_archived), except that leaving the workspace takes a person out of all its projects
+ *   (ManageWorkspaces). No last manager is kept. Use cases that touch both lock the workspace first, then the project.
  */
 final class ManageProjects
 {
     public function __construct(
         private readonly AuditLogger $audit,
         private readonly WorkspaceRoster $workspaces,
+        private readonly ProjectRoster $roster,
     ) {}
 
     public function create(Workspace $workspace, string $code, string $name, ?string $description, string $creatorId): Project
@@ -157,6 +163,78 @@ final class ManageProjects
                 'workspace_id' => $project->workspace_id, 'code' => $project->code, 'name' => $project->name, 'status' => $project->status,
             ]);
         });
+    }
+
+    /**
+     * Puts an active member of the project's workspace in the project. The workspace is locked first, then the project
+     * (the order every use case that touches both keeps), so nobody leaves the workspace in between.
+     */
+    public function addMember(Project $project, string $userId, string $role): ProjectMember
+    {
+        return DB::transaction(function () use ($project, $userId, $role): ProjectMember {
+            $project = $this->lockWithWorkspace($project);
+
+            $inWorkspace = $this->workspaces->member($project->workspace_id, $userId);
+            if ($inWorkspace === null || $inWorkspace->status !== 'ACTIVE') {
+                throw new BusinessException('project_member_not_in_workspace', "The person is not an active member of the project's workspace.", 422);
+            }
+            if ($this->roster->has($project->id, $inWorkspace->tenant_user_id)) {
+                throw new BusinessException('project_member_exists', 'This person is already in the project.', 409);
+            }
+
+            ProjectMember::query()->create(['project_id' => $project->id, 'tenant_user_id' => $inWorkspace->tenant_user_id, 'role' => $role]);
+            $this->audit->record('project.member_added', 'project', $project->id, newValues: ['user_id' => $userId, 'role' => $role]);
+
+            // Read back for created_at, which the database sets, and the status of the membership.
+            return $this->roster->member($project->id, $userId) ?? throw new ModelNotFoundException;
+        });
+    }
+
+    public function changeMemberRole(Project $project, string $userId, string $role): ProjectMember
+    {
+        return DB::transaction(function () use ($project, $userId, $role): ProjectMember {
+            $project = $this->lockWithWorkspace($project);
+            $member = $this->memberOrFail($project, $userId);
+
+            if ($member->role === $role) {
+                return $member;
+            }
+
+            $old = $member->role;
+            // Only the role is written: user_id and status came along from tenant_users and are no columns here.
+            ProjectMember::query()->where('project_id', $project->id)->where('tenant_user_id', $member->tenant_user_id)->update(['role' => $role]);
+            $member->role = $role;
+
+            $this->audit->record('project.member_role_changed', 'project', $project->id, ['user_id' => $userId, 'role' => $old], ['user_id' => $userId, 'role' => $role]);
+
+            return $member;
+        });
+    }
+
+    /** Takes a person out of the project. No last manager is kept: an owner of the workspace can always step in. */
+    public function removeMember(Project $project, string $userId): void
+    {
+        DB::transaction(function () use ($project, $userId): void {
+            $project = $this->lockWithWorkspace($project);
+            $member = $this->memberOrFail($project, $userId);
+
+            ProjectMember::query()->where('project_id', $project->id)->where('tenant_user_id', $member->tenant_user_id)->delete();
+            $this->audit->record('project.member_removed', 'project', $project->id, ['user_id' => $userId, 'role' => $member->role]);
+        });
+    }
+
+    /** The workspace of the project locked, then the project locked and read again; an archived project is read-only. */
+    private function lockWithWorkspace(Project $project): Project
+    {
+        Workspace::query()->whereKey($project->workspace_id)->lockForUpdate()->firstOrFail();
+
+        return $this->lockUnarchived($project);
+    }
+
+    private function memberOrFail(Project $project, string $userId): ProjectMember
+    {
+        return $this->roster->member($project->id, $userId)
+            ?? throw (new ModelNotFoundException)->setModel(ProjectMember::class);
     }
 
     /** The project read again with its row locked; gone (deleted meanwhile) is a 404 like any other. */

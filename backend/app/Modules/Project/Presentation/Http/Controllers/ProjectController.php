@@ -5,9 +5,13 @@ namespace App\Modules\Project\Presentation\Http\Controllers;
 use App\Modules\Project\Application\Projects\ManageProjects;
 use App\Modules\Project\Application\Projects\ProjectAccess;
 use App\Modules\Project\Infrastructure\Persistence\Models\Project;
+use App\Modules\Project\Infrastructure\Services\ProjectRoster;
+use App\Modules\Project\Presentation\Http\Requests\AddProjectMemberRequest;
 use App\Modules\Project\Presentation\Http\Requests\ChangeProjectStatusRequest;
 use App\Modules\Project\Presentation\Http\Requests\StoreProjectRequest;
+use App\Modules\Project\Presentation\Http\Requests\UpdateProjectMemberRequest;
 use App\Modules\Project\Presentation\Http\Requests\UpdateProjectRequest;
+use App\Modules\Project\Presentation\Http\Resources\ProjectMemberResource;
 use App\Modules\Project\Presentation\Http\Resources\ProjectResource;
 use App\Shared\Contracts\DataScopeFilter;
 use App\Shared\Contracts\ScopeColumns;
@@ -225,6 +229,112 @@ class ProjectController
     {
         $access->forChange($request, 'project.delete', $project);
         $projects->delete($project);
+
+        return response()->noContent();
+    }
+
+    /**
+     * List the people in a project
+     *
+     * People are named by user id (`GET /members` answers for the rest). `status` is that of their membership of the
+     * tenant: someone who is not `ACTIVE` stays listed but holds nothing in the project until they are again; someone who
+     * left the tenant is left out. Archived projects can be looked at too. The project must lie in the scope of the
+     * person's `project.view`. Sort with `sort` (`created_at`, `role`; default `created_at`), page with `page` and
+     * `per_page` (20 by default, at most 100).
+     *
+     * @urlParam project string required The project id. Example: 0198a1c2-0000-7000-8000-000000000070
+     *
+     * @queryParam sort string Fields to sort by. Example: role
+     * @queryParam page integer Page number. Example: 1
+     * @queryParam per_page integer Members per page, at most 100. Example: 20
+     *
+     * @response 200 {"data": [{"project_id": "0198a1c2-0000-7000-8000-000000000070", "user_id": "0198a1c2-0000-7000-8000-000000000010", "role": "MANAGER", "status": "ACTIVE", "created_at": "2026-12-22T00:00:00+00:00"}], "meta": {"current_page": 1, "per_page": 20, "total": 1}}
+     * @response 401 {"error": {"code": "unauthenticated", "message": "Authentication is required."}}
+     * @response 403 {"error": {"code": "forbidden", "message": "This action is not permitted."}}
+     * @response 404 {"error": {"code": "not_found", "message": "The resource was not found."}}
+     * @response 422 {"error": {"code": "validation_failed", "message": "The given data was invalid.", "details": {"fields": {"sort": ["Sorting by [user_id] is not allowed. Allowed: created_at, role."]}}}}
+     */
+    public function members(Request $request, Project $project, ProjectAccess $access, ProjectRoster $roster): JsonResponse
+    {
+        $access->forView($request, $project);
+
+        $list = new ListQuery(
+            sortable: ['created_at' => 'project_members.created_at', 'role' => 'project_members.role'],
+            defaultSort: 'created_at',
+            tieBreaker: 'project_members.tenant_user_id',
+        );
+
+        return response()->json(ListResponse::of($list->paginate($roster->members($project->id), $request->query()), ProjectMemberResource::class));
+    }
+
+    /**
+     * Put a person in a project
+     *
+     * The person must be an active member of the project's workspace, in any role there. Not while the project is
+     * archived. With `PARTICIPANT` scope the caller must be the project's `MANAGER` or an `OWNER` of its workspace.
+     *
+     * @urlParam project string required The project id. Example: 0198a1c2-0000-7000-8000-000000000070
+     *
+     * @response 201 {"data": {"project_id": "0198a1c2-0000-7000-8000-000000000070", "user_id": "0198a1c2-0000-7000-8000-000000000011", "role": "MEMBER", "status": "ACTIVE", "created_at": "2026-12-22T00:00:00+00:00"}}
+     * @response 401 {"error": {"code": "unauthenticated", "message": "Authentication is required."}}
+     * @response 403 {"error": {"code": "forbidden", "message": "This action is not permitted."}}
+     * @response 404 {"error": {"code": "not_found", "message": "The resource was not found."}}
+     * @response 409 {"error": {"code": "project_member_exists", "message": "This person is already in the project."}}
+     * @response 409 {"error": {"code": "project_archived", "message": "This project is archived. Restore it first."}}
+     * @response 422 {"error": {"code": "project_member_not_in_workspace", "message": "The person is not an active member of the project's workspace."}}
+     * @response 422 {"error": {"code": "validation_failed", "message": "The given data was invalid.", "details": {"fields": {"role": ["The selected role is invalid."]}}}}
+     */
+    public function addMember(AddProjectMemberRequest $request, Project $project, ProjectAccess $access, ManageProjects $projects): JsonResponse
+    {
+        $access->forChange($request, 'project.manage_members', $project);
+
+        $member = $projects->addMember($project, (string) $request->validated('user_id'), (string) $request->validated('role'));
+
+        return (new ProjectMemberResource($member))->response()->setStatusCode(201);
+    }
+
+    /**
+     * Change the role of a person in a project
+     *
+     * Not while the project is archived. No last `MANAGER` is kept: an `OWNER` of the workspace can always step in. With
+     * `PARTICIPANT` scope the caller must be the project's `MANAGER` or an `OWNER` of its workspace.
+     *
+     * @urlParam project string required The project id. Example: 0198a1c2-0000-7000-8000-000000000070
+     * @urlParam user string required The user id of the member. Example: 0198a1c2-0000-7000-8000-000000000011
+     *
+     * @response 200 {"data": {"project_id": "0198a1c2-0000-7000-8000-000000000070", "user_id": "0198a1c2-0000-7000-8000-000000000011", "role": "VIEWER", "status": "ACTIVE", "created_at": "2026-12-22T00:00:00+00:00"}}
+     * @response 401 {"error": {"code": "unauthenticated", "message": "Authentication is required."}}
+     * @response 403 {"error": {"code": "forbidden", "message": "This action is not permitted."}}
+     * @response 404 {"error": {"code": "not_found", "message": "The resource was not found."}}
+     * @response 409 {"error": {"code": "project_archived", "message": "This project is archived. Restore it first."}}
+     * @response 422 {"error": {"code": "validation_failed", "message": "The given data was invalid.", "details": {"fields": {"role": ["The selected role is invalid."]}}}}
+     */
+    public function updateMember(UpdateProjectMemberRequest $request, Project $project, string $user, ProjectAccess $access, ManageProjects $projects): JsonResponse
+    {
+        $access->forChange($request, 'project.manage_members', $project);
+
+        return (new ProjectMemberResource($projects->changeMemberRole($project, $user, (string) $request->validated('role'))))->response();
+    }
+
+    /**
+     * Take a person out of a project
+     *
+     * They lose, at once, what they reached only through this project. Not while the project is archived. With
+     * `PARTICIPANT` scope the caller must be the project's `MANAGER` or an `OWNER` of its workspace.
+     *
+     * @urlParam project string required The project id. Example: 0198a1c2-0000-7000-8000-000000000070
+     * @urlParam user string required The user id of the member. Example: 0198a1c2-0000-7000-8000-000000000011
+     *
+     * @response 204 scenario="Removed"
+     * @response 401 {"error": {"code": "unauthenticated", "message": "Authentication is required."}}
+     * @response 403 {"error": {"code": "forbidden", "message": "This action is not permitted."}}
+     * @response 404 {"error": {"code": "not_found", "message": "The resource was not found."}}
+     * @response 409 {"error": {"code": "project_archived", "message": "This project is archived. Restore it first."}}
+     */
+    public function removeMember(Request $request, Project $project, string $user, ProjectAccess $access, ManageProjects $projects): Response
+    {
+        $access->forChange($request, 'project.manage_members', $project);
+        $projects->removeMember($project, $user);
 
         return response()->noContent();
     }

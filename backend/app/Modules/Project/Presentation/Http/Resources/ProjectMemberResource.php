@@ -1,0 +1,32 @@
+<?php
+
+namespace App\Modules\Project\Presentation\Http\Resources;
+
+use App\Modules\Project\Infrastructure\Persistence\Models\ProjectMember;
+use Illuminate\Http\Request;
+use Illuminate\Http\Resources\Json\JsonResource;
+
+/**
+ * A person in a project, as ProjectRoster reads them: status is that of their tenant membership (a member who is not
+ * ACTIVE holds nothing in the project until they are again).
+ *
+ * @property ProjectMember $resource
+ */
+class ProjectMemberResource extends JsonResource
+{
+    /**
+     * @return array<string, mixed>
+     */
+    public function toArray(Request $request): array
+    {
+        $member = $this->resource;
+
+        return [
+            'project_id' => $member->project_id,
+            'user_id' => $member->user_id,
+            'role' => $member->role,
+            'status' => $member->status,
+            'created_at' => $member->created_at->toIso8601String(),
+        ];
+    }
+}

@@ -462,3 +462,256 @@ it('reads the project list with a constant number of queries', function (string 
     expect($many)->toBe($few)
         ->and(prjCall($caller['token'], $tenant, 'GET', PRJ_URI.'?per_page=100')->json('meta.total'))->toBe(31);
 })->with(['TENANT', 'PARTICIPANT'])->group('auth', 'scope');
+
+// --- Members (step 2.4) -----------------------------------------------------------------------------------------
+
+/**
+ * A person of the tenant who holds nothing and never signs in here, put in the workspace with $role unless null.
+ *
+ * @return array{user: string, tu: string}
+ */
+function prjBystander(string $tenant, ?string $workspace, ?string $role = 'MEMBER', string $status = 'ACTIVE'): array
+{
+    $user = (string) User::factory()->create()->id;
+    $tu = Fx::membership($tenant, $user, $status);
+    if ($workspace !== null && $role !== null) {
+        Fx::workspaceMember($tenant, $workspace, $tu, $role);
+    }
+
+    return ['user' => $user, 'tu' => $tu];
+}
+
+function prjMemberRole(string $project, string $tenantUser): ?string
+{
+    $role = Fx::db()->table('project_members')->where('project_id', $project)->where('tenant_user_id', $tenantUser)->value('role');
+
+    return $role === null ? null : (string) $role;
+}
+
+it('lists the people of a project with role and status, archived projects too, and leaves out someone who left the tenant', function () {
+    $world = prjWorld();
+    $suspended = prjBystander($world['tenant'], $world['ws']['alpha']);
+    $left = prjBystander($world['tenant'], $world['ws']['alpha']);
+    foreach ([$suspended, $left] as $p) {
+        Fx::projectMember($world['tenant'], $world['p']['A3'], $p['tu'], 'VIEWER');
+    }
+    Fx::projectMember($world['tenant'], $world['p']['A3'], $world['people']['bob']['tu'], 'MANAGER');
+    Fx::db()->table('tenant_users')->where('id', $suspended['tu'])->update(['status' => 'SUSPENDED']);
+    Fx::db()->table('tenant_users')->where('id', $left['tu'])->update(['deleted_at' => now()]);
+
+    $data = prjCall($world['people']['ann']['token'], $world['tenant'], 'GET', PRJ_URI.'/'.$world['p']['A3'].'/members?sort=role')->assertOk()->json('data');
+
+    expect(array_keys($data[0]))->toBe(['project_id', 'user_id', 'role', 'status', 'created_at'])
+        ->and(array_map(fn ($m) => [$m['user_id'], $m['role'], $m['status']], $data))->toBe([
+            [$world['people']['bob']['user'], 'MANAGER', 'ACTIVE'],
+            [$suspended['user'], 'VIEWER', 'SUSPENDED'],
+        ]);
+})->group('auth');
+
+it('puts an active member of the workspace in the project, whatever their role there, with an audit entry, and gives them the project at once', function (string $workspaceRole) {
+    $world = prjWorld();
+    $person = prjPerson($world['tenant'], 'PARTICIPANT');
+    Fx::workspaceMember($world['tenant'], $world['ws']['alpha'], $person['tu'], $workspaceRole);
+    $a2 = $world['p']['A2'];
+
+    prjCall($person['token'], $world['tenant'], 'GET', PRJ_URI.'/'.$a2)->assertStatus($workspaceRole === 'OWNER' ? 200 : 403);
+    prjCall($world['people']['ann']['token'], $world['tenant'], 'POST', PRJ_URI."/{$a2}/members", ['user_id' => $person['user'], 'role' => 'VIEWER'])->assertCreated()
+        ->assertJson(['data' => ['project_id' => $a2, 'user_id' => $person['user'], 'role' => 'VIEWER', 'status' => 'ACTIVE']]);
+
+    $audit = Fx::db()->table('audit_logs')->where('action', 'project.member_added')->sole();
+    expect(json_decode($audit->new_values, true))->toEqual(['user_id' => $person['user'], 'role' => 'VIEWER']);
+    prjCall($person['token'], $world['tenant'], 'GET', PRJ_URI.'/'.$a2)->assertOk();
+})->with(['OWNER', 'MEMBER', 'VIEWER'])->group('auth', 'scope');
+
+it('answers 422 project_member_not_in_workspace for someone who is not an active member of the workspace', function (string $case) {
+    $world = prjWorld();
+    $user = match ($case) {
+        'in the tenant, not in the workspace' => prjBystander($world['tenant'], null)['user'],
+        'in another workspace of the tenant' => prjBystander($world['tenant'], $world['ws']['beta'])['user'],
+        'in the workspace, suspended in the tenant' => prjBystander($world['tenant'], $world['ws']['alpha'], 'MEMBER', 'SUSPENDED')['user'],
+        'of another tenant' => prjBystander(Fx::tenant(), null)['user'],
+        default => PRJ_MISSING,
+    };
+
+    prjCall($world['people']['admin']['token'], $world['tenant'], 'POST', PRJ_URI.'/'.$world['p']['A2'].'/members', ['user_id' => $user, 'role' => 'MEMBER'])
+        ->assertUnprocessable()->assertJsonPath('error.code', 'project_member_not_in_workspace');
+    expect(Fx::db()->table('project_members')->where('project_id', $world['p']['A2'])->count())->toBe(0);
+})->with(['in the tenant, not in the workspace', 'in another workspace of the tenant', 'in the workspace, suspended in the tenant', 'of another tenant', 'unknown'])->group('auth', 'tenant');
+
+it('answers 409 project_member_exists for someone already in, and 422 for a bad role', function () {
+    $world = prjWorld();
+    $admin = $world['people']['admin']['token'];
+    $bob = $world['people']['bob'];
+    $a1 = $world['p']['A1'];
+
+    prjCall($admin, $world['tenant'], 'POST', PRJ_URI."/{$a1}/members", ['user_id' => $bob['user'], 'role' => 'MANAGER'])
+        ->assertStatus(409)->assertJsonPath('error.code', 'project_member_exists');
+    prjCall($admin, $world['tenant'], 'POST', PRJ_URI."/{$a1}/members", ['user_id' => $bob['user'], 'role' => 'OWNER'])->assertUnprocessable();
+    prjCall($admin, $world['tenant'], 'PATCH', PRJ_URI."/{$a1}/members/{$bob['user']}", ['role' => 'manager'])->assertUnprocessable();
+    expect(prjMemberRole($a1, $bob['tu']))->toBe('MEMBER');
+})->group('auth');
+
+it('changes a role with an audit entry, writes nothing for the same role, takes a person out, and 404 for someone not in it', function () {
+    $world = prjWorld();
+    $admin = $world['people']['admin']['token'];
+    $bob = $world['people']['bob'];
+    $a1 = $world['p']['A1'];
+
+    prjCall($admin, $world['tenant'], 'PATCH', PRJ_URI."/{$a1}/members/{$bob['user']}", ['role' => 'MANAGER'])->assertOk()->assertJsonPath('data.role', 'MANAGER');
+    prjCall($admin, $world['tenant'], 'PATCH', PRJ_URI."/{$a1}/members/{$bob['user']}", ['role' => 'MANAGER'])->assertOk();
+    $audit = Fx::db()->table('audit_logs')->where('action', 'project.member_role_changed')->sole();
+    expect(json_decode($audit->old_values, true))->toEqual(['user_id' => $bob['user'], 'role' => 'MEMBER'])
+        ->and(json_decode($audit->new_values, true))->toEqual(['user_id' => $bob['user'], 'role' => 'MANAGER']);
+
+    // Bob is the only manager; taking him out is allowed (no last manager is kept), and he loses the project at once.
+    prjCall($bob['token'], $world['tenant'], 'GET', PRJ_URI.'/'.$a1)->assertOk();
+    prjCall($admin, $world['tenant'], 'DELETE', PRJ_URI."/{$a1}/members/{$bob['user']}")->assertNoContent();
+    expect(prjMemberRole($a1, $bob['tu']))->toBeNull()
+        ->and(prjAudit($a1))->toBe(['project.member_role_changed', 'project.member_removed']);
+    prjCall($bob['token'], $world['tenant'], 'GET', PRJ_URI.'/'.$a1)->assertForbidden();
+
+    prjCall($admin, $world['tenant'], 'PATCH', PRJ_URI."/{$a1}/members/".PRJ_MISSING, ['role' => 'VIEWER'])->assertNotFound();
+    prjCall($admin, $world['tenant'], 'DELETE', PRJ_URI."/{$a1}/members/".PRJ_MISSING)->assertNotFound();
+})->group('auth', 'scope');
+
+it('keeps the people of an archived project as they are, and still lists them', function () {
+    $world = prjWorld();
+    $admin = $world['people']['admin']['token'];
+    $a3 = $world['p']['A3'];
+    $bob = $world['people']['bob'];
+    Fx::projectMember($world['tenant'], $a3, $bob['tu'], 'MEMBER');
+    $cat = $world['people']['cat'];
+
+    prjCall($admin, $world['tenant'], 'POST', PRJ_URI."/{$a3}/members", ['user_id' => $cat['user'], 'role' => 'VIEWER'])->assertStatus(409)->assertJsonPath('error.code', 'project_archived');
+    prjCall($admin, $world['tenant'], 'PATCH', PRJ_URI."/{$a3}/members/{$bob['user']}", ['role' => 'MANAGER'])->assertStatus(409)->assertJsonPath('error.code', 'project_archived');
+    prjCall($admin, $world['tenant'], 'DELETE', PRJ_URI."/{$a3}/members/{$bob['user']}")->assertStatus(409)->assertJsonPath('error.code', 'project_archived');
+    prjCall($admin, $world['tenant'], 'GET', PRJ_URI."/{$a3}/members")->assertOk()->assertJsonCount(1, 'data');
+
+    expect(prjMemberRole($a3, $bob['tu']))->toBe('MEMBER')->and(prjMemberRole($a3, $cat['tu']))->toBeNull()->and(prjAudit($a3))->toBe([]);
+})->group('auth');
+
+it('lets only the MANAGER of a project or the OWNER of its workspace manage its people with PARTICIPANT scope', function (string $who, int $status) {
+    $world = prjWorld();
+    $a1 = $world['p']['A1'];
+    $people = $world['people'];
+    $people['manager'] = prjPerson($world['tenant'], 'PARTICIPANT');
+    Fx::workspaceMember($world['tenant'], $world['ws']['alpha'], $people['manager']['tu'], 'MEMBER');
+    Fx::projectMember($world['tenant'], $a1, $people['manager']['tu'], 'MANAGER');
+    $newcomer = prjBystander($world['tenant'], $world['ws']['alpha']);
+    $token = $people[$who]['token'];
+
+    prjCall($token, $world['tenant'], 'POST', PRJ_URI."/{$a1}/members", ['user_id' => $newcomer['user'], 'role' => 'MEMBER'])->assertStatus($status === 200 ? 201 : $status);
+    prjCall($token, $world['tenant'], 'PATCH', PRJ_URI."/{$a1}/members/{$people['bob']['user']}", ['role' => 'VIEWER'])->assertStatus($status);
+    prjCall($token, $world['tenant'], 'DELETE', PRJ_URI."/{$a1}/members/{$people['bob']['user']}")->assertStatus($status === 200 ? 204 : $status);
+    // Looking needs only the project in reach.
+    prjCall($token, $world['tenant'], 'GET', PRJ_URI."/{$a1}/members")->assertStatus($who === 'cat' ? 403 : 200);
+})->with([
+    'MANAGER of the project' => ['manager', 200],
+    'OWNER of the workspace' => ['ann', 200],
+    'MEMBER of the project' => ['bob', 403],
+    'VIEWER of the workspace, in no project' => ['cat', 403],
+])->group('auth', 'scope', 'rbac');
+
+/** Someone who runs both the workspaces and the projects of the tenant (TENANT scope on project_workspace.* and project.*). */
+function prjWorkspaceAdmin(string $tenant): string
+{
+    $codes = [...PRJ_CODES, 'project_workspace.view', 'project_workspace.update', 'project_workspace.delete', 'project_workspace.manage_members'];
+
+    return prjPerson($tenant, null, array_fill_keys($codes, 'TENANT'))['token'];
+}
+
+// --- The workspace and its projects (step 2.4) -------------------------------------------------------------------
+
+it('takes someone who leaves a workspace out of every project of it, archived and deleted ones too, and of nothing else', function () {
+    $world = prjWorld();
+    $person = prjPerson($world['tenant'], 'PARTICIPANT');
+    Fx::workspaceMember($world['tenant'], $world['ws']['alpha'], $person['tu'], 'MEMBER');
+    Fx::workspaceMember($world['tenant'], $world['ws']['beta'], $person['tu'], 'MEMBER');
+    $gone = Fx::project($world['tenant'], $world['ws']['alpha'], 'GONE');
+    foreach (['A1' => 'MANAGER', 'A3' => 'VIEWER', 'B1' => 'MEMBER'] as $code => $role) {
+        Fx::projectMember($world['tenant'], $world['p'][$code], $person['tu'], $role);
+    }
+    Fx::projectMember($world['tenant'], $gone, $person['tu'], 'MEMBER');
+    Fx::db()->table('projects')->where('id', $gone)->update(['deleted_at' => now()]);
+
+    prjCall(prjWorkspaceAdmin($world['tenant']), $world['tenant'], 'DELETE', '/api/v1/project-workspaces/'.$world['ws']['alpha']."/members/{$person['user']}")->assertNoContent();
+
+    expect(prjMemberRole($world['p']['A1'], $person['tu']))->toBeNull()
+        ->and(prjMemberRole($world['p']['A3'], $person['tu']))->toBeNull()
+        ->and(prjMemberRole($gone, $person['tu']))->toBeNull()
+        ->and(prjMemberRole($world['p']['B1'], $person['tu']))->toBe('MEMBER')
+        // bob, in A1 too, stays.
+        ->and(prjMemberRole($world['p']['A1'], $world['people']['bob']['tu']))->toBe('MEMBER');
+
+    $removed = Fx::db()->table('audit_logs')->where('action', 'project.member_removed')->orderBy('resource_id')->get();
+    expect($removed->pluck('resource_id')->sort()->values()->all())->toBe(collect([$world['p']['A1'], $world['p']['A3'], $gone])->sort()->values()->all());
+    foreach ($removed as $entry) {
+        expect(json_decode($entry->new_values, true))->toEqual(['reason' => 'removed_from_workspace'])
+            ->and(json_decode($entry->old_values, true)['user_id'])->toBe($person['user']);
+    }
+    prjCall($person['token'], $world['tenant'], 'GET', PRJ_URI.'?sort=code')->assertOk()->assertJsonPath('data.0.code', 'B1')->assertJsonCount(1, 'data');
+})->group('auth', 'scope');
+
+it('does not delete a workspace that still holds a project, archived ones included, and deletes it once they are gone', function () {
+    $world = prjWorld();
+    $ann = prjWorkspaceAdmin($world['tenant']);
+    $uri = '/api/v1/project-workspaces/'.$world['ws']['alpha'];
+
+    prjCall($ann, $world['tenant'], 'DELETE', $uri)->assertStatus(409)->assertJsonPath('error.code', 'workspace_has_projects');
+    foreach (['A1', 'A2'] as $code) {
+        prjCall($ann, $world['tenant'], 'DELETE', PRJ_URI.'/'.$world['p'][$code])->assertNoContent();
+    }
+    // A3 is archived: still a project of the workspace.
+    prjCall($ann, $world['tenant'], 'DELETE', $uri)->assertStatus(409)->assertJsonPath('error.code', 'workspace_has_projects');
+    expect(Fx::db()->table('workspaces')->where('id', $world['ws']['alpha'])->value('deleted_at'))->toBeNull();
+
+    prjCall($ann, $world['tenant'], 'DELETE', PRJ_URI.'/'.$world['p']['A3'])->assertNoContent();
+    prjCall($ann, $world['tenant'], 'DELETE', $uri)->assertNoContent();
+})->group('auth');
+
+it('locks the workspace before the project when it changes the people of a project', function () {
+    $world = prjWorld();
+    $newcomer = prjBystander($world['tenant'], $world['ws']['alpha']);
+    $log = [];
+    DB::listen(function (QueryExecuted $query) use (&$log) {
+        $log[] = strtolower($query->sql);
+    });
+
+    prjCall($world['people']['admin']['token'], $world['tenant'], 'POST', PRJ_URI.'/'.$world['p']['A1'].'/members', ['user_id' => $newcomer['user'], 'role' => 'MEMBER'])->assertCreated();
+
+    $at = function (string $table) use (&$log): ?int {
+        return array_key_first(array_filter($log, fn ($sql) => str_contains($sql, "from \"{$table}\"") && str_contains($sql, 'for update')));
+    };
+    $insert = array_key_first(array_filter($log, fn ($sql) => str_contains($sql, 'insert into "project_members"')));
+    expect($at('workspaces'))->not->toBeNull()
+        ->and($at('projects'))->not->toBeNull()
+        ->and((int) $at('workspaces') < (int) $at('projects'))->toBeTrue()
+        ->and((int) $at('projects') < (int) $insert)->toBeTrue();
+})->group('auth');
+
+it('reads the people of a project with a constant number of queries', function () {
+    Carbon::setTestNow(Carbon::now());
+    $world = prjWorld();
+    $ann = $world['people']['ann']['token'];
+    $uri = PRJ_URI.'/'.$world['p']['A1'].'/members?per_page=100';
+    $log = [];
+    DB::listen(function (QueryExecuted $query) use (&$log) {
+        $log[] = preg_replace('/\(\?(, \?)*\)/', '(?...)', $query->sql);
+    });
+    $queries = function () use ($ann, $world, $uri, &$log): array {
+        $before = count($log);
+        prjCall($ann, $world['tenant'], 'GET', $uri)->assertOk();
+
+        return array_slice($log, $before);
+    };
+
+    $queries();
+    $few = $queries();
+    foreach (range(1, 30) as $i) {
+        Fx::projectMember($world['tenant'], $world['p']['A1'], prjBystander($world['tenant'], $world['ws']['alpha'], 'MEMBER', $i % 3 === 0 ? 'SUSPENDED' : 'ACTIVE')['tu'], 'MEMBER');
+    }
+    $many = $queries();
+    Carbon::setTestNow();
+
+    expect($many)->toBe($few);
+})->group('auth');

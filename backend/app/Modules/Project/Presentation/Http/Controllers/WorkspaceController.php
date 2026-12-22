@@ -132,8 +132,8 @@ class WorkspaceController
     /**
      * Delete a project workspace
      *
-     * Soft delete: its code can be used again, and its members lose access at once. With `PARTICIPANT` scope the person
-     * must be an `OWNER` of the workspace.
+     * Soft delete: its code can be used again, and its members lose access at once. A workspace that still holds a project,
+     * archived or not, is not deleted. With `PARTICIPANT` scope the person must be an `OWNER` of the workspace.
      *
      * @urlParam workspace string required The workspace id. Example: 0198a1c2-0000-7000-8000-000000000060
      *
@@ -141,6 +141,7 @@ class WorkspaceController
      * @response 401 {"error": {"code": "unauthenticated", "message": "Authentication is required."}}
      * @response 403 {"error": {"code": "forbidden", "message": "This action is not permitted."}}
      * @response 404 {"error": {"code": "not_found", "message": "The resource was not found."}}
+     * @response 409 {"error": {"code": "workspace_has_projects", "message": "Projects are still in this workspace, archived ones too. Delete them first."}}
      */
     public function destroy(Request $request, Workspace $workspace, WorkspaceAccess $access, ManageWorkspaces $workspaces): Response
     {
@@ -235,7 +236,8 @@ class WorkspaceController
     /**
      * Take a person out of a project workspace
      *
-     * They lose, at once, what they reached only through this workspace. The last `OWNER` whose membership of the tenant
+     * They lose, at once, what they reached only through this workspace, and leave every project of it, archived ones
+     * included. The last `OWNER` whose membership of the tenant
      * is `ACTIVE` cannot be taken out. With `PARTICIPANT` scope the caller must be an `OWNER` of the workspace.
      *
      * @urlParam workspace string required The workspace id. Example: 0198a1c2-0000-7000-8000-000000000060

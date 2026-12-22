@@ -2,6 +2,8 @@
 
 namespace App\Modules\Project\Application\Workspaces;
 
+use App\Modules\Project\Infrastructure\Persistence\Models\Project;
+use App\Modules\Project\Infrastructure\Persistence\Models\ProjectMember;
 use App\Modules\Project\Infrastructure\Persistence\Models\Workspace;
 use App\Modules\Project\Infrastructure\Persistence\Models\WorkspaceMember;
 use App\Modules\Project\Infrastructure\Services\WorkspaceRoster;
@@ -23,7 +25,9 @@ use Illuminate\Support\Facades\DB;
  *   another role. Owners who are suspended do not count, so they never stand in for a real one.
  * - Every change takes the row lock of the workspace first, so two changes to the owners of one workspace run one after
  *   the other and cannot both take out "another" owner, and a workspace being deleted gains no member meanwhile.
- * - Deleting is soft and keeps the members: a deleted workspace counts for nobody (WorkspaceMembership).
+ * - Deleting is soft and keeps the members: a deleted workspace counts for nobody (WorkspaceMembership). A workspace
+ *   that still holds a project, archived or not, is not deleted (409 workspace_has_projects).
+ * - Someone taken out of a workspace is taken out of every project of it as well (a project member is a workspace member).
  */
 final class ManageWorkspaces
 {
@@ -104,7 +108,12 @@ final class ManageWorkspaces
     public function delete(Workspace $workspace): void
     {
         DB::transaction(function () use ($workspace): void {
+            // Under the lock a project being made in this workspace takes too (ManageProjects::create).
             $workspace = $this->lock($workspace);
+
+            if (Project::query()->where('workspace_id', $workspace->id)->exists()) {
+                throw new BusinessException('workspace_has_projects', 'Projects are still in this workspace, archived ones too. Delete them first.', 409);
+            }
 
             $workspace->delete();
             $this->audit->record('project_workspace.deleted', 'project_workspace', $workspace->id, ['code' => $workspace->code, 'name' => $workspace->name]);
@@ -172,7 +181,27 @@ final class ManageWorkspaces
                 ->where('tenant_user_id', $member->tenant_user_id)
                 ->delete();
             $this->audit->record('project_workspace.member_removed', 'project_workspace', $workspace->id, ['user_id' => $userId, 'role' => $member->role]);
+
+            $this->removeFromProjects($workspace, $member->tenant_user_id, $userId);
         });
+    }
+
+    /**
+     * Someone who leaves a workspace leaves every project of it too, archived and soft-deleted ones included: a member of
+     * a project is a member of its workspace. One audit entry per project, saying why. Runs under the workspace lock that
+     * the project member use cases take first as well.
+     */
+    private function removeFromProjects(Workspace $workspace, string $tenantUserId, string $userId): void
+    {
+        $rows = ProjectMember::query()
+            ->where('tenant_user_id', $tenantUserId)
+            ->whereIn('project_id', Project::withTrashed()->where('workspace_id', $workspace->id)->select('id'))
+            ->get(['project_id', 'role']);
+
+        foreach ($rows as $row) {
+            ProjectMember::query()->where('project_id', $row->project_id)->where('tenant_user_id', $tenantUserId)->delete();
+            $this->audit->record('project.member_removed', 'project', $row->project_id, ['user_id' => $userId, 'role' => $row->role], ['reason' => 'removed_from_workspace']);
+        }
     }
 
     /**

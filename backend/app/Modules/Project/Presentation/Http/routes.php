@@ -31,4 +31,8 @@ Route::middleware(['auth:sanctum', 'human', 'tenant'])->prefix('projects')->grou
     Route::post('{project}/status', [ProjectController::class, 'changeStatus'])->middleware('permission:project.update')->whereUuid('project');
     Route::post('{project}/archive', [ProjectController::class, 'archive'])->middleware('permission:project.update')->whereUuid('project');
     Route::post('{project}/restore', [ProjectController::class, 'restore'])->middleware('permission:project.update')->whereUuid('project');
+    Route::get('{project}/members', [ProjectController::class, 'members'])->middleware('permission:project.view')->whereUuid('project');
+    Route::post('{project}/members', [ProjectController::class, 'addMember'])->middleware('permission:project.manage_members')->whereUuid('project');
+    Route::patch('{project}/members/{user}', [ProjectController::class, 'updateMember'])->middleware('permission:project.manage_members')->whereUuid(['project', 'user']);
+    Route::delete('{project}/members/{user}', [ProjectController::class, 'removeMember'])->middleware('permission:project.manage_members')->whereUuid(['project', 'user']);
 });

@@ -17,6 +17,8 @@ use Illuminate\Support\Carbon;
  * @property string $tenant_user_id
  * @property string $role
  * @property Carbon $created_at
+ * @property string|null $user_id read from tenant_users by the member queries
+ * @property string|null $status read from tenant_users by the member queries
  */
 class ProjectMember extends Model
 {
