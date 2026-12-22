@@ -31,12 +31,6 @@ const MATRIX_PERMISSIONS = [
     'employee.personal_data.view', 'employee.personal_data.update',
     'audit.view',
     'project_workspace.create', 'project_workspace.view', 'project_workspace.update', 'project_workspace.delete', 'project_workspace.manage_members',
-];
-
-/**
- * Permissions of the catalog that have no route yet (P3-02 step 2.3 adds them); step 2.5 moves them into the matrix above.
- */
-const MATRIX_NOT_ROUTED_YET = [
     'project.create', 'project.view', 'project.update', 'project.delete', 'project.manage_members',
 ];
 
@@ -54,6 +48,7 @@ const MATRIX_OWNER_ONLY = [
 const MATRIX_MEMBER_ALLOWED = [
     'workspace.view', 'member.view', 'department.view', 'position.view', 'team.view', 'employee.view',
     'project_workspace.view', 'project_workspace.update', 'project_workspace.delete', 'project_workspace.manage_members',
+    'project.create', 'project.view', 'project.update', 'project.delete', 'project.manage_members',
 ];
 
 /** A workspace's own role, with narrower scopes on purpose: a route asks whether the permission is held, not how far. */
@@ -117,9 +112,9 @@ function matrixCall(string $token, string $tenant, string $method, string $uri, 
 }
 
 it('lists every permission of the catalog in the matrix, and nothing else', function () {
-    expect(MATRIX_PERMISSIONS)->toHaveCount(43)
-        ->and(array_unique(MATRIX_PERMISSIONS))->toHaveCount(43)
-        ->and([...MATRIX_PERMISSIONS, ...MATRIX_NOT_ROUTED_YET])->toEqualCanonicalizing(PermissionCatalog::codes());
+    expect(MATRIX_PERMISSIONS)->toHaveCount(48)
+        ->and(array_unique(MATRIX_PERMISSIONS))->toHaveCount(48)
+        ->and(MATRIX_PERMISSIONS)->toEqualCanonicalizing(PermissionCatalog::codes());
 })->group('rbac');
 
 it('lets each kind of person through exactly the routes of the permissions they hold', function (string $who) {
@@ -289,11 +284,77 @@ it('lets each kind of person through the routes of the project workspaces by the
     'no role' => ['no role', [403, 403, 403, 403, 403, 403, 403, 403, 403]],
 ])->group('auth', 'rbac', 'sec');
 
-it('counts the matrix: 43 for the owner, 37 for an admin, 10 for a member, 5 for the custom role', function () {
-    expect(count(MATRIX_PERMISSIONS))->toBe(43)
+/**
+ * The twelve real routes of the projects (P3-02), each on a fresh project of a workspace the caller is a MEMBER of, the
+ * caller its MANAGER and another person in it too: with PARTICIPANT scope only the permission decides. Restoring takes an
+ * archived project. What each answer is, by hand, in the order: list, create, show, change, status, archive, restore,
+ * delete, members, add, change role, remove.
+ */
+it('lets each kind of person through the routes of the projects by the permission each asks for', function (string $who, array $expected) {
+    $tenant = matrixWorkspace();
+    [$user, $token] = match ($who) {
+        'owner' => matrixPerson($tenant, owner: true),
+        'admin' => matrixPerson($tenant, ['admin']),
+        'member' => matrixPerson($tenant, ['member']),
+        'view only' => matrixPerson($tenant, grants: ['project.view' => 'PARTICIPANT']),
+        'create only' => matrixPerson($tenant, grants: ['project.create' => 'TENANT']),
+        default => matrixPerson($tenant), // no role
+    };
+    $self = (string) Fx::db()->table('tenant_users')->where('tenant_id', $tenant)->where('user_id', $user->id)->value('id');
+    $workspace = Fx::workspace($tenant, 'RBAC-WS');
+    Fx::workspaceMember($tenant, $workspace, $self, 'MEMBER');
+    $serial = 0;
+    $person = function () use ($tenant, $workspace): array {
+        $id = (string) User::factory()->create()->id;
+        $tu = Fx::membership($tenant, $id);
+        Fx::workspaceMember($tenant, $workspace, $tu, 'MEMBER');
+
+        return [$id, $tu];
+    };
+    // A project with the caller as MANAGER and another person in it, made anew for every route that changes something.
+    $fresh = function (string $status = 'ACTIVE', ?string $before = null) use ($tenant, $workspace, $self, $person, &$serial): array {
+        $serial++;
+        $project = Fx::project($tenant, $workspace, "RBAC-{$serial}", $status, $before);
+        Fx::projectMember($tenant, $project, $self, 'MANAGER');
+        [$other, $tu] = $person();
+        Fx::projectMember($tenant, $project, $tu, 'MEMBER');
+
+        return [$project, $other];
+    };
+    $uri = '/api/v1/projects';
+
+    $answers = [];
+    [$p] = $fresh();
+    $answers['list'] = matrixCall($token, $tenant, 'GET', $uri)->getStatusCode();
+    $answers['create'] = matrixCall($token, $tenant, 'POST', $uri, ['workspace_id' => $workspace, 'code' => 'RBAC-NEW', 'name' => 'New'])->getStatusCode();
+    $answers['show'] = matrixCall($token, $tenant, 'GET', "{$uri}/{$p}")->getStatusCode();
+    $answers['change'] = matrixCall($token, $tenant, 'PATCH', "{$uri}/{$p}", ['name' => 'Renamed'])->getStatusCode();
+    $answers['status'] = matrixCall($token, $tenant, 'POST', $uri.'/'.$fresh()[0].'/status', ['status' => 'ON_HOLD'])->getStatusCode();
+    $answers['archive'] = matrixCall($token, $tenant, 'POST', $uri.'/'.$fresh()[0].'/archive')->getStatusCode();
+    $answers['restore'] = matrixCall($token, $tenant, 'POST', $uri.'/'.$fresh('ARCHIVED', 'ACTIVE')[0].'/restore')->getStatusCode();
+    $answers['delete'] = matrixCall($token, $tenant, 'DELETE', $uri.'/'.$fresh()[0])->getStatusCode();
+    $answers['members'] = matrixCall($token, $tenant, 'GET', "{$uri}/{$p}/members")->getStatusCode();
+    $answers['add'] = matrixCall($token, $tenant, 'POST', "{$uri}/{$p}/members", ['user_id' => $person()[0], 'role' => 'MEMBER'])->getStatusCode();
+    [$p, $other] = $fresh();
+    $answers['change role'] = matrixCall($token, $tenant, 'PATCH', "{$uri}/{$p}/members/{$other}", ['role' => 'VIEWER'])->getStatusCode();
+    [$p, $other] = $fresh();
+    $answers['remove'] = matrixCall($token, $tenant, 'DELETE', "{$uri}/{$p}/members/{$other}")->getStatusCode();
+
+    expect(array_values($answers))->toBe($expected);
+})->with([
+    'owner' => ['owner', [200, 201, 200, 200, 200, 200, 200, 204, 200, 201, 200, 204]],
+    'admin' => ['admin', [200, 201, 200, 200, 200, 200, 200, 204, 200, 201, 200, 204]],
+    'member' => ['member', [200, 201, 200, 200, 200, 200, 200, 204, 200, 201, 200, 204]],
+    'view only' => ['view only', [200, 403, 200, 403, 403, 403, 403, 403, 200, 403, 403, 403]],
+    'create only' => ['create only', [403, 201, 403, 403, 403, 403, 403, 403, 403, 403, 403, 403]],
+    'no role' => ['no role', [403, 403, 403, 403, 403, 403, 403, 403, 403, 403, 403, 403]],
+])->group('auth', 'rbac', 'sec');
+
+it('counts the matrix: 48 for the owner, 42 for an admin, 15 for a member, 5 for the custom role', function () {
+    expect(count(MATRIX_PERMISSIONS))->toBe(48)
         ->and(count(MATRIX_OWNER_ONLY))->toBe(6)
-        ->and(count(array_diff(MATRIX_PERMISSIONS, MATRIX_OWNER_ONLY)))->toBe(37)
-        ->and(count(MATRIX_MEMBER_ALLOWED))->toBe(10)
+        ->and(count(array_diff(MATRIX_PERMISSIONS, MATRIX_OWNER_ONLY)))->toBe(42)
+        ->and(count(MATRIX_MEMBER_ALLOWED))->toBe(15)
         ->and(count(MATRIX_CUSTOM_GRANTS))->toBe(5)
         ->and(array_diff(MATRIX_MEMBER_ALLOWED, MATRIX_PERMISSIONS))->toBe([])
         ->and(array_diff(array_keys(MATRIX_CUSTOM_GRANTS), MATRIX_PERMISSIONS))->toBe([]);

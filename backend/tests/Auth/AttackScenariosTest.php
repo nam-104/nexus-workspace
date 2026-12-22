@@ -72,7 +72,7 @@ it('refuses a tenant header of a workspace the caller is not a member of, on eve
 
     $response->assertForbidden()->assertJsonPath('error.code', 'not_a_member');
     expect(json_encode($response->json()))->not->toContain(ATTACK_SECRET);
-})->with(['/api/v1/members', '/api/v1/roles', '/api/v1/audit-logs', '/api/v1/integration-tokens', '/api/v1/me/permissions', '/api/v1/departments', '/api/v1/teams', '/api/v1/invitations', '/api/v1/employees', '/api/v1/project-workspaces'])->group('sec', 'tenant');
+})->with(['/api/v1/members', '/api/v1/roles', '/api/v1/audit-logs', '/api/v1/integration-tokens', '/api/v1/me/permissions', '/api/v1/departments', '/api/v1/teams', '/api/v1/invitations', '/api/v1/employees', '/api/v1/project-workspaces', '/api/v1/projects'])->group('sec', 'tenant');
 
 it('refuses a forged tenant header for a write too, and writes nothing', function () {
     $world = attackWorld();
@@ -1002,6 +1002,176 @@ it('treats SQL in the fields of a project workspace and of a member as plain tex
         ->and(Fx::db()->table('workspaces')->count())->toBe($status === 201 ? 2 : 1);
 })->with([
     'in the name' => [['code' => 'SQL-N', 'name' => "x'); DROP TABLE workspaces;--"], 201],
+    'in the description' => [['code' => 'SQL-D', 'name' => 'X', 'description' => "' OR '1'='1"], 201],
+    'in the code' => [['code' => "X' OR '1'='1", 'name' => 'X'], 422],
+])->group('sec');
+
+// --- Projects (task P3-02, step 2.5) ------------------------------------------------------------------------------
+
+/**
+ * The project data of every tenant, to compare before and after an attack.
+ *
+ * @return array<string, string>
+ */
+function attackProjectState(): array
+{
+    return [
+        'projects' => Fx::db()->table('projects')->orderBy('id')->get(['id', 'tenant_id', 'workspace_id', 'code', 'name', 'description', 'status', 'status_before_archive', 'created_by', 'deleted_at'])->toJson(),
+        'project_members' => Fx::db()->table('project_members')->orderBy('project_id')->orderBy('tenant_user_id')->get()->toJson(),
+    ];
+}
+
+it('does not let a forged tenant header reach a project of another tenant, for a read or a write', function () {
+    $world = attackWorld();
+    $workspace = Fx::workspace($world['a'], 'MINE');
+    $mine = Fx::project($world['a'], $workspace, 'MINE', 'ACTIVE');
+    $forged = ['Authorization' => $world['headers']['Authorization'], 'X-Tenant-ID' => $world['b']];
+    $before = attackProjectState();
+
+    attack('GET', '/api/v1/projects', $forged)->assertForbidden()->assertJsonPath('error.code', 'not_a_member');
+    attack('GET', "/api/v1/projects/{$mine}", $forged)->assertForbidden();
+    attack('PATCH', "/api/v1/projects/{$mine}", $forged, ['name' => 'Hijacked'])->assertForbidden();
+    attack('POST', "/api/v1/projects/{$mine}/archive", $forged)->assertForbidden();
+    attack('DELETE', "/api/v1/projects/{$mine}", $forged)->assertForbidden();
+    attack('POST', "/api/v1/projects/{$mine}/members", $forged, ['user_id' => (string) $world['bMember']->id, 'role' => 'MANAGER'])->assertForbidden();
+    attack('POST', '/api/v1/projects', $forged, ['workspace_id' => $workspace, 'code' => 'PLANTED', 'name' => 'Planted'])->assertForbidden();
+
+    expect(attackProjectState())->toBe($before);
+})->group('sec', 'tenant');
+
+it('does not make a project in a workspace of another tenant, nor put a person of another tenant in one', function () {
+    $world = attackWorld();
+    $theirs = Fx::workspace($world['b'], 'THEIRS');
+    $mine = Fx::workspace($world['a'], 'MINE');
+    Fx::workspaceMember($world['a'], $mine, attackTenantUser($world['a'], (string) $world['aMember']->id), 'MEMBER');
+    $project = Fx::project($world['a'], $mine, 'MINE');
+    $theirProject = Fx::project($world['b'], $theirs, 'THEIRS');
+    $before = attackProjectState();
+
+    attack('POST', '/api/v1/projects', $world['headers'], ['workspace_id' => $theirs, 'code' => 'X', 'name' => 'X'])
+        ->assertUnprocessable()->assertJsonPath('error.code', 'workspace_not_found');
+    attack('POST', "/api/v1/projects/{$project}/members", $world['headers'], ['user_id' => (string) $world['bMember']->id, 'role' => 'MEMBER'])
+        ->assertUnprocessable()->assertJsonPath('error.code', 'project_member_not_in_workspace');
+    attack('GET', "/api/v1/projects/{$theirProject}/members", $world['headers'])->assertNotFound();
+
+    expect(attackProjectState())->toBe($before);
+})->group('sec', 'tenant');
+
+it('does not let a client set the tenant, the id, the status, what it goes back to, the creator or the deletion of a project', function () {
+    $world = attackWorld();
+    $workspace = Fx::workspace($world['a'], 'MINE');
+    $id = (string) Str::uuid();
+    $aMember = (string) $world['aMember']->id;
+
+    attack('POST', '/api/v1/projects', $world['headers'], [
+        'workspace_id' => $workspace, 'code' => 'SNEAK', 'name' => 'Sneaky', 'id' => $id, 'tenant_id' => $world['b'],
+        'status' => 'COMPLETED', 'status_before_archive' => 'ACTIVE', 'created_by' => $aMember, 'deleted_at' => now()->toIso8601String(),
+    ])->assertCreated();
+
+    $row = Fx::db()->table('projects')->where('code', 'SNEAK')->sole();
+    expect($row->tenant_id)->toBe($world['a'])
+        ->and($row->id)->not->toBe($id)
+        ->and($row->status)->toBe('PLANNED')
+        ->and($row->status_before_archive)->toBeNull()
+        ->and($row->created_by)->toBe((string) $world['attacker']->id)
+        ->and($row->deleted_at)->toBeNull();
+
+    // A change names neither the status nor what it goes back to, and carries nothing it does not take.
+    attack('PATCH', "/api/v1/projects/{$row->id}", $world['headers'], ['name' => 'Renamed', 'status_before_archive' => 'ACTIVE', 'created_by' => $aMember, 'tenant_id' => $world['b']])->assertOk();
+    attack('PATCH', "/api/v1/projects/{$row->id}", $world['headers'], ['name' => 'Again', 'status' => 'COMPLETED'])->assertUnprocessable();
+    // Archiving takes no body: what it goes back to is the status it leaves.
+    attack('POST', "/api/v1/projects/{$row->id}/archive", $world['headers'], ['status_before_archive' => 'COMPLETED', 'status' => 'ACTIVE'])->assertOk();
+
+    $after = Fx::db()->table('projects')->where('id', $row->id)->sole();
+    expect($after->tenant_id)->toBe($world['a'])
+        ->and($after->created_by)->toBe((string) $world['attacker']->id)
+        ->and($after->status)->toBe('ARCHIVED')
+        ->and($after->status_before_archive)->toBe('PLANNED');
+})->group('sec', 'tenant');
+
+it('does not change the people of an archived project, whichever way in', function () {
+    $world = attackWorld();
+    $workspace = Fx::workspace($world['a'], 'MINE');
+    $memberTu = attackTenantUser($world['a'], (string) $world['aMember']->id);
+    Fx::workspaceMember($world['a'], $workspace, $memberTu, 'MEMBER');
+    $project = Fx::project($world['a'], $workspace, 'OLD', 'ARCHIVED', 'COMPLETED');
+    Fx::projectMember($world['a'], $project, $memberTu, 'MEMBER');
+    $uri = "/api/v1/projects/{$project}/members";
+    $before = attackProjectState();
+
+    attack('POST', $uri, $world['headers'], ['user_id' => (string) $world['aMember']->id, 'role' => 'MANAGER'])->assertStatus(409);
+    attack('PATCH', "{$uri}/{$world['aMember']->id}", $world['headers'], ['role' => 'MANAGER'])->assertStatus(409)->assertJsonPath('error.code', 'project_archived');
+    attack('PATCH', "{$uri}/".strtoupper((string) $world['aMember']->id), $world['headers'], ['role' => 'MANAGER'])->assertStatus(409);
+    attack('DELETE', "{$uri}/{$world['aMember']->id}", $world['headers'])->assertStatus(409)->assertJsonPath('error.code', 'project_archived');
+    attack('PATCH', "/api/v1/projects/{$project}", $world['headers'], ['name' => 'Hijacked'])->assertStatus(409);
+
+    expect(attackProjectState())->toBe($before);
+})->group('sec');
+
+it('does not put in a person who is outside the workspace, or whose membership of the tenant is suspended, invited or ended', function (string $state) {
+    $world = attackWorld();
+    $workspace = Fx::workspace($world['a'], 'MINE');
+    $project = Fx::project($world['a'], $workspace, 'P');
+    $user = (string) User::factory()->create()->id;
+    $tu = Fx::membership($world['a'], $user, in_array($state, ['SUSPENDED', 'INVITED'], true) ? $state : 'ACTIVE', deleted: $state === 'ended');
+    if ($state !== 'outside the workspace') {
+        Fx::workspaceMember($world['a'], $workspace, $tu, 'MEMBER');
+    }
+    $before = attackProjectState();
+
+    attack('POST', "/api/v1/projects/{$project}/members", $world['headers'], ['user_id' => $user, 'role' => 'MANAGER'])
+        ->assertUnprocessable()->assertJsonPath('error.code', 'project_member_not_in_workspace');
+
+    expect(attackProjectState())->toBe($before);
+})->with(['outside the workspace', 'SUSPENDED', 'INVITED', 'ended'])->group('sec', 'tenant');
+
+it('does not let someone who is not MANAGER of a project raise themself or others with PARTICIPANT scope', function (string $who) {
+    $a = Fx::tenant();
+    $grants = array_fill_keys(['project.create', 'project.view', 'project.update', 'project.delete', 'project.manage_members'], 'PARTICIPANT');
+    $climber = ScopeFixtures::person($a, null, $grants);
+    $headers = ['Authorization' => 'Bearer '.ScopeFixtures::token($climber), 'X-Tenant-ID' => $a];
+    $workspace = Fx::workspace($a, 'WS');
+    $climberTu = attackTenantUser($a, (string) $climber->id);
+    Fx::workspaceMember($a, $workspace, $climberTu, $who === 'workspace VIEWER' ? 'VIEWER' : 'MEMBER');
+    $project = Fx::project($a, $workspace, 'TARGET', 'ACTIVE');
+    if ($who !== 'workspace VIEWER') {
+        Fx::projectMember($a, $project, $climberTu, $who === 'project VIEWER' ? 'VIEWER' : 'MEMBER');
+    }
+    $manager = (string) User::factory()->create()->id;
+    $managerTu = Fx::membership($a, $manager);
+    Fx::workspaceMember($a, $workspace, $managerTu, 'MEMBER');
+    Fx::projectMember($a, $project, $managerTu, 'MANAGER');
+    $before = attackProjectState();
+
+    attack('PATCH', "/api/v1/projects/{$project}/members/{$climber->id}", $headers, ['role' => 'MANAGER'])->assertForbidden();
+    attack('POST', "/api/v1/projects/{$project}/members", $headers, ['user_id' => (string) $climber->id, 'role' => 'MANAGER'])->assertForbidden();
+    attack('PATCH', "/api/v1/projects/{$project}/members/{$manager}", $headers, ['role' => 'VIEWER'])->assertForbidden();
+    attack('DELETE', "/api/v1/projects/{$project}/members/{$manager}", $headers)->assertForbidden();
+    attack('PATCH', "/api/v1/projects/{$project}", $headers, ['name' => 'Taken over'])->assertForbidden();
+    attack('POST', "/api/v1/projects/{$project}/archive", $headers)->assertForbidden();
+    attack('DELETE', "/api/v1/projects/{$project}", $headers)->assertForbidden();
+    // A filter only narrows: it never lists a project the scope does not reach.
+    expect(attack('GET', '/api/v1/projects?filter[code]=TARGET', $headers)->assertOk()->json('meta.total'))->toBe($who === 'workspace VIEWER' ? 0 : 1);
+
+    expect(attackProjectState())->toBe($before);
+})->with(['project MEMBER', 'project VIEWER', 'workspace VIEWER'])->group('sec', 'scope');
+
+it('treats SQL in the fields, the filters and the address of a project as plain text', function (array $body, int $status) {
+    $world = attackWorld();
+    $workspace = Fx::workspace($world['a'], 'MINE');
+
+    $response = attack('POST', '/api/v1/projects', $world['headers'], ['workspace_id' => $workspace] + $body)->assertStatus($status);
+
+    if ($status === 201) {
+        expect(Fx::db()->table('projects')->where('id', $response->json('data.id'))->value('name'))->toBe($body['name']);
+    }
+    attack('GET', '/api/v1/projects?filter[name]='.urlencode("' OR '1'='1"), $world['headers'])->assertOk()->assertJsonCount(0, 'data');
+    attack('GET', '/api/v1/projects?filter[status]='.urlencode("ACTIVE' OR '1'='1"), $world['headers'])->assertUnprocessable();
+    attack('GET', '/api/v1/projects/'.urlencode("' OR '1'='1"), $world['headers'])->assertNotFound();
+    attack('POST', '/api/v1/projects', $world['headers'], ['workspace_id' => "' OR '1'='1", 'code' => 'X', 'name' => 'X'])->assertUnprocessable();
+    expect(Fx::db()->table('projects')->count())->toBe($status === 201 ? 1 : 0);
+})->with([
+    'in the name' => [['code' => 'SQL-N', 'name' => "x'); DROP TABLE projects;--"], 201],
     'in the description' => [['code' => 'SQL-D', 'name' => 'X', 'description' => "' OR '1'='1"], 201],
     'in the code' => [['code' => "X' OR '1'='1", 'name' => 'X'], 422],
 ])->group('sec');

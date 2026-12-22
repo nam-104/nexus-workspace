@@ -40,6 +40,7 @@ Quy ước `<đối tượng>.<hành động>`. Phase 1 chỉ gắn vào endpoin
 - Chuẩn bị cho Phase 2 (khai báo ngay để P1-11 và seed role dùng): `department.view/create/update/delete`, `employee.view/create/update/delete`, và ba cặp nhạy cảm `employee.salary.view/update`, `employee.contract.view/update`, `employee.personal_data.view/update`.
 - Audit (P1-12): `audit.view`.
 - Workspace dự án (P3-01): `project_workspace.create` (có hoặc không), `project_workspace.view/update/delete/manage_members` (scope `PARTICIPANT` hoặc `TENANT`). Mặc định: Admin cả năm ở `TENANT`, Member bốn quyền dữ liệu ở `PARTICIPANT`, không có `create`. Tên `workspace.*` đã dùng cho hồ sơ tenant ở trên.
+- Project (P3-02): `project.create/view/update/delete/manage_members`, đều là quyền dữ liệu (scope `PARTICIPANT` hoặc `TENANT`; tạo project hỏi scope trên workspace đích). Mặc định: Admin cả năm ở `TENANT`, Member cả năm ở `PARTICIPANT` (với `PARTICIPANT`, sửa và quản lý người cần `MANAGER` của project hoặc `OWNER` của workspace; tạo cần `OWNER`/`MEMBER` của workspace).
 
 **Hai quy tắc của catalog:**
 

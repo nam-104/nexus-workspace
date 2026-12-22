@@ -28,7 +28,13 @@ it('seeds tenants with their tree, employees and roles, running outside a transa
             ->and($db->table('tenant_users')->where('tenant_id', $tenant)->where('is_owner', true)->count())->toBe(1, 'owner')
             ->and($db->table('workspaces')->where('tenant_id', $tenant)->count())->toBe(2, 'project workspaces')
             ->and($db->table('workspace_members')->where('tenant_id', $tenant)->count())->toBe(4, 'workspace members')
-            ->and($db->table('workspace_members')->where('tenant_id', $tenant)->where('role', 'OWNER')->count())->toBe(2, 'an owner in each');
+            ->and($db->table('workspace_members')->where('tenant_id', $tenant)->where('role', 'OWNER')->count())->toBe(2, 'an owner in each')
+            ->and($db->table('projects')->where('tenant_id', $tenant)->orderBy('code')->pluck('status')->all())->toBe(['ACTIVE', 'ARCHIVED'], 'projects')
+            ->and($db->table('project_members')->where('tenant_id', $tenant)->count())->toBe(3, 'project members')
+            // A member of a project is a member of its workspace.
+            ->and($db->table('project_members as pm')->join('projects as p', 'p.id', '=', 'pm.project_id')
+                ->leftJoin('workspace_members as wm', fn ($j) => $j->on('wm.workspace_id', '=', 'p.workspace_id')->on('wm.tenant_user_id', '=', 'pm.tenant_user_id'))
+                ->where('pm.tenant_id', $tenant)->whereNull('wm.tenant_user_id')->count())->toBe(0, 'project members outside the workspace');
     }
 })->group('db', 'tenant');
 

@@ -12,7 +12,7 @@ use Tests\Support\ScopeFixtures;
 // so a new route with a resource parameter fails here until it is given a case.
 
 /** Tables holding a workspace's data that these routes can touch. */
-const SWEEP_TABLES = ['roles', 'role_permissions', 'user_roles', 'tenant_users', 'personal_access_tokens', 'departments', 'positions', 'employees', 'teams', 'team_members', 'invitations', 'invitation_roles', 'import_jobs', 'workspaces', 'workspace_members'];
+const SWEEP_TABLES = ['roles', 'role_permissions', 'user_roles', 'tenant_users', 'personal_access_tokens', 'departments', 'positions', 'employees', 'teams', 'team_members', 'invitations', 'invitation_roles', 'import_jobs', 'workspaces', 'workspace_members', 'projects', 'project_members'];
 
 /**
  * Two workspaces: the caller owns the first, and the second has one of everything a route can name.
@@ -35,7 +35,10 @@ function sweepWorld(): array
     $otherInvitation = Fx::invitation($other, Fx::membership($other, Fx::user(), 'INVITED'), 'sweep@example.test');
     Fx::teamMember($other, $otherTeam, $otherEmployee);
     $otherWorkspace = Fx::workspace($other, 'SWEEP');
-    Fx::workspaceMember($other, $otherWorkspace, (string) Fx::db()->table('tenant_users')->where('tenant_id', $other)->where('user_id', $member->id)->value('id'), 'OWNER');
+    $otherTenantUser = (string) Fx::db()->table('tenant_users')->where('tenant_id', $other)->where('user_id', $member->id)->value('id');
+    Fx::workspaceMember($other, $otherWorkspace, $otherTenantUser, 'OWNER');
+    $otherProject = Fx::project($other, $otherWorkspace, 'SWEEP', 'ACTIVE');
+    Fx::projectMember($other, $otherProject, $otherTenantUser, 'MANAGER');
     $device = (string) Http::send('POST', '/api/v1/auth/tokens', [], ['email' => $member->email, 'password' => 'password', 'device_name' => 'phone'])->json('data.token');
 
     return [
@@ -54,6 +57,7 @@ function sweepWorld(): array
             'integration-token' => Fx::integrationToken($other),
             'device-token' => explode('|', $device)[0],
             'workspace' => $otherWorkspace,
+            'project' => $otherProject,
         ],
     ];
 }
@@ -66,7 +70,7 @@ function sweepWorld(): array
  */
 function sweepPlaceholderIds(): array
 {
-    return array_fill_keys(['role', 'department', 'position', 'employee', 'team', 'invitation', 'import', 'user', 'integration-token', 'device-token', 'workspace'], 'x');
+    return array_fill_keys(['role', 'department', 'position', 'employee', 'team', 'invitation', 'import', 'user', 'integration-token', 'device-token', 'workspace', 'project'], 'x');
 }
 
 /**
@@ -115,6 +119,16 @@ function sweepCases(array $ids): array
         'POST api/v1/project-workspaces/{workspace}/members' => ["/api/v1/project-workspaces/{$ids['workspace']}/members", ['user_id' => $ids['user'], 'role' => 'MEMBER']],
         'PATCH api/v1/project-workspaces/{workspace}/members/{user}' => ["/api/v1/project-workspaces/{$ids['workspace']}/members/{$ids['user']}", ['role' => 'VIEWER']],
         'DELETE api/v1/project-workspaces/{workspace}/members/{user}' => ["/api/v1/project-workspaces/{$ids['workspace']}/members/{$ids['user']}", []],
+        'GET api/v1/projects/{project}' => ["/api/v1/projects/{$ids['project']}", []],
+        'PATCH api/v1/projects/{project}' => ["/api/v1/projects/{$ids['project']}", ['name' => 'Renamed']],
+        'DELETE api/v1/projects/{project}' => ["/api/v1/projects/{$ids['project']}", []],
+        'POST api/v1/projects/{project}/status' => ["/api/v1/projects/{$ids['project']}/status", ['status' => 'ON_HOLD']],
+        'POST api/v1/projects/{project}/archive' => ["/api/v1/projects/{$ids['project']}/archive", []],
+        'POST api/v1/projects/{project}/restore' => ["/api/v1/projects/{$ids['project']}/restore", []],
+        'GET api/v1/projects/{project}/members' => ["/api/v1/projects/{$ids['project']}/members", []],
+        'POST api/v1/projects/{project}/members' => ["/api/v1/projects/{$ids['project']}/members", ['user_id' => $ids['user'], 'role' => 'MEMBER']],
+        'PATCH api/v1/projects/{project}/members/{user}' => ["/api/v1/projects/{$ids['project']}/members/{$ids['user']}", ['role' => 'VIEWER']],
+        'DELETE api/v1/projects/{project}/members/{user}' => ["/api/v1/projects/{$ids['project']}/members/{$ids['user']}", []],
     ];
 }
 
