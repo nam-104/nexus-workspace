@@ -3,7 +3,9 @@
 namespace App\Modules\Project\Infrastructure\Persistence\Models;
 
 use App\Shared\MultiTenancy\Concerns\BelongsToTenant;
+use Database\Factories\WorkspaceMemberFactory;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Carbon;
 
@@ -21,7 +23,8 @@ use Illuminate\Support\Carbon;
  */
 class WorkspaceMember extends Model
 {
-    use BelongsToTenant;
+    /** @use HasFactory<WorkspaceMemberFactory> */
+    use BelongsToTenant, HasFactory;
 
     public const OWNER = 'OWNER';
 
@@ -51,5 +54,10 @@ class WorkspaceMember extends Model
         }
 
         return $query;
+    }
+
+    protected static function newFactory(): WorkspaceMemberFactory
+    {
+        return WorkspaceMemberFactory::new();
     }
 }

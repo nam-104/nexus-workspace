@@ -25,7 +25,10 @@ it('seeds tenants with their tree, employees and roles, running outside a transa
             ->and($db->table('departments')->where('tenant_id', $tenant)->whereNull('parent_id')->count())->toBe(1, 'one root')
             ->and($db->table('employees')->where('tenant_id', $tenant)->count())->toBe(15, 'employees')
             ->and($db->table('roles')->where('tenant_id', $tenant)->count())->toBe(3, 'roles')
-            ->and($db->table('tenant_users')->where('tenant_id', $tenant)->where('is_owner', true)->count())->toBe(1, 'owner');
+            ->and($db->table('tenant_users')->where('tenant_id', $tenant)->where('is_owner', true)->count())->toBe(1, 'owner')
+            ->and($db->table('workspaces')->where('tenant_id', $tenant)->count())->toBe(2, 'project workspaces')
+            ->and($db->table('workspace_members')->where('tenant_id', $tenant)->count())->toBe(4, 'workspace members')
+            ->and($db->table('workspace_members')->where('tenant_id', $tenant)->where('role', 'OWNER')->count())->toBe(2, 'an owner in each');
     }
 })->group('db', 'tenant');
 

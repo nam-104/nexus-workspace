@@ -4,7 +4,9 @@ namespace App\Modules\Project\Infrastructure\Persistence\Models;
 
 use App\Shared\Contracts\ScopedRecord;
 use App\Shared\MultiTenancy\Concerns\BelongsToTenant;
+use Database\Factories\WorkspaceFactory;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Carbon;
@@ -25,7 +27,8 @@ use Illuminate\Support\Carbon;
  */
 class Workspace extends Model implements ScopedRecord
 {
-    use BelongsToTenant, HasUuids, SoftDeletes;
+    /** @use HasFactory<WorkspaceFactory> */
+    use BelongsToTenant, HasFactory, HasUuids, SoftDeletes;
 
     protected $table = 'workspaces';
 
@@ -49,5 +52,10 @@ class Workspace extends Model implements ScopedRecord
     public function scopeWorkspaceId(): ?string
     {
         return $this->id;
+    }
+
+    protected static function newFactory(): WorkspaceFactory
+    {
+        return WorkspaceFactory::new();
     }
 }

@@ -5,6 +5,8 @@ use App\Modules\Authorization\Infrastructure\Persistence\Models\Role;
 use App\Modules\HRM\Infrastructure\Persistence\Models\Employee;
 use App\Modules\Identity\Infrastructure\Persistence\Models\User;
 use App\Modules\Organization\Infrastructure\Persistence\Models\Department;
+use App\Modules\Project\Infrastructure\Persistence\Models\Workspace;
+use App\Modules\Project\Infrastructure\Persistence\Models\WorkspaceMember;
 use App\Modules\Tenant\Infrastructure\Persistence\Models\Tenant;
 use App\Modules\Tenant\Infrastructure\Persistence\Models\TenantUser;
 use App\Shared\MultiTenancy\TenantContext;
@@ -34,6 +36,28 @@ it('builds a whole tenant without violating any constraint', function () {
         ->and($db->table('employees')->where('tenant_id', $tenant->id)->count())->toBe(3)
         ->and($db->table('roles')->where('tenant_id', $tenant->id)->count())->toBe(2)
         ->and($db->table('tenant_users')->where('tenant_id', $tenant->id)->count())->toBe(1);
+})->group('db');
+
+it('builds project workspaces and their members in one tenant without violating any constraint', function () {
+    $tenant = Tenant::factory()->create();
+    $creator = User::factory()->create();
+
+    app(TenantContext::class)->run($tenant->id, function () use ($creator) {
+        $workspace = Workspace::factory()->createdBy($creator)->create();
+        $owner = WorkspaceMember::factory()->owner()->create(['workspace_id' => $workspace->id]);
+        WorkspaceMember::factory()->viewer()->create(['workspace_id' => $workspace->id]);
+        // Without a workspace or a membership given, both are made in the same tenant.
+        WorkspaceMember::factory()->count(3)->create();
+        Workspace::factory()->count(20)->create();
+
+        expect($workspace->created_by)->toBe($creator->id)
+            ->and($owner->role)->toBe('OWNER');
+    });
+
+    $db = Fx::db();
+    expect($db->table('workspaces')->where('tenant_id', $tenant->id)->count())->toBe(24) // 1, 3 made for the members, 20
+        ->and($db->table('workspace_members')->where('tenant_id', $tenant->id)->count())->toBe(5)
+        ->and($db->table('workspace_members')->where('tenant_id', '!=', $tenant->id)->count())->toBe(0);
 })->group('db');
 
 it('generates unique business keys so many records can be created together', function () {
