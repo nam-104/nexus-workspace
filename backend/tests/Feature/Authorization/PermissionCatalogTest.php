@@ -22,6 +22,7 @@ it('lists the permissions agreed in the plan, including the three sensitive pair
         'department.view', 'department.create', 'department.update', 'department.delete',
         'position.view', 'position.create', 'position.update', 'position.delete',
         'team.view', 'team.create', 'team.update', 'team.delete', 'team.manage_members',
+        'project_workspace.create', 'project_workspace.view', 'project_workspace.update', 'project_workspace.delete', 'project_workspace.manage_members',
         'employee.view', 'employee.create', 'employee.update', 'employee.delete', 'employee.import', 'employee.export',
         'employee.salary.view', 'employee.salary.update', 'employee.contract.view', 'employee.contract.update',
         'employee.personal_data.view', 'employee.personal_data.update',
@@ -31,15 +32,16 @@ it('lists the permissions agreed in the plan, including the three sensitive pair
 
 it('gives a data scope only to business data permissions', function () {
     // Importing and exporting a file are on/off: which rows they reach is decided by employee.create and employee.view.
-    $onOff = ['employee.import', 'employee.export'];
+    $onOff = ['employee.import', 'employee.export', 'project_workspace.create'];
 
     foreach (PermissionCatalog::all() as $definition) {
-        $business = in_array($definition->module(), ['department', 'team', 'employee'], true) && ! in_array($definition->code, $onOff, true);
+        $business = in_array($definition->module(), ['department', 'team', 'employee', 'project_workspace'], true) && ! in_array($definition->code, $onOff, true);
 
         expect($definition->scoped)->toBe($business, $definition->code)
             ->and($definition->allowedScopes())->toBe(match (in_array($definition->code, $onOff, true) ? 'on-off' : $definition->module()) {
                 'employee' => [DataScope::Own, DataScope::Team, DataScope::Department, DataScope::Tenant], // the people of my teams
                 'department' => [DataScope::Own, DataScope::Department, DataScope::Tenant],
+                'project_workspace' => [DataScope::Participant, DataScope::Tenant], // the workspaces I am in, or all
                 'team' => match ($definition->code) {
                     'team.create', 'team.delete' => [DataScope::Department, DataScope::Tenant], // a team to make is not there yet
                     default => [DataScope::Team, DataScope::Department, DataScope::Tenant], // never OWN: a team has no owner
@@ -88,6 +90,10 @@ it('gives Member only viewing permissions, data ones about its own records', fun
         'department.view' => DataScope::Own,
         'position.view' => DataScope::Tenant,
         'team.view' => DataScope::Team,
+        'project_workspace.view' => DataScope::Participant,
+        'project_workspace.update' => DataScope::Participant, // as the owner of a workspace; see WorkspacePolicy
+        'project_workspace.delete' => DataScope::Participant,
+        'project_workspace.manage_members' => DataScope::Participant,
         'employee.view' => DataScope::Own,
     ]);
 })->group('rbac');

@@ -1,0 +1,19 @@
+<?php
+
+namespace App\Modules\Project\Infrastructure\Providers;
+
+use App\Modules\Project\Infrastructure\Services\DatabaseWorkspaceMembership;
+use App\Shared\Contracts\WorkspaceMembership;
+use Illuminate\Support\ServiceProvider;
+
+/**
+ * Bindings of the Project module (contracts to implementations).
+ * Loaded automatically by App\Providers\ModulesServiceProvider.
+ */
+class ModuleServiceProvider extends ServiceProvider
+{
+    public function register(): void
+    {
+        $this->app->bind(WorkspaceMembership::class, DatabaseWorkspaceMembership::class);
+    }
+}

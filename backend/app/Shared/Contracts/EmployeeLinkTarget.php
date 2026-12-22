@@ -35,4 +35,9 @@ final readonly class EmployeeLinkTarget implements ScopedRecord
     {
         return null;
     }
+
+    public function scopeWorkspaceId(): ?string
+    {
+        return null;
+    }
 }

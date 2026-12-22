@@ -33,6 +33,13 @@ const MATRIX_PERMISSIONS = [
 ];
 
 /**
+ * Permissions of the catalog that have no route yet (P3-01 step 1.3 adds them); step 1.4 moves them into the matrix above.
+ */
+const MATRIX_NOT_ROUTED_YET = [
+    'project_workspace.create', 'project_workspace.view', 'project_workspace.update', 'project_workspace.delete', 'project_workspace.manage_members',
+];
+
+/**
  * What no built-in role but Owner holds (P2-03): salary, contract and personal data of employees. A workspace hands them
  * out by hand, in a role of its own, and only someone who holds them can.
  */
@@ -110,7 +117,7 @@ function matrixCall(string $token, string $tenant, string $method, string $uri, 
 it('lists every permission of the catalog in the matrix, and nothing else', function () {
     expect(MATRIX_PERMISSIONS)->toHaveCount(38)
         ->and(array_unique(MATRIX_PERMISSIONS))->toHaveCount(38)
-        ->and(MATRIX_PERMISSIONS)->toEqualCanonicalizing(PermissionCatalog::codes());
+        ->and([...MATRIX_PERMISSIONS, ...MATRIX_NOT_ROUTED_YET])->toEqualCanonicalizing(PermissionCatalog::codes());
 })->group('rbac');
 
 it('lets each kind of person through exactly the routes of the permissions they hold', function (string $who) {

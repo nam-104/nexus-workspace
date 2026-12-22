@@ -392,7 +392,7 @@ it('refuses a malformed list of permissions, changing nothing', function (mixed 
     'data permission without scope' => [[['code' => 'employee.view']]],
     'on/off permission with a scope' => [[['code' => 'role.view', 'data_scope' => 'TENANT']]],
     'scope not offered' => [[['code' => 'department.view', 'data_scope' => 'TEAM']]],
-    'scope nothing implements yet' => [[['code' => 'employee.view', 'data_scope' => 'PARTICIPANT']]],
+    'scope the permission does not offer' => [[['code' => 'employee.view', 'data_scope' => 'PARTICIPANT']]],
     'unknown scope' => [[['code' => 'employee.view', 'data_scope' => 'GALAXY']]],
     'extra key' => [[['code' => 'role.view', 'tenant_id' => '0198a1c2-0000-7000-8000-0000000000ff']]],
     'item not an object' => [['role.view']],

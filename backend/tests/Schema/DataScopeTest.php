@@ -6,10 +6,10 @@ use App\Modules\Identity\Infrastructure\Persistence\Models\User;
 use App\Modules\Organization\Infrastructure\Persistence\Models\Department;
 use App\Shared\Contracts\DataScopeFilter;
 use App\Shared\Contracts\ScopeColumns;
-use App\Shared\Exceptions\UnsupportedDataScopeException;
 use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Tests\Support\SchemaFixtures as Fx;
 use Tests\Support\ScopeFixtures;
 use Tests\Support\TenantRun;
@@ -177,17 +177,17 @@ it('matches a naive walk of the tree in memory on random trees, for lists and fo
     }
 })->with([1, 2, 3, 4, 5, 6])->group('scope', 'rbac');
 
-it('refuses to guess for a scope nothing implements yet', function (string $scope) {
+it('reaches nothing with PARTICIPANT on rows that are in no workspace, and says why in the log', function (string $permission, string $resource) {
     $world = scopeWorld();
-    $person = scopePerson($world['tenant'], $world['emp']['E-hq'], ['employee.view' => $scope]);
-    $request = scopeRequest($person);
-    $record = TenantRun::as($world['tenant'], fn () => Employee::query()->firstOrFail());
+    $person = scopePerson($world['tenant'], $world['emp']['E-hq'], [$permission => 'PARTICIPANT']);
+    $logger = Log::spy();
 
-    expect(fn () => TenantRun::as($world['tenant'], fn () => app(DataScopeFilter::class)->apply(Employee::query(), $request, 'employee.view', ScopeColumns::employees())))
-        ->toThrow(UnsupportedDataScopeException::class, UnsupportedDataScopeException::CODE)
-        ->and(fn () => TenantRun::as($world['tenant'], fn () => app(DataScopeFilter::class)->covers($request, 'employee.view', $record)))
-        ->toThrow(UnsupportedDataScopeException::class, $scope);
-})->with(['PARTICIPANT'])->group('scope', 'rbac');
+    expect(scopeReached($world['tenant'], scopeRequest($person), $resource))->toBe(['query' => [], 'records' => []]);
+    $logger->shouldHaveReceived('warning')->withArgs(fn (string $message) => str_contains($message, 'data_scope_participant_not_applicable') && str_contains($message, $permission))->atLeast()->once();
+})->with([
+    'employees' => ['employee.view', 'employees'],
+    'departments' => ['department.view', 'departments'],
+])->group('scope', 'rbac');
 
 it('reaches nothing for a caller that is not a person, has no tenant to act in, or asks for an unknown permission', function () {
     $world = scopeWorld();

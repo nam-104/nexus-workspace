@@ -67,6 +67,11 @@ class Department extends Model implements ScopedRecord
         return null;
     }
 
+    public function scopeWorkspaceId(): ?string
+    {
+        return null;
+    }
+
     protected static function newFactory(): DepartmentFactory
     {
         return DepartmentFactory::new();

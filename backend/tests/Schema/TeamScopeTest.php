@@ -6,7 +6,6 @@ use App\Modules\Organization\Infrastructure\Persistence\Models\Department;
 use App\Shared\Contracts\DataScopeFilter;
 use App\Shared\Contracts\ScopeColumns;
 use App\Shared\Contracts\ScopedRecord;
-use App\Shared\Exceptions\UnsupportedDataScopeException;
 use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -146,6 +145,11 @@ it('narrows the table of teams to the teams the person is in, and checks a singl
         {
             return $this->team;
         }
+
+        public function scopeWorkspaceId(): ?string
+        {
+            return null;
+        }
     };
 
     TenantRun::as($world['tenant'], function () use ($world, $request, $record) {
@@ -260,13 +264,6 @@ it('matches a naive walk of the memberships in memory on random data, for lists 
         expect(teamScopeEmployees($tenant, teamScopeRequest($person)))->toBe(['query' => $codes, 'records' => $codes], "seed {$seed}, person E".sprintf('%02d', $me));
     }
 })->with([1, 2, 3, 4, 5, 6])->group('db', 'scope', 'rbac');
-
-it('still refuses to guess for PARTICIPANT', function () {
-    $world = teamScopeWorld();
-    $person = ScopeFixtures::person($world['tenant'], $world['emp']['ann'], ['employee.view' => 'PARTICIPANT']);
-
-    expect(fn () => teamScopeEmployees($world['tenant'], teamScopeRequest($person)))->toThrow(UnsupportedDataScopeException::class, 'PARTICIPANT');
-})->group('db', 'scope', 'rbac');
 
 it('is a person-only scope: a caller that is not a person reaches nothing', function () {
     $world = teamScopeWorld();

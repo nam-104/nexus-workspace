@@ -98,12 +98,12 @@ it('gives the built-in Member role no salary, contract or personal data at all (
     }
 })->group('auth', 'scope', 'rbac', 'sec');
 
-it('refuses to answer for a scope nothing implements yet', function () {
+it('shows no sensitive field for PARTICIPANT, which reaches no employee row', function () {
     $world = ScopeFixtures::world();
 
-    scopedSensitiveList($world, 'E-north', ['employee.salary.view' => 'PARTICIPANT'])
-        ->assertStatus(500)
-        ->assertJsonPath('error.code', 'server_error');
+    $response = scopedSensitiveList($world, 'E-north', ['employee.salary.view' => 'PARTICIPANT'])->assertOk();
+
+    expect(scopedRowsShowing($response, 'salary'))->toBe([]);
 })->group('auth', 'scope', 'rbac');
 
 it('works out the scope once per request, however many rows the list has', function () {

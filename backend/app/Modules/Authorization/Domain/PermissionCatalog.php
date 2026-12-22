@@ -62,6 +62,15 @@ final class PermissionCatalog
             self::data('team.delete', 'Delete teams', scopes: PermissionDefinition::DEPARTMENT_SCOPES),
             self::data('team.manage_members', 'Put people in teams and take them out', scopes: PermissionDefinition::TEAM_SCOPES),
 
+            // Project workspaces (P3-01): groups of projects inside the tenant, not the tenant itself (workspace.* above).
+            // Creating one is on/off; the rest reaches the workspaces the person is a member of (PARTICIPANT) or all of them
+            // (TENANT). What a member may do inside a workspace also depends on their role there (owner, member, viewer).
+            self::onOff('project_workspace.create', 'Create project workspaces'),
+            self::data('project_workspace.view', 'View project workspaces and who is in them', member: DataScope::Participant, scopes: PermissionDefinition::WORKSPACE_SCOPES),
+            self::data('project_workspace.update', 'Change project workspaces', member: DataScope::Participant, scopes: PermissionDefinition::WORKSPACE_SCOPES),
+            self::data('project_workspace.delete', 'Delete project workspaces', member: DataScope::Participant, scopes: PermissionDefinition::WORKSPACE_SCOPES),
+            self::data('project_workspace.manage_members', 'Put people in project workspaces and take them out', member: DataScope::Participant, scopes: PermissionDefinition::WORKSPACE_SCOPES),
+
             // Employees (Phase 2). Salary, contract and personal data are confidential: no built-in role but Owner holds
             // them (P2-03). A workspace gives them out by hand, in a role of its own, and only someone who holds them can.
             self::data('employee.view', 'View employee records', member: DataScope::Own, scopes: PermissionDefinition::EMPLOYEE_SCOPES),

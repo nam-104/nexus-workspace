@@ -1,0 +1,53 @@
+<?php
+
+namespace App\Modules\Project\Infrastructure\Persistence\Models;
+
+use App\Shared\Contracts\ScopedRecord;
+use App\Shared\MultiTenancy\Concerns\BelongsToTenant;
+use Illuminate\Database\Eloquent\Concerns\HasUuids;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Support\Carbon;
+
+/**
+ * A project workspace of one tenant: a group of projects with its own members. Not the tenant, which the rest of the
+ * code calls a workspace as well.
+ *
+ * @property string $id
+ * @property string $tenant_id
+ * @property string $code
+ * @property string $name
+ * @property string|null $description
+ * @property string|null $created_by
+ * @property Carbon $created_at
+ * @property Carbon $updated_at
+ * @property Carbon|null $deleted_at
+ */
+class Workspace extends Model implements ScopedRecord
+{
+    use BelongsToTenant, HasUuids, SoftDeletes;
+
+    protected $table = 'workspaces';
+
+    protected $fillable = ['code', 'name', 'description'];
+
+    public function scopeEmployeeId(): ?string
+    {
+        return null;
+    }
+
+    public function scopeDepartmentId(): ?string
+    {
+        return null;
+    }
+
+    public function scopeTeamId(): ?string
+    {
+        return null;
+    }
+
+    public function scopeWorkspaceId(): ?string
+    {
+        return $this->id;
+    }
+}

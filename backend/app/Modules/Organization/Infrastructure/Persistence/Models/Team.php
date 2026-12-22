@@ -53,4 +53,9 @@ class Team extends Model implements ScopedRecord
     {
         return $this->id;
     }
+
+    public function scopeWorkspaceId(): ?string
+    {
+        return null;
+    }
 }

@@ -23,6 +23,9 @@ final readonly class PermissionDefinition
     /** Scopes of a permission over employees: the rows of the people who share a team count too. */
     public const EMPLOYEE_SCOPES = [DataScope::Own, DataScope::Team, DataScope::Department, DataScope::Tenant];
 
+    /** Scopes of a permission over project workspaces: the ones a person is a member of, or all of them. */
+    public const WORKSPACE_SCOPES = [DataScope::Participant, DataScope::Tenant];
+
     /** permissions.action and permissions.module column lengths. */
     private const MAX_CODE = 100;
 

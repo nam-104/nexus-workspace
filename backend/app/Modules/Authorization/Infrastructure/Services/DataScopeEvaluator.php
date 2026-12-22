@@ -12,7 +12,7 @@ use App\Shared\Contracts\PermissionChecker;
 use App\Shared\Contracts\ScopeColumns;
 use App\Shared\Contracts\ScopedRecord;
 use App\Shared\Contracts\TeamMembership;
-use App\Shared\Exceptions\UnsupportedDataScopeException;
+use App\Shared\Contracts\WorkspaceMembership;
 use App\Shared\Http\Middleware\RequireHumanUser;
 use App\Shared\MultiTenancy\TenantContext;
 use Illuminate\Database\Eloquent\Builder as EloquentBuilder;
@@ -31,7 +31,9 @@ use LogicException;
  *   teams they are in (the table of teams). Never less than OWN: someone in no team still reaches their own row. A table
  *   with neither an employee nor a team column cannot be narrowed by TEAM and gives nothing, with a warning in the log.
  * - Not held, no employee, no department (for OWN and DEPARTMENT), no employee (for TEAM), not a person: nothing.
- * - PARTICIPANT: UnsupportedDataScopeException, never "nothing" and never "everything".
+ * - PARTICIPANT: the rows of the project workspaces the caller is an active member of (the workspaces themselves, and
+ *   tables with a workspace column). A table with none cannot be narrowed by PARTICIPANT and gives nothing, with a warning
+ *   in the log.
  *
  * What a person reaches is worked out once per request and permission and kept on the request, so checking the rows of a
  * long list costs the same few statements as checking one. It is never kept longer: moving an employee to another
@@ -48,6 +50,7 @@ class DataScopeEvaluator implements DataScopeFilter
         private readonly DepartmentTree $tree,
         private readonly TeamMembership $teams,
         private readonly EmployeeDirectory $directory,
+        private readonly WorkspaceMembership $workspaces,
         private readonly TenantContext $context,
     ) {}
 
@@ -60,6 +63,7 @@ class DataScopeEvaluator implements DataScopeFilter
             DataScope::Own => $this->applyOwn($query, $reach, $columns),
             DataScope::Department => $this->applyDepartment($query, $reach, $columns),
             DataScope::Team => $this->applyTeam($query, $reach, $columns, $permission),
+            DataScope::Participant => $this->applyParticipant($query, $reach, $columns, $permission),
             default => $query->whereRaw('false'),
         };
     }
@@ -88,6 +92,7 @@ class DataScopeEvaluator implements DataScopeFilter
             DataScope::Own => $this->ownCovers($reach, $record),
             DataScope::Department => $this->departmentCovers($reach, $record),
             DataScope::Team => $this->teamCovers($reach, $record, $permission),
+            DataScope::Participant => $this->participantCovers($reach, $record, $permission),
             default => false,
         };
     }
@@ -141,6 +146,21 @@ class DataScopeEvaluator implements DataScopeFilter
             $this->cannotNarrow($permission);
             $query->whereRaw('false');
         }
+    }
+
+    /**
+     * @param  EloquentBuilder<*>|QueryBuilder  $query
+     */
+    private function applyParticipant(EloquentBuilder|QueryBuilder $query, ScopeReach $reach, ScopeColumns $columns, string $permission): void
+    {
+        if ($columns->workspace === null) {
+            $this->cannotNarrow($permission, DataScope::Participant);
+            $query->whereRaw('false');
+
+            return;
+        }
+
+        $query->whereIn($columns->workspace, $reach->workspaceIds ?? []);
     }
 
     /**
@@ -212,14 +232,28 @@ class DataScopeEvaluator implements DataScopeFilter
         return false;
     }
 
+    private function participantCovers(ScopeReach $reach, ScopedRecord $record, string $permission): bool
+    {
+        $workspace = $record->scopeWorkspaceId();
+        if ($workspace === null) {
+            $this->cannotNarrow($permission, DataScope::Participant);
+
+            return false;
+        }
+
+        return in_array($workspace, $reach->workspaceIds ?? [], true);
+    }
+
     /**
      * A permission was given the TEAM scope for rows that are neither of an employee nor teams (departments). The API
      * does not offer it, so the data was changed by hand: it reaches nothing, as it would with no scope at all, and the
-     * log says why (a 500 for every request of the person would be worse than a warning for the operator).
+     * log says why (a 500 for every request of the person would be worse than a warning for the operator). The same for
+     * PARTICIPANT on rows that are in no workspace.
      */
-    private function cannotNarrow(string $permission): void
+    private function cannotNarrow(string $permission, DataScope $scope = DataScope::Team): void
     {
-        Log::warning("data_scope_team_not_applicable: [{$permission}] is given the TEAM scope for rows that belong to no employee and are no team; it reaches nothing.");
+        $rows = $scope === DataScope::Team ? 'belong to no employee and are no team' : 'are in no workspace and are no workspace';
+        Log::warning('data_scope_'.strtolower($scope->value)."_not_applicable: [{$permission}] is given the {$scope->value} scope for rows that {$rows}; it reaches nothing.");
     }
 
     private function reach(Request $request, string $permission): ScopeReach
@@ -249,7 +283,10 @@ class DataScopeEvaluator implements DataScopeFilter
         $scope = $this->permissions->scope($userId, $permission);
 
         if ($scope === DataScope::Participant) {
-            throw new UnsupportedDataScopeException($permission, $scope);
+            $reach = new ScopeReach($scope);
+            $reach->workspaceIds = $this->workspaces->workspaceIdsOf($userId);
+
+            return $reach;
         }
         if ($scope !== DataScope::Own && $scope !== DataScope::Department && $scope !== DataScope::Team) {
             return new ScopeReach($scope);

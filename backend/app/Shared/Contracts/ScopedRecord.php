@@ -16,4 +16,7 @@ interface ScopedRecord
 
     /** The team the record is (the id itself for a team), or null when records of this kind are not teams. */
     public function scopeTeamId(): ?string;
+
+    /** The workspace the record is in (the id itself for a workspace), or null when records of this kind are in none. */
+    public function scopeWorkspaceId(): ?string;
 }

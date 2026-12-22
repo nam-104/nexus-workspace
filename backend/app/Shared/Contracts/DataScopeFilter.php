@@ -2,7 +2,6 @@
 
 namespace App\Shared\Contracts;
 
-use App\Shared\Exceptions\UnsupportedDataScopeException;
 use Illuminate\Database\Eloquent\Builder as EloquentBuilder;
 use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Http\Request;
@@ -15,8 +14,6 @@ use Illuminate\Http\Request;
  * Both methods answer the same question and must agree: a record is in the filtered query exactly when covers() is true.
  * Runs inside a tenant context. Nothing is reached by: an integration token, a request without a caller or tenant,
  * someone who does not hold the permission, and (for OWN and DEPARTMENT) someone with no employee or no department.
- *
- * @throws UnsupportedDataScopeException when the permission was given with a scope that has no implementation yet
  */
 interface DataScopeFilter
 {

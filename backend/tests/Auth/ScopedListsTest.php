@@ -186,11 +186,11 @@ it('answers people with the permission, refuses everyone else, and tells integra
     }
 })->group('auth', 'scope', 'sec');
 
-it('answers a server error, not an empty list, when a scope is given that nothing implements yet', function (string $uri) {
+it('lists nothing, and says so with a 200, for PARTICIPANT on rows that are in no workspace', function (string $uri) {
     $world = ScopeFixtures::world();
     [, $token] = listPerson($world, 'E-hq', ['employee.view' => 'PARTICIPANT', 'department.view' => 'PARTICIPANT']);
 
-    listAs($token, $world['tenant'], $uri)->assertStatus(500)->assertJsonPath('error.code', 'server_error');
+    listAs($token, $world['tenant'], $uri)->assertOk()->assertJsonCount(0, 'data');
 })->with([EMPLOYEES_URI, DEPARTMENTS_URI])->group('auth', 'scope', 'rbac');
 
 it('lists the own row and the teammates for TEAM, with the right total, and no departments for a TEAM grant by hand', function () {
