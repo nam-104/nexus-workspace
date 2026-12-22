@@ -252,6 +252,48 @@ CREATE TABLE workspace_members (
 );
 CREATE INDEX idx_workspace_members_tenant_member ON workspace_members (tenant_id, tenant_user_id);
 
+-- 9c. PROJECTS (P3-02): each in one project workspace. The code is unique in the tenant among live projects (the prefix of
+-- task keys); an archived project keeps what it goes back to in status_before_archive. A workspace that holds a project,
+-- soft-deleted or not, cannot be deleted. project_members points at tenant_users like workspace_members; that a member
+-- of a project is a member of its workspace is the API's rule. Rows of project_members are hard-deleted.
+CREATE TABLE projects (
+    id UUID PRIMARY KEY DEFAULT uuidv7(),
+    tenant_id UUID NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+    workspace_id UUID NOT NULL,
+    code VARCHAR(50) NOT NULL,
+    name VARCHAR(255) NOT NULL,
+    description TEXT,
+    status VARCHAR(20) NOT NULL DEFAULT 'PLANNED',
+    status_before_archive VARCHAR(20),
+    created_by UUID REFERENCES users(id) ON DELETE SET NULL,
+    created_at TIMESTAMP(6) WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP(6) WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    deleted_at TIMESTAMP(6) WITH TIME ZONE,
+    CONSTRAINT uq_projects_tenant_id_id UNIQUE (tenant_id, id),
+    CONSTRAINT fk_projects_workspace FOREIGN KEY (tenant_id, workspace_id) REFERENCES workspaces(tenant_id, id) ON DELETE RESTRICT,
+    CONSTRAINT chk_projects_status CHECK (status IN ('PLANNED', 'ACTIVE', 'ON_HOLD', 'COMPLETED', 'ARCHIVED')),
+    CONSTRAINT chk_projects_status_before_archive CHECK (
+        (status = 'ARCHIVED' AND status_before_archive IS NOT NULL AND status_before_archive IN ('PLANNED', 'ACTIVE', 'ON_HOLD', 'COMPLETED'))
+        OR (status <> 'ARCHIVED' AND status_before_archive IS NULL)
+    )
+);
+CREATE UNIQUE INDEX uq_projects_code ON projects (tenant_id, lower(code)) WHERE deleted_at IS NULL;
+CREATE INDEX idx_projects_tenant_workspace ON projects (tenant_id, workspace_id);
+CREATE INDEX idx_projects_created_by ON projects (created_by);
+
+CREATE TABLE project_members (
+    tenant_id UUID NOT NULL,
+    project_id UUID NOT NULL,
+    tenant_user_id UUID NOT NULL,
+    role VARCHAR(20) NOT NULL,
+    created_at TIMESTAMP(6) WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (tenant_id, project_id, tenant_user_id),
+    CONSTRAINT chk_project_members_role CHECK (role IN ('MANAGER', 'MEMBER', 'VIEWER')),
+    CONSTRAINT fk_project_members_project FOREIGN KEY (tenant_id, project_id) REFERENCES projects(tenant_id, id) ON DELETE CASCADE,
+    CONSTRAINT fk_project_members_member FOREIGN KEY (tenant_id, tenant_user_id) REFERENCES tenant_users(tenant_id, id) ON DELETE CASCADE
+);
+CREATE INDEX idx_project_members_tenant_member ON project_members (tenant_id, tenant_user_id);
+
 -- 9b. INVITATIONS (P2-05): one per invited member, open until accepted or revoked; only the SHA-256 of the token is kept.
 -- The roles to give are written to user_roles when the invitation is accepted.
 CREATE TABLE invitations (
@@ -345,6 +387,12 @@ ALTER TABLE workspaces FORCE ROW LEVEL SECURITY;
 ALTER TABLE workspace_members ENABLE ROW LEVEL SECURITY;
 ALTER TABLE workspace_members FORCE ROW LEVEL SECURITY;
 
+ALTER TABLE projects ENABLE ROW LEVEL SECURITY;
+ALTER TABLE projects FORCE ROW LEVEL SECURITY;
+
+ALTER TABLE project_members ENABLE ROW LEVEL SECURITY;
+ALTER TABLE project_members FORCE ROW LEVEL SECURITY;
+
 ALTER TABLE tenant_users ENABLE ROW LEVEL SECURITY;
 ALTER TABLE tenant_users FORCE ROW LEVEL SECURITY;
 
@@ -386,6 +434,12 @@ CREATE POLICY tenant_isolation_workspaces ON workspaces
     USING (tenant_id = NULLIF(current_setting('app.current_tenant_id', true), '')::uuid);
 
 CREATE POLICY tenant_isolation_workspace_members ON workspace_members
+    USING (tenant_id = NULLIF(current_setting('app.current_tenant_id', true), '')::uuid);
+
+CREATE POLICY tenant_isolation_projects ON projects
+    USING (tenant_id = NULLIF(current_setting('app.current_tenant_id', true), '')::uuid);
+
+CREATE POLICY tenant_isolation_project_members ON project_members
     USING (tenant_id = NULLIF(current_setting('app.current_tenant_id', true), '')::uuid);
 
 CREATE POLICY tenant_isolation_tenant_users ON tenant_users

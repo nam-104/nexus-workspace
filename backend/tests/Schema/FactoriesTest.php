@@ -5,6 +5,8 @@ use App\Modules\Authorization\Infrastructure\Persistence\Models\Role;
 use App\Modules\HRM\Infrastructure\Persistence\Models\Employee;
 use App\Modules\Identity\Infrastructure\Persistence\Models\User;
 use App\Modules\Organization\Infrastructure\Persistence\Models\Department;
+use App\Modules\Project\Infrastructure\Persistence\Models\Project;
+use App\Modules\Project\Infrastructure\Persistence\Models\ProjectMember;
 use App\Modules\Project\Infrastructure\Persistence\Models\Workspace;
 use App\Modules\Project\Infrastructure\Persistence\Models\WorkspaceMember;
 use App\Modules\Tenant\Infrastructure\Persistence\Models\Tenant;
@@ -58,6 +60,36 @@ it('builds project workspaces and their members in one tenant without violating 
     expect($db->table('workspaces')->where('tenant_id', $tenant->id)->count())->toBe(24) // 1, 3 made for the members, 20
         ->and($db->table('workspace_members')->where('tenant_id', $tenant->id)->count())->toBe(5)
         ->and($db->table('workspace_members')->where('tenant_id', '!=', $tenant->id)->count())->toBe(0);
+})->group('db');
+
+it('builds projects in every status and their members in one tenant without violating any constraint', function () {
+    $tenant = Tenant::factory()->create();
+    $creator = User::factory()->create();
+
+    app(TenantContext::class)->run($tenant->id, function () use ($creator) {
+        $workspace = Workspace::factory()->create();
+        $project = Project::factory()->createdBy($creator)->create(['workspace_id' => $workspace->id]);
+        foreach (['ACTIVE', 'ON_HOLD', 'COMPLETED'] as $status) {
+            Project::factory()->status($status)->create(['workspace_id' => $workspace->id]);
+        }
+        $archived = Project::factory()->archived('COMPLETED')->create(['workspace_id' => $workspace->id]);
+        $manager = ProjectMember::factory()->manager()->create(['project_id' => $project->id]);
+        ProjectMember::factory()->viewer()->create(['project_id' => $project->id]);
+        // Without a project or a membership given, both are made in the same tenant (and a workspace for the project).
+        ProjectMember::factory()->count(2)->create();
+        Project::factory()->count(20)->create(['workspace_id' => $workspace->id]);
+
+        expect($project->created_by)->toBe($creator->id)
+            ->and($project->refresh()->status)->toBe('PLANNED')
+            ->and($archived->refresh()->status_before_archive)->toBe('COMPLETED')
+            ->and($manager->role)->toBe('MANAGER');
+    });
+
+    $db = Fx::db();
+    expect($db->table('projects')->where('tenant_id', $tenant->id)->count())->toBe(27) // 1, 3, 1, 2 made for the members, 20
+        ->and($db->table('projects')->where('tenant_id', $tenant->id)->distinct()->count('status'))->toBe(5)
+        ->and($db->table('project_members')->where('tenant_id', $tenant->id)->count())->toBe(4)
+        ->and($db->table('projects')->where('tenant_id', '!=', $tenant->id)->count())->toBe(0);
 })->group('db');
 
 it('generates unique business keys so many records can be created together', function () {

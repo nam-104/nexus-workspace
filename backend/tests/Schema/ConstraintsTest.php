@@ -9,6 +9,7 @@ use Tests\Support\SchemaFixtures as Fx;
 const FOREIGN_KEY_VIOLATION = '23503';
 const UNIQUE_VIOLATION = '23505';
 const CHECK_VIOLATION = '23514';
+const RESTRICT_VIOLATION = '23001';
 
 it('rejects a reference to another tenant on every composite foreign key', function (string $name, Closure $crossTenant, Closure $sameTenant) {
     $a = Fx::tenant();
@@ -59,6 +60,21 @@ it('rejects a reference to another tenant on every composite foreign key', funct
         'workspace_members.tenant_user_id',
         fn (string $a, string $b) => Fx::workspaceMember($b, Fx::workspace($b), Fx::membership($a, Fx::user())),
         fn (string $a) => Fx::workspaceMember($a, Fx::workspace($a), Fx::membership($a, Fx::user())),
+    ],
+    'projects.workspace_id' => [
+        'projects.workspace_id',
+        fn (string $a, string $b) => Fx::project($b, Fx::workspace($a)),
+        fn (string $a) => Fx::project($a, Fx::workspace($a)),
+    ],
+    'project_members.project_id' => [
+        'project_members.project_id',
+        fn (string $a, string $b) => Fx::projectMember($b, Fx::project($a, Fx::workspace($a)), Fx::membership($b, Fx::user())),
+        fn (string $a) => Fx::projectMember($a, Fx::project($a, Fx::workspace($a)), Fx::membership($a, Fx::user())),
+    ],
+    'project_members.tenant_user_id' => [
+        'project_members.tenant_user_id',
+        fn (string $a, string $b) => Fx::projectMember($b, Fx::project($b, Fx::workspace($b)), Fx::membership($a, Fx::user())),
+        fn (string $a) => Fx::projectMember($a, Fx::project($a, Fx::workspace($a)), Fx::membership($a, Fx::user())),
     ],
     'tenant_users.employee_id' => [
         'tenant_users.employee_id',
@@ -168,6 +184,111 @@ it('removes the members with their workspace and with their tenant membership, a
     expect(Fx::db()->table('workspace_members')->count())->toBe(0);
 })->group('db');
 
+it('keeps a project code unique in the tenant among live projects, ignoring case and the workspace, and a member listed once', function () {
+    $a = Fx::tenant();
+    $b = Fx::tenant();
+    $one = Fx::workspace($a, 'ONE');
+    $two = Fx::workspace($a, 'TWO');
+
+    $first = Fx::project($a, $one, 'Mob');
+    // The code is the tenant's, not the workspace's: another workspace of the tenant cannot take it either.
+    expect(Fx::sqlState(fn () => Fx::project($a, $two, 'MOB')))->toBe(UNIQUE_VIOLATION)
+        ->and(Fx::sqlState(fn () => Fx::project($b, Fx::workspace($b), 'Mob')))->toBeNull();
+
+    // A soft-deleted project frees its code; an archived one keeps it.
+    Fx::db()->table('projects')->where('id', $first)->update(['deleted_at' => now()]);
+    expect(Fx::sqlState(fn () => Fx::project($a, $two, 'mob')))->toBeNull();
+    Fx::project($a, $one, 'OLD', 'ARCHIVED', 'COMPLETED');
+    expect(Fx::sqlState(fn () => Fx::project($a, $two, 'old')))->toBe(UNIQUE_VIOLATION);
+
+    $project = Fx::project($a, $one, 'OTHER');
+    $member = Fx::membership($a, Fx::user());
+    Fx::projectMember($a, $project, $member);
+    expect(Fx::sqlState(fn () => Fx::projectMember($a, $project, $member, 'MANAGER')))->toBe(UNIQUE_VIOLATION);
+})->group('db');
+
+it('accepts only the five statuses of a project, and a status to go back to only while it is archived', function (string $status, ?string $before, ?string $state) {
+    $tenant = Fx::tenant();
+
+    expect(Fx::sqlState(fn () => Fx::project($tenant, Fx::workspace($tenant), 'P', $status, $before)))->toBe($state);
+})->with([
+    'planned' => ['PLANNED', null, null],
+    'active' => ['ACTIVE', null, null],
+    'on hold' => ['ON_HOLD', null, null],
+    'completed' => ['COMPLETED', null, null],
+    'archived from active' => ['ARCHIVED', 'ACTIVE', null],
+    'archived from planned' => ['ARCHIVED', 'PLANNED', null],
+    'archived from on hold' => ['ARCHIVED', 'ON_HOLD', null],
+    'archived from completed' => ['ARCHIVED', 'COMPLETED', null],
+    'unknown status' => ['DONE', null, CHECK_VIOLATION],
+    'lower case status' => ['active', null, CHECK_VIOLATION],
+    'archived with nothing to go back to' => ['ARCHIVED', null, CHECK_VIOLATION],
+    'archived going back to archived' => ['ARCHIVED', 'ARCHIVED', CHECK_VIOLATION],
+    'archived going back to an unknown status' => ['ARCHIVED', 'DONE', CHECK_VIOLATION],
+    'active with a status to go back to' => ['ACTIVE', 'PLANNED', CHECK_VIOLATION],
+    'planned with a status to go back to' => ['PLANNED', 'ACTIVE', CHECK_VIOLATION],
+])->group('db');
+
+it('starts a project as PLANNED, with nothing to go back to', function () {
+    $tenant = Fx::tenant();
+    $id = (string) Str::uuid();
+    Fx::db()->table('projects')->insert(['id' => $id, 'tenant_id' => $tenant, 'workspace_id' => Fx::workspace($tenant), 'code' => 'P', 'name' => 'P']);
+
+    $row = Fx::db()->table('projects')->where('id', $id)->sole();
+    expect($row->status)->toBe('PLANNED')->and($row->status_before_archive)->toBeNull();
+})->group('db');
+
+it('accepts only the three roles of a project member', function () {
+    $tenant = Fx::tenant();
+    $project = Fx::project($tenant, Fx::workspace($tenant));
+
+    foreach (['MANAGER', 'MEMBER', 'VIEWER'] as $role) {
+        expect(Fx::sqlState(fn () => Fx::projectMember($tenant, $project, Fx::membership($tenant, Fx::user()), $role)))->toBeNull($role);
+    }
+    foreach (['OWNER', 'manager', ''] as $role) {
+        expect(Fx::sqlState(fn () => Fx::projectMember($tenant, $project, Fx::membership($tenant, Fx::user()), $role)))->toBe(CHECK_VIOLATION, "role '{$role}'");
+    }
+})->group('db');
+
+it('does not delete a workspace that still holds a project, even an archived or soft-deleted one', function (string $status, ?string $before, bool $softDeleted) {
+    $tenant = Fx::tenant();
+    $workspace = Fx::workspace($tenant);
+    $project = Fx::project($tenant, $workspace, 'P', $status, $before);
+    if ($softDeleted) {
+        Fx::db()->table('projects')->where('id', $project)->update(['deleted_at' => now()]);
+    }
+
+    // ON DELETE RESTRICT answers with its own code, checked at once rather than at the end of the statement.
+    expect(Fx::sqlState(fn () => Fx::db()->table('workspaces')->where('id', $workspace)->delete()))->toBe(RESTRICT_VIOLATION);
+
+    // Once the project row is gone, the workspace can go.
+    Fx::db()->table('projects')->where('id', $project)->delete();
+    expect(Fx::sqlState(fn () => Fx::db()->table('workspaces')->where('id', $workspace)->delete()))->toBeNull();
+})->with([
+    'active' => ['ACTIVE', null, false],
+    'archived' => ['ARCHIVED', 'ACTIVE', false],
+    'soft-deleted' => ['PLANNED', null, true],
+])->group('db');
+
+it('removes the members with their project and with their tenant membership, and keeps them when only soft-deleted', function () {
+    $tenant = Fx::tenant();
+    $project = Fx::project($tenant, Fx::workspace($tenant));
+    $kept = Fx::membership($tenant, Fx::user());
+    $gone = Fx::membership($tenant, Fx::user());
+    Fx::projectMember($tenant, $project, $kept);
+    Fx::projectMember($tenant, $project, $gone);
+
+    Fx::db()->table('projects')->where('id', $project)->update(['deleted_at' => now()]);
+    Fx::db()->table('tenant_users')->where('id', $gone)->update(['deleted_at' => now()]);
+    expect(Fx::db()->table('project_members')->where('project_id', $project)->count())->toBe(2);
+
+    Fx::db()->table('tenant_users')->where('id', $gone)->delete();
+    expect(Fx::db()->table('project_members')->where('project_id', $project)->pluck('tenant_user_id')->all())->toBe([$kept]);
+
+    Fx::db()->table('projects')->where('id', $project)->delete();
+    expect(Fx::db()->table('project_members')->count())->toBe(0);
+})->group('db');
+
 it('refuses a team without a department', function () {
     expect(Fx::sqlState(fn () => Fx::db()->table('teams')->insert(['id' => (string) Str::uuid(), 'tenant_id' => Fx::tenant(), 'department_id' => null, 'name' => 'x'])))->toBe('23502');
 })->group('db');
@@ -241,10 +362,15 @@ it('removes a tenant together with everything it owns', function () {
     $employee = Fx::employee($tenant, 'E-1', $department, Fx::position($tenant));
     Fx::teamMember($tenant, Fx::team($tenant, $department), $employee);
     Fx::role($tenant);
+    // A workspace that holds a project: the project's own foreign key must not stop the tenant from going.
+    $member = Fx::membership($tenant, Fx::user());
+    $workspace = Fx::workspace($tenant);
+    Fx::workspaceMember($tenant, $workspace, $member, 'OWNER');
+    Fx::projectMember($tenant, Fx::project($tenant, $workspace), $member, 'MANAGER');
 
     Fx::db()->table('tenants')->where('id', $tenant)->delete();
 
-    foreach (['departments', 'positions', 'employees', 'teams', 'team_members', 'roles'] as $table) {
+    foreach (['departments', 'positions', 'employees', 'teams', 'team_members', 'roles', 'workspaces', 'workspace_members', 'projects', 'project_members'] as $table) {
         expect(Fx::db()->table($table)->where('tenant_id', $tenant)->count())->toBe(0, $table);
     }
 })->group('db');

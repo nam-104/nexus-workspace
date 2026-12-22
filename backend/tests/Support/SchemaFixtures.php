@@ -78,6 +78,23 @@ final class SchemaFixtures
         self::db()->table('workspace_members')->insert(['tenant_id' => $tenantId, 'workspace_id' => $workspaceId, 'tenant_user_id' => $tenantUserId, 'role' => $role]);
     }
 
+    /** A project of the workspace; archived ones need $statusBeforeArchive (chk_projects_status_before_archive). */
+    public static function project(string $tenantId, string $workspaceId, string $code = 'PRJ-1', string $status = 'PLANNED', ?string $statusBeforeArchive = null, ?string $createdBy = null): string
+    {
+        $id = (string) Str::uuid();
+        self::db()->table('projects')->insert([
+            'id' => $id, 'tenant_id' => $tenantId, 'workspace_id' => $workspaceId, 'code' => $code, 'name' => 'Project '.$code,
+            'status' => $status, 'status_before_archive' => $statusBeforeArchive, 'created_by' => $createdBy,
+        ]);
+
+        return $id;
+    }
+
+    public static function projectMember(string $tenantId, string $projectId, string $tenantUserId, string $role = 'MEMBER'): void
+    {
+        self::db()->table('project_members')->insert(['tenant_id' => $tenantId, 'project_id' => $projectId, 'tenant_user_id' => $tenantUserId, 'role' => $role]);
+    }
+
     public static function employee(string $tenantId, string $code = 'E-1', ?string $departmentId = null, ?string $positionId = null): string
     {
         $id = (string) Str::uuid();
