@@ -2,7 +2,9 @@
 
 namespace App\Modules\Project\Infrastructure\Providers;
 
+use App\Modules\Project\Infrastructure\Services\DatabaseProjectMembership;
 use App\Modules\Project\Infrastructure\Services\DatabaseWorkspaceMembership;
+use App\Shared\Contracts\ProjectMembership;
 use App\Shared\Contracts\WorkspaceMembership;
 use Illuminate\Support\ServiceProvider;
 
@@ -15,5 +17,6 @@ class ModuleServiceProvider extends ServiceProvider
     public function register(): void
     {
         $this->app->bind(WorkspaceMembership::class, DatabaseWorkspaceMembership::class);
+        $this->app->bind(ProjectMembership::class, DatabaseProjectMembership::class);
     }
 }

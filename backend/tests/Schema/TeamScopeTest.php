@@ -150,6 +150,11 @@ it('narrows the table of teams to the teams the person is in, and checks a singl
         {
             return null;
         }
+
+        public function scopeProjectId(): ?string
+        {
+            return null;
+        }
     };
 
     TenantRun::as($world['tenant'], function () use ($world, $request, $record) {

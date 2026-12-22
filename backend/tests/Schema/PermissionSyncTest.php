@@ -93,11 +93,11 @@ it('brings a deprecated permission back, under the same id, when it returns to t
 })->group('db', 'rbac');
 
 it('adds a new permission and reports it, so built-in roles can receive their defaults', function () {
-    $result = sync(catalogWithout([], new PermissionDefinition('project.view', 'View projects', true)));
+    $result = sync(catalogWithout([], new PermissionDefinition('gadget.view', 'View gadgets', true)));
 
-    expect($result->created)->toBe(['project.view'])
+    expect($result->created)->toBe(['gadget.view'])
         ->and($result->deprecated)->toBe([])
-        ->and(permissionRows()['project.view'])->toBe(['module' => 'project', 'description' => 'View projects', 'deprecated' => false]);
+        ->and(permissionRows()['gadget.view'])->toBe(['module' => 'gadget', 'description' => 'View gadgets', 'deprecated' => false]);
 })->group('db', 'rbac');
 
 it('updates the description of a permission without changing its id', function () {

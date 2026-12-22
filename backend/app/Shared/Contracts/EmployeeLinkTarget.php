@@ -40,4 +40,9 @@ final readonly class EmployeeLinkTarget implements ScopedRecord
     {
         return null;
     }
+
+    public function scopeProjectId(): ?string
+    {
+        return null;
+    }
 }

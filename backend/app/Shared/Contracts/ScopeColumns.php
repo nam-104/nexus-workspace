@@ -15,16 +15,20 @@ use InvalidArgumentException;
  *   column is narrowed by TEAM through that column (the employees who share a team with the caller); one with only a team
  *   column (the teams themselves) through this one (the teams the caller is in).
  * - $workspace: the column that holds the project workspace a row is in (workspaces.id for workspaces), or null when rows
- *   are in none. PARTICIPANT narrows by it, and only by it: a table without one reaches nothing with that scope.
+ *   are in none.
+ * - $project: the column that holds the project a row is in (projects.id for projects), or null when rows are in none.
+ *   PARTICIPANT narrows by the project when there is one, and by the workspace otherwise: a member of a workspace does
+ *   not reach its projects that way (only an OWNER of the workspace does, through the projects they reach). A table with
+ *   neither reaches nothing with that scope.
  *
  * Columns are written as "table.column" or "column".
  */
 final readonly class ScopeColumns
 {
-    public function __construct(public ?string $employee, public ?string $department, public ?string $team = null, public ?string $workspace = null)
+    public function __construct(public ?string $employee, public ?string $department, public ?string $team = null, public ?string $workspace = null, public ?string $project = null)
     {
-        if ($employee === null && $department === null && $team === null && $workspace === null) {
-            throw new InvalidArgumentException('A table that has no employee, department, team or workspace column cannot be narrowed by a data scope.');
+        if ($employee === null && $department === null && $team === null && $workspace === null && $project === null) {
+            throw new InvalidArgumentException('A table that has no employee, department, team, workspace or project column cannot be narrowed by a data scope.');
         }
     }
 
@@ -46,5 +50,10 @@ final readonly class ScopeColumns
     public static function workspaces(): self
     {
         return new self(null, null, null, 'workspaces.id');
+    }
+
+    public static function projects(): self
+    {
+        return new self(null, null, null, 'projects.workspace_id', 'projects.id');
     }
 }

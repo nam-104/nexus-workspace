@@ -26,6 +26,9 @@ final readonly class PermissionDefinition
     /** Scopes of a permission over project workspaces: the ones a person is a member of, or all of them. */
     public const WORKSPACE_SCOPES = [DataScope::Participant, DataScope::Tenant];
 
+    /** Scopes of a permission over projects: the ones a person is in or owns the workspace of, or all of them. */
+    public const PROJECT_SCOPES = [DataScope::Participant, DataScope::Tenant];
+
     /** permissions.action and permissions.module column lengths. */
     private const MAX_CODE = 100;
 

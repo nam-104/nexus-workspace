@@ -19,4 +19,10 @@ interface ScopedRecord
 
     /** The workspace the record is in (the id itself for a workspace), or null when records of this kind are in none. */
     public function scopeWorkspaceId(): ?string;
+
+    /**
+     * The project the record is in (the id itself for a project), or null when records of this kind are in none. When it
+     * is not null, PARTICIPANT looks at the project only, never at the workspace.
+     */
+    public function scopeProjectId(): ?string;
 }

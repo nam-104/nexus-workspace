@@ -2,6 +2,7 @@
 
 namespace App\Modules\Project\Infrastructure\Persistence\Models;
 
+use App\Shared\Contracts\ScopedRecord;
 use App\Shared\MultiTenancy\Concerns\BelongsToTenant;
 use Database\Factories\ProjectFactory;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
@@ -27,7 +28,7 @@ use Illuminate\Support\Carbon;
  * @property Carbon $updated_at
  * @property Carbon|null $deleted_at
  */
-class Project extends Model
+class Project extends Model implements ScopedRecord
 {
     /** @use HasFactory<ProjectFactory> */
     use BelongsToTenant, HasFactory, HasUuids, SoftDeletes;
@@ -38,6 +39,32 @@ class Project extends Model
 
     /** The status, what it goes back to and the creator are set by the use cases, never from input. */
     protected $fillable = ['workspace_id', 'code', 'name', 'description'];
+
+    public function scopeEmployeeId(): ?string
+    {
+        return null;
+    }
+
+    public function scopeDepartmentId(): ?string
+    {
+        return null;
+    }
+
+    public function scopeTeamId(): ?string
+    {
+        return null;
+    }
+
+    /** Known, but PARTICIPANT looks at the project itself (scopeProjectId) and never at it. */
+    public function scopeWorkspaceId(): ?string
+    {
+        return $this->workspace_id;
+    }
+
+    public function scopeProjectId(): ?string
+    {
+        return $this->id;
+    }
 
     protected static function newFactory(): ProjectFactory
     {

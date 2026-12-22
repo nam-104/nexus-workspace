@@ -54,6 +54,11 @@ class Workspace extends Model implements ScopedRecord
         return $this->id;
     }
 
+    public function scopeProjectId(): ?string
+    {
+        return null;
+    }
+
     protected static function newFactory(): WorkspaceFactory
     {
         return WorkspaceFactory::new();

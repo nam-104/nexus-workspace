@@ -71,6 +71,15 @@ final class PermissionCatalog
             self::data('project_workspace.delete', 'Delete project workspaces', member: DataScope::Participant, scopes: PermissionDefinition::WORKSPACE_SCOPES),
             self::data('project_workspace.manage_members', 'Put people in project workspaces and take them out', member: DataScope::Participant, scopes: PermissionDefinition::WORKSPACE_SCOPES),
 
+            // Projects (P3-02), each in one project workspace. PARTICIPANT reaches the projects the person is a member of
+            // and every project of a workspace they own; creating one asks it of the workspace (owner or member there).
+            // Changing a project or its people also depends on the role in it (manager) or in its workspace (owner).
+            self::data('project.create', 'Create projects', member: DataScope::Participant, scopes: PermissionDefinition::PROJECT_SCOPES),
+            self::data('project.view', 'View projects and who is in them', member: DataScope::Participant, scopes: PermissionDefinition::PROJECT_SCOPES),
+            self::data('project.update', 'Change projects, their status and whether they are archived', member: DataScope::Participant, scopes: PermissionDefinition::PROJECT_SCOPES),
+            self::data('project.delete', 'Delete projects', member: DataScope::Participant, scopes: PermissionDefinition::PROJECT_SCOPES),
+            self::data('project.manage_members', 'Put people in projects and take them out', member: DataScope::Participant, scopes: PermissionDefinition::PROJECT_SCOPES),
+
             // Employees (Phase 2). Salary, contract and personal data are confidential: no built-in role but Owner holds
             // them (P2-03). A workspace gives them out by hand, in a role of its own, and only someone who holds them can.
             self::data('employee.view', 'View employee records', member: DataScope::Own, scopes: PermissionDefinition::EMPLOYEE_SCOPES),

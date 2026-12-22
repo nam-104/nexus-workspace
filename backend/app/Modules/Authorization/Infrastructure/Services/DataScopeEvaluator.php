@@ -9,6 +9,7 @@ use App\Shared\Contracts\EmployeeDirectory;
 use App\Shared\Contracts\EmployeePlacement;
 use App\Shared\Contracts\MemberEmployee;
 use App\Shared\Contracts\PermissionChecker;
+use App\Shared\Contracts\ProjectMembership;
 use App\Shared\Contracts\ScopeColumns;
 use App\Shared\Contracts\ScopedRecord;
 use App\Shared\Contracts\TeamMembership;
@@ -31,9 +32,10 @@ use LogicException;
  *   teams they are in (the table of teams). Never less than OWN: someone in no team still reaches their own row. A table
  *   with neither an employee nor a team column cannot be narrowed by TEAM and gives nothing, with a warning in the log.
  * - Not held, no employee, no department (for OWN and DEPARTMENT), no employee (for TEAM), not a person: nothing.
- * - PARTICIPANT: the rows of the project workspaces the caller is an active member of (the workspaces themselves, and
- *   tables with a workspace column). A table with none cannot be narrowed by PARTICIPANT and gives nothing, with a warning
- *   in the log.
+ * - PARTICIPANT: for a table with a project column (the projects themselves, and what is in a project), the projects the
+ *   caller reaches: the ones they are an active member of, and every one of a workspace they are an active OWNER of. For
+ *   a table with only a workspace column (the workspaces themselves), the workspaces they are an active member of. A table
+ *   with neither cannot be narrowed by PARTICIPANT and gives nothing, with a warning in the log.
  *
  * What a person reaches is worked out once per request and permission and kept on the request, so checking the rows of a
  * long list costs the same few statements as checking one. It is never kept longer: moving an employee to another
@@ -51,6 +53,7 @@ class DataScopeEvaluator implements DataScopeFilter
         private readonly TeamMembership $teams,
         private readonly EmployeeDirectory $directory,
         private readonly WorkspaceMembership $workspaces,
+        private readonly ProjectMembership $projects,
         private readonly TenantContext $context,
     ) {}
 
@@ -153,14 +156,14 @@ class DataScopeEvaluator implements DataScopeFilter
      */
     private function applyParticipant(EloquentBuilder|QueryBuilder $query, ScopeReach $reach, ScopeColumns $columns, string $permission): void
     {
-        if ($columns->workspace === null) {
+        if ($columns->project !== null) {
+            $query->whereIn($columns->project, $this->projectIdsOf($reach));
+        } elseif ($columns->workspace !== null) {
+            $query->whereIn($columns->workspace, $this->workspaceIdsOf($reach));
+        } else {
             $this->cannotNarrow($permission, DataScope::Participant);
             $query->whereRaw('false');
-
-            return;
         }
-
-        $query->whereIn($columns->workspace, $reach->workspaceIds ?? []);
     }
 
     /**
@@ -232,27 +235,49 @@ class DataScopeEvaluator implements DataScopeFilter
         return false;
     }
 
+    /** The project when the record is in one (the workspace is not looked at then), the workspace otherwise. */
     private function participantCovers(ScopeReach $reach, ScopedRecord $record, string $permission): bool
     {
-        $workspace = $record->scopeWorkspaceId();
-        if ($workspace === null) {
-            $this->cannotNarrow($permission, DataScope::Participant);
-
-            return false;
+        $project = $record->scopeProjectId();
+        if ($project !== null) {
+            return in_array($project, $this->projectIdsOf($reach), true);
         }
 
-        return in_array($workspace, $reach->workspaceIds ?? [], true);
+        $workspace = $record->scopeWorkspaceId();
+        if ($workspace !== null) {
+            return in_array($workspace, $this->workspaceIdsOf($reach), true);
+        }
+
+        $this->cannotNarrow($permission, DataScope::Participant);
+
+        return false;
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function workspaceIdsOf(ScopeReach $reach): array
+    {
+        return $reach->workspaceIds ??= $reach->userId === null ? [] : $this->workspaces->workspaceIdsOf($reach->userId);
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function projectIdsOf(ScopeReach $reach): array
+    {
+        return $reach->projectIds ??= $reach->userId === null ? [] : $this->projects->projectIdsOf($reach->userId);
     }
 
     /**
      * A permission was given the TEAM scope for rows that are neither of an employee nor teams (departments). The API
      * does not offer it, so the data was changed by hand: it reaches nothing, as it would with no scope at all, and the
      * log says why (a 500 for every request of the person would be worse than a warning for the operator). The same for
-     * PARTICIPANT on rows that are in no workspace.
+     * PARTICIPANT on rows that are in no workspace and no project.
      */
     private function cannotNarrow(string $permission, DataScope $scope = DataScope::Team): void
     {
-        $rows = $scope === DataScope::Team ? 'belong to no employee and are no team' : 'are in no workspace and are no workspace';
+        $rows = $scope === DataScope::Team ? 'belong to no employee and are no team' : 'are in no workspace and no project, and are neither';
         Log::warning('data_scope_'.strtolower($scope->value)."_not_applicable: [{$permission}] is given the {$scope->value} scope for rows that {$rows}; it reaches nothing.");
     }
 
@@ -283,10 +308,8 @@ class DataScopeEvaluator implements DataScopeFilter
         $scope = $this->permissions->scope($userId, $permission);
 
         if ($scope === DataScope::Participant) {
-            $reach = new ScopeReach($scope);
-            $reach->workspaceIds = $this->workspaces->workspaceIdsOf($userId);
-
-            return $reach;
+            // The workspaces and the projects are asked for when a table needs them (workspaceIdsOf, projectIdsOf below).
+            return new ScopeReach($scope, userId: $userId);
         }
         if ($scope !== DataScope::Own && $scope !== DataScope::Department && $scope !== DataScope::Team) {
             return new ScopeReach($scope);

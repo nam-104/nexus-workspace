@@ -74,8 +74,8 @@ it('creates owner, admin and member as built-in roles with the catalog defaults'
         ['admin', 'Admin', true], ['member', 'Member', true], ['owner', 'Owner', true],
     ])
         ->and(grantsOf($tenant, 'admin'))->toBe(catalogDefaults(SystemRole::Admin))
-        // 43 permissions, six of them (salary, contract and personal data of employees) held by Owner alone.
-        ->and(grantsOf($tenant, 'admin'))->toHaveCount(37)
+        // 48 permissions, six of them (salary, contract and personal data of employees) held by Owner alone.
+        ->and(grantsOf($tenant, 'admin'))->toHaveCount(42)
         ->and(array_keys(grantsOf($tenant, 'admin')))->not->toContain('employee.salary.view')
         ->and(grantsOf($tenant, 'member'))->toBe(catalogDefaults(SystemRole::Member))
         ->and(grantsOf($tenant, 'owner'))->toBe([], 'the owner flag grants everything, not rows')
@@ -138,7 +138,7 @@ it('does not grant a deprecated permission to a new tenant', function () {
     provision($tenant);
 
     expect(grantsOf($tenant, 'admin'))->not->toHaveKey('audit.view')
-        ->and(grantsOf($tenant, 'admin'))->toHaveCount(36);
+        ->and(grantsOf($tenant, 'admin'))->toHaveCount(41);
 })->group('db', 'rbac', 'tenant');
 
 it('never deletes a built-in role, nor changes its code or whether it is built in', function (string $change) {
@@ -205,36 +205,36 @@ it('grants a new permission to the existing admin and member roles of every tena
     $sync = fn (PermissionDefinition ...$extra) => app(SyncPermissions::class)([...PermissionCatalog::all(), ...array_values($extra)]);
 
     $result = $sync(
-        new PermissionDefinition('project.view', 'View projects', true, ['admin' => DataScope::Tenant, 'member' => DataScope::Own]),
-        new PermissionDefinition('project.delete', 'Delete projects', true, ['admin' => DataScope::Tenant]),
+        new PermissionDefinition('gadget.view', 'View gadgets', true, ['admin' => DataScope::Tenant, 'member' => DataScope::Own]),
+        new PermissionDefinition('gadget.delete', 'Delete gadgets', true, ['admin' => DataScope::Tenant]),
         new PermissionDefinition('billing.view', 'View billing'),
     );
 
-    expect($result->created)->toBe(['project.view', 'project.delete', 'billing.view'])
+    expect($result->created)->toBe(['gadget.view', 'gadget.delete', 'billing.view'])
         ->and($result->defaultGrants)->toBe(6);
     foreach ([$a, $b] as $tenant) {
-        expect(grantsOf($tenant, 'admin'))->toMatchArray(['project.view' => 'TENANT', 'project.delete' => 'TENANT'])
+        expect(grantsOf($tenant, 'admin'))->toMatchArray(['gadget.view' => 'TENANT', 'gadget.delete' => 'TENANT'])
             ->and(grantsOf($tenant, 'admin'))->not->toHaveKey('billing.view')
-            ->and(grantsOf($tenant, 'member'))->toMatchArray(['project.view' => 'OWN'])
-            ->and(grantsOf($tenant, 'member'))->not->toHaveKey('project.delete')
+            ->and(grantsOf($tenant, 'member'))->toMatchArray(['gadget.view' => 'OWN'])
+            ->and(grantsOf($tenant, 'member'))->not->toHaveKey('gadget.delete')
             ->and(grantsOf($tenant, 'owner'))->toBe([]);
     }
     expect(grantsOf($a, 'hr'))->toBe([], 'custom roles get nothing');
 
-    // The member of tenant A drops project.view; the next sync does not give it back.
+    // The member of tenant A drops gadget.view; the next sync does not give it back.
     Fx::db()->table('role_permissions')->where('tenant_id', $a)
-        ->where('permission_id', Fx::db()->table('permissions')->where('action', 'project.view')->value('id'))
+        ->where('permission_id', Fx::db()->table('permissions')->where('action', 'gadget.view')->value('id'))
         ->where('role_id', Fx::db()->table('roles')->where('tenant_id', $a)->where('code', 'member')->value('id'))->delete();
 
     $again = $sync(
-        new PermissionDefinition('project.view', 'View projects', true, ['admin' => DataScope::Tenant, 'member' => DataScope::Own]),
-        new PermissionDefinition('project.delete', 'Delete projects', true, ['admin' => DataScope::Tenant]),
+        new PermissionDefinition('gadget.view', 'View gadgets', true, ['admin' => DataScope::Tenant, 'member' => DataScope::Own]),
+        new PermissionDefinition('gadget.delete', 'Delete gadgets', true, ['admin' => DataScope::Tenant]),
         new PermissionDefinition('billing.view', 'View billing'),
     );
 
     expect($again->changedNothing())->toBeTrue()
         ->and($again->defaultGrants)->toBe(0)
-        ->and(grantsOf($a, 'member'))->not->toHaveKey('project.view');
+        ->and(grantsOf($a, 'member'))->not->toHaveKey('gadget.view');
 })->group('db', 'rbac', 'tenant');
 
 it('does not grant a restored permission again', function () {

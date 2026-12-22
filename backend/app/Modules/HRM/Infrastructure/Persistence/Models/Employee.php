@@ -132,6 +132,11 @@ class Employee extends Model implements ScopedRecord
         return null;
     }
 
+    public function scopeProjectId(): ?string
+    {
+        return null;
+    }
+
     protected static function newFactory(): EmployeeFactory
     {
         return EmployeeFactory::new();

@@ -58,4 +58,9 @@ class Team extends Model implements ScopedRecord
     {
         return null;
     }
+
+    public function scopeProjectId(): ?string
+    {
+        return null;
+    }
 }
