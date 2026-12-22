@@ -13,8 +13,8 @@ concurrency:
 jobs:
   # Decides which jobs are worth their minutes. It has no services, so a job it switches off never starts a container.
   # Each filter lists what the job really reads: the backend tests also read frontend/src/types and docs/database, and
-  # every job reruns when this file changes. When the base commit is unknown (first push, forced push) or the run is
-  # started by hand, everything runs.
+  # every job reruns when this file or e2e-real.yml changes. When the base commit is unknown (first push, forced push)
+  # or the run is started by hand, everything runs.
   changes:
     name: What changed
     runs-on: ubuntu-latest
@@ -44,7 +44,7 @@ jobs:
           fi
           echo "$files"
           match() { [ "$all" = true ] || echo "$files" | grep -Eq "$1"; }
-          workflow='\.github/workflows/ci\.yml$'
+          workflow='\.github/workflows/(ci|e2e-real)\.yml$'
           echo "backend=$(match "^(backend/|docs/database/|frontend/src/types/|scripts/|docker/|$workflow)" && echo true || echo false)" >> "$GITHUB_OUTPUT"
           echo "frontend=$(match "^(frontend/|$workflow)" && echo true || echo false)" >> "$GITHUB_OUTPUT"
           echo "real=$(match "^(frontend/|backend/|scripts/|docker/|$workflow)" && echo true || echo false)" >> "$GITHUB_OUTPUT"
@@ -330,189 +330,36 @@ jobs:
           retention-days: 7
           if-no-files-found: ignore
 
-  # The browser specs of tests/e2e-real against the real stack (P1-16, step 16.5): PostgreSQL, Redis, Mailpit, the Laravel
-  # server and Vite, with nothing answered by the tests. Switched off by the "changes" job when nothing in frontend/, backend/, scripts/ or docker/ changed.
-  frontend-e2e-real:
-    name: Frontend e2e (real backend)
+  # The browser tests against the real backend (.github/workflows/e2e-real.yml), in three jobs that run side by side, each
+  # with its own database and mailbox. The flows run when the backend or the frontend changes. The screens (axe and
+  # pictures in four widths) look only at what the frontend draws, so they run when the frontend changes, or by hand.
+  e2e-real-flows:
+    name: Frontend e2e (real backend, flows)
     needs: changes
     if: needs.changes.outputs.real == 'true'
-    runs-on: ubuntu-latest
+    uses: ./.github/workflows/e2e-real.yml
+    with:
+      project: flows-mobile
+      artifact: e2e-real-flows-failure
 
-    # Throwaway services for this job only (not real secrets).
-    services:
-      postgres:
-        image: postgres:18
-        env:
-          POSTGRES_USER: postgres
-          POSTGRES_PASSWORD: postgres
-          POSTGRES_DB: nexus
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U postgres"
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 10
-
-      redis:
-        image: redis:8
-        ports:
-          - 6379:6379
-        options: >-
-          --health-cmd "redis-cli ping"
-          --health-interval 5s
-          --health-timeout 3s
-          --health-retries 10
-
-      # setup.spec.ts reads the reset mail from the Mailpit HTTP API, so the mail has to land here (SMTP 1025).
-      mailpit:
-        image: axllent/mailpit
-        ports:
-          - 1025:1025
-          - 8025:8025
-
-    env:
-      DB_HOST: 127.0.0.1
-      DB_PORT: 5432
-      DB_DATABASE: nexus
-      DB_USERNAME: nexus_app
-      DB_PASSWORD: ci-app-password
-      DB_MIGRATE_USERNAME: nexus_owner
-      DB_MIGRATE_PASSWORD: ci-owner-password
-      DB_ADMIN_USERNAME: nexus_rls_bypass
-      DB_ADMIN_PASSWORD: ci-admin-password
-      REDIS_HOST: 127.0.0.1
-      REDIS_PORT: 6379
-      MAIL_HOST: 127.0.0.1
-      MAIL_PORT: 1025
-      # Throwaway data keys for this job (not real secrets): the real backend of the e2e run encrypts confidential columns.
-      DATA_KEY_V1: dGVzdC1vbmx5LWRhdGEta2V5LXYxISEhISEhISEhISE=
-      DATA_KEY_CURRENT: 1
-      BLIND_INDEX_KEY_V1: dGVzdC1vbmx5LWluZGV4LWtleS12MSEhISEhISEhISE=
-      BLIND_INDEX_KEY_CURRENT: 1
-
-    steps:
-      - uses: actions/checkout@v7
-
-      - uses: shivammathur/setup-php@v2
-        with:
-          php-version: '8.5'
-          extensions: pdo_pgsql, pgsql, mbstring, intl, sodium, zip, curl, fileinfo, gd
-          coverage: none
-          tools: composer:v2
-
-      - name: Cache Composer packages
-        uses: actions/cache@v6
-        with:
-          path: ~/.composer/cache
-          key: composer-${{ hashFiles('backend/composer.lock') }}
-          restore-keys: composer-
-
-      - name: Install backend dependencies
-        working-directory: backend
-        run: composer install --no-interaction --prefer-dist --no-progress
-
-      - name: Prepare backend environment
-        working-directory: backend
-        run: |
-          cp .env.example .env
-          php artisan key:generate
-
-      - name: Provision database roles and migrate
-        env:
-          PGHOST: 127.0.0.1
-          PGPORT: 5432
-          PGUSER: postgres
-          PGPASSWORD: postgres
-          NEXUS_DATABASES: nexus
-          NEXUS_OWNER_PASSWORD: ${{ env.DB_MIGRATE_PASSWORD }}
-          NEXUS_APP_PASSWORD: ${{ env.DB_PASSWORD }}
-          NEXUS_ADMIN_PASSWORD: ${{ env.DB_ADMIN_PASSWORD }}
-          PGBOUNCER_AUTH_PASSWORD: ci-pgbouncer-auth-password
-        run: |
-          bash scripts/provision-db.sh
-          cd backend
-          php artisan migrate --database=pgsql_migrate --force
-
-      # The limits are loosened as on a dev machine (many sign-ins and reset mails from one address); the one for a
-      # single account stays at 5 because a test needs the 429.
-      # PHP's own server rather than "artisan serve": that command hands the child only a short list of variables and
-      # reads the rest from .env, which holds no passwords here. Four workers, so a slow request does not hold up the rest.
-      - name: Start the backend
-        working-directory: backend/public
-        env:
-          PASSWORD_RESET_PER_IP: 1000
-          PASSWORD_RESET_PER_ACCOUNT: 1000
-          LOGIN_THROTTLE_PER_IP: 1000
-          INVITATION_PUBLIC_PER_IP: 1000
-          INVITATION_SEND_PER_MINUTE: 1000
-          PHP_CLI_SERVER_WORKERS: 4
-        run: |
-          nohup php -S 127.0.0.1:8000 ../vendor/laravel/framework/src/Illuminate/Foundation/resources/server.php > "$RUNNER_TEMP/backend.log" 2>&1 &
-          for i in $(seq 1 30); do
-            curl -fsS http://127.0.0.1:8000/up > /dev/null && exit 0
-            sleep 1
-          done
-          cat "$RUNNER_TEMP/backend.log"
-          exit 1
-
-      - name: Wait for Mailpit
-        run: |
-          for i in $(seq 1 30); do
-            curl -fsS http://127.0.0.1:8025/api/v1/info > /dev/null && exit 0
-            sleep 1
-          done
-          exit 1
-
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 24
-          cache: npm
-          cache-dependency-path: frontend/package-lock.json
-
-      - name: Install frontend dependencies
-        working-directory: frontend
-        run: npm ci
-
-      - name: Resolve Playwright version
-        id: playwright
-        working-directory: frontend
-        run: echo "version=$(node -p "require('@playwright/test/package.json').version")" >> "$GITHUB_OUTPUT"
-
-      - name: Cache Playwright browsers
-        id: browsers
-        uses: actions/cache@v6
-        with:
-          path: ~/.cache/ms-playwright
-          key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}-chromium
-
-      - name: Install Chromium
-        working-directory: frontend
-        run: |
-          if [ "${{ steps.browsers.outputs.cache-hit }}" = "true" ]; then
-            npx playwright install-deps chromium
-          else
-            npx playwright install --with-deps chromium
-          fi
-
-      # The tests choose the password of the test accounts through the reset mail; this one is only for this run.
-      - name: Browser tests against the real backend
-        working-directory: frontend
-        env:
-          E2E_USER_PASSWORD: ci-e2e-${{ github.run_id }}-${{ github.run_attempt }}
-        run: npm run test:e2e:real
-
-      - name: Keep the report and the backend log of a failure
-        if: failure()
-        uses: actions/upload-artifact@v7
-        with:
-          name: e2e-real-failure
-          path: |
-            frontend/test-results-real
-            ${{ runner.temp }}/backend.log
-            backend/storage/logs
-          retention-days: 7
-          if-no-files-found: ignore
+  e2e-real-screens:
+    name: Frontend e2e (real backend, screens ${{ matrix.part }})
+    needs: changes
+    if: needs.changes.outputs.frontend == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - part: desktop+mobile
+            project: mobile
+            artifact: e2e-real-screens-desktop-mobile-failure
+          - part: tablet+wide
+            project: wide
+            artifact: e2e-real-screens-tablet-wide-failure
+    uses: ./.github/workflows/e2e-real.yml
+    with:
+      project: ${{ matrix.project }}
+      artifact: ${{ matrix.artifact }}
 
   compose:
     name: Docker Compose config
