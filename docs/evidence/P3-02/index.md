@@ -1,6 +1,6 @@
 # Bằng chứng P3-02 · Project
 
-Trạng thái: **Xong local, chờ CI (22/12/2026).** Nhánh `feature/p3-02-projects` (từ `main` ở `3ad1b1f`), chưa push. Mỗi bước một commit: 2.1 `ca1c633` (bảng), 2.2 `a5a793a` (scope `PARTICIPANT` cho project và quyền `project.*`), 2.3 `6dee32c` (API project, trạng thái, lưu trữ), 2.4 `c16915a` (thành viên project và quan hệ với workspace); bước 2.5 (kiểm chéo, dữ liệu mẫu, tài liệu, bằng chứng) là commit cuối.
+Trạng thái: **Xong (22/12/2026).** Vào `main` bằng fast-forward ở `055b41a`; CI `main` run **51021450538** xanh toàn bộ (Pest 2197 test, 12176 assertion, độ phủ 97,4 %; Vitest 1435; e2e thật ba job xanh). Nhánh `feature/p3-02-projects` (từ `main` ở `3ad1b1f`) đã xoá. Mỗi bước một commit: 2.1 `ca1c633` (bảng), 2.2 `a5a793a` (scope `PARTICIPANT` cho project và quyền `project.*`), 2.3 `6dee32c` (API project, trạng thái, lưu trữ), 2.4 `c16915a` (thành viên project và quan hệ với workspace); bước 2.5 (kiểm chéo, dữ liệu mẫu, tài liệu, bằng chứng) là commit cuối.
 
 ## Làm gì
 
@@ -72,7 +72,7 @@ Trạng thái: **Xong local, chờ CI (22/12/2026).** Nhánh `feature/p3-02-proj
 | `tests/Auth/RbacMatrixTest.php` | năm quyền vào ma trận (Owner 48, Admin 42, Member 15, role tuỳ biến 5); 12 route thật theo 6 loại người | +6 |
 | `SeederTest`, `PermissionCatalogTest`, `SystemRolesTest`, `PermissionSyncTest`, `TeamScopeTest` | dữ liệu mẫu có project; catalog, scope cho phép theo quyền, số quyền Admin; quyền giả của test đồng bộ đổi sang `gadget.*` (tên `project.*` đã là quyền thật) | (sửa) |
 
-**Kết quả (22/12/2026, máy local, chạy tuần tự một tiến trình):** backend `vendor/bin/pest` **2197 test qua** (khoảng 17 phút); `composer lint` (Pint `--test`, PHPStan `--memory-limit=1G`, Deptrac) sạch; frontend Vitest **1435** qua (72 tệp), `npm run type-check` (`vue-tsc`) sạch. CI: chờ.
+**Kết quả (22/12/2026, máy local, chạy tuần tự một tiến trình):** backend `vendor/bin/pest` **2197 test qua** (khoảng 17 phút); `composer lint` (Pint `--test`, PHPStan `--memory-limit=1G`, Deptrac) sạch; frontend Vitest **1435** qua (72 tệp), `npm run type-check` (`vue-tsc`) sạch. CI: xem trạng thái ở đầu trang.
 
 ## Làm hỏng có chủ đích
 

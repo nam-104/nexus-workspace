@@ -7,7 +7,7 @@ Mục tiêu: workspace, project, task, Kanban, sprint, thảo luận, activity l
 | Task | Tên | Phụ thuộc | Trạng thái | Bằng chứng |
 | :-: | :--- | :--- | :-: | :--- |
 | P3-01 | Workspace và thành viên (scope `PARTICIPANT`) | Gate P2 | Xong | [bằng chứng](../evidence/P3-01/index.md) (vào `main` 22/12/2026, CI run 50960315464 xanh) |
-| P3-02 | Project | P3-01 | Xong local, chờ CI | [bằng chứng](../evidence/P3-02/index.md) |
+| P3-02 | Project | P3-01 | Xong | [bằng chứng](../evidence/P3-02/index.md) (vào `main` 22/12/2026, CI run 51021450538 xanh) |
 | P3-03 | Task | P3-02 | Chưa làm | |
 | P3-04 | API Kanban (cột, sắp xếp, di chuyển) | P3-03 | Chưa làm | |
 | P3-05 | Sprint | P3-03 | Chưa làm | |
@@ -32,13 +32,13 @@ Mục tiêu: workspace, project, task, Kanban, sprint, thảo luận, activity l
 - **Xong khi:** thẻ `scope` xanh cho đủ 5 scope.
 - **Tình trạng (22/12/2026):** mọi bước làm xong, đạt trên máy local và CI `main` (run 50960315464 cho backend, Pest 2041; run 50952699050 cho các job frontend, Vitest 1435) xanh. Điểm lệch so với mô tả trên (user đã duyệt): thành viên nối tới `tenant_users` (cột `tenant_user_id`), không tới `employees`; quyền tên `project_workspace.*` vì `workspace.view/update` đã là quyền hồ sơ tenant; API ở `/api/v1/project-workspaces` vì `GET /api/v1/workspaces` đã liệt kê các tenant của người đăng nhập; bảng và module vẫn tên `workspaces` / `Project`. Chi tiết, giới hạn và bảng làm hỏng có chủ đích ở [bằng chứng](../evidence/P3-01/index.md).
 
-### P3-02 · Project — `Xong local, chờ CI`
+### P3-02 · Project — `Xong`
 - **Phụ thuộc:** P3-01.
 - **Việc làm:** bảng `projects` (thuộc workspace), CRUD, trạng thái (lên kế hoạch, đang chạy, tạm dừng, hoàn thành, lưu trữ), thành viên project, mã project theo tenant; permission `project.*`.
 - **Kiểm tra task:** CRUD, chuyển trạng thái hợp lệ/không hợp lệ, lưu trữ và khôi phục, mã trùng, scope `PARTICIPANT` theo project, phân trang.
 - **Kiểm tra chéo:** danh sách bắt buộc mục 6; `scope`, `rbac`, `rls`; thành viên project phải là thành viên workspace (P3-01).
 - **Xong khi:** thẻ `db`, `rls`, `scope` xanh.
-- **Tình trạng (22/12/2026):** năm bước làm xong trên nhánh `feature/p3-02-projects`, chờ CI. Chốt với user: `PARTICIPANT` = project mình là thành viên cộng mọi project của workspace mình là `OWNER`; vai trò `MANAGER`/`MEMBER`/`VIEWER`, không chặn manager cuối; `project.create` là quyền dữ liệu (`OWNER`/`MEMBER` của workspace); trạng thái `PLANNED`→`ACTIVE`, `ACTIVE`↔`ON_HOLD`, `ACTIVE`↔`COMPLETED`, lưu trữ từ mọi trạng thái và khôi phục về trạng thái cũ, project lưu trữ chỉ đọc; mã duy nhất theo tenant và bất biến; rời workspace thì rời mọi project của nó; không xoá được workspace còn project; route phẳng `/api/v1/projects`. Chi tiết, giới hạn và bảng làm hỏng có chủ đích ở [bằng chứng](../evidence/P3-02/index.md).
+- **Tình trạng (22/12/2026):** mọi bước làm xong, đạt trên máy local và CI `main` (run 51021450538: Pest 2197, Vitest 1435) xanh. Chốt với user: `PARTICIPANT` = project mình là thành viên cộng mọi project của workspace mình là `OWNER`; vai trò `MANAGER`/`MEMBER`/`VIEWER`, không chặn manager cuối; `project.create` là quyền dữ liệu (`OWNER`/`MEMBER` của workspace); trạng thái `PLANNED`→`ACTIVE`, `ACTIVE`↔`ON_HOLD`, `ACTIVE`↔`COMPLETED`, lưu trữ từ mọi trạng thái và khôi phục về trạng thái cũ, project lưu trữ chỉ đọc; mã duy nhất theo tenant và bất biến; rời workspace thì rời mọi project của nó; không xoá được workspace còn project; route phẳng `/api/v1/projects`. Chi tiết, giới hạn và bảng làm hỏng có chủ đích ở [bằng chứng](../evidence/P3-02/index.md).
 
 ### P3-03 · Task — `Chưa làm`
 - **Phụ thuộc:** P3-02.
