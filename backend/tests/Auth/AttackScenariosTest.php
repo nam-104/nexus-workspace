@@ -72,7 +72,7 @@ it('refuses a tenant header of a workspace the caller is not a member of, on eve
 
     $response->assertForbidden()->assertJsonPath('error.code', 'not_a_member');
     expect(json_encode($response->json()))->not->toContain(ATTACK_SECRET);
-})->with(['/api/v1/members', '/api/v1/roles', '/api/v1/audit-logs', '/api/v1/integration-tokens', '/api/v1/me/permissions', '/api/v1/departments', '/api/v1/teams', '/api/v1/invitations', '/api/v1/employees'])->group('sec', 'tenant');
+})->with(['/api/v1/members', '/api/v1/roles', '/api/v1/audit-logs', '/api/v1/integration-tokens', '/api/v1/me/permissions', '/api/v1/departments', '/api/v1/teams', '/api/v1/invitations', '/api/v1/employees', '/api/v1/project-workspaces'])->group('sec', 'tenant');
 
 it('refuses a forged tenant header for a write too, and writes nothing', function () {
     $world = attackWorld();
@@ -832,3 +832,176 @@ it('does not let a file name a department of another workspace, and does not say
         ThrowawayDisk::destroy();
     }
 })->group('sec', 'tenant');
+
+// --- Project workspaces (task P3-01, step 1.4) -------------------------------------------------------------------
+
+/** The tenant_users row of a person in a tenant. */
+function attackTenantUser(string $tenant, string $user): string
+{
+    return (string) Fx::db()->table('tenant_users')->where('tenant_id', $tenant)->where('user_id', $user)->value('id');
+}
+
+/**
+ * The project workspace data of every tenant, to compare before and after an attack.
+ *
+ * @return array<string, string>
+ */
+function attackWorkspaceState(): array
+{
+    return [
+        'workspaces' => Fx::db()->table('workspaces')->orderBy('id')->get(['id', 'tenant_id', 'code', 'name', 'description', 'created_by', 'deleted_at'])->toJson(),
+        'workspace_members' => Fx::db()->table('workspace_members')->orderBy('workspace_id')->orderBy('tenant_user_id')->get()->toJson(),
+    ];
+}
+
+it('does not let a forged tenant header reach a project workspace of another tenant, for a read or a write', function () {
+    $world = attackWorld();
+    $mine = Fx::workspace($world['a'], 'MINE');
+    Fx::workspaceMember($world['a'], $mine, attackTenantUser($world['a'], (string) $world['attacker']->id), 'OWNER');
+    $forged = ['Authorization' => $world['headers']['Authorization'], 'X-Tenant-ID' => $world['b']];
+    $before = attackWorkspaceState();
+
+    attack('GET', "/api/v1/project-workspaces/{$mine}", $forged)->assertForbidden();
+    attack('PATCH', "/api/v1/project-workspaces/{$mine}", $forged, ['name' => 'Hijacked'])->assertForbidden();
+    attack('DELETE', "/api/v1/project-workspaces/{$mine}", $forged)->assertForbidden();
+    attack('POST', "/api/v1/project-workspaces/{$mine}/members", $forged, ['user_id' => (string) $world['bMember']->id, 'role' => 'OWNER'])->assertForbidden();
+    attack('POST', '/api/v1/project-workspaces', $forged, ['code' => 'PLANTED', 'name' => 'Planted'])->assertForbidden();
+
+    expect(attackWorkspaceState())->toBe($before);
+})->group('sec', 'tenant');
+
+it('does not put a person of another tenant in a project workspace, nor reach one of theirs through a workspace of its own', function () {
+    $world = attackWorld();
+    $mine = Fx::workspace($world['a'], 'MINE');
+    $theirs = Fx::workspace($world['b'], 'THEIRS');
+    Fx::workspaceMember($world['b'], $theirs, attackTenantUser($world['b'], (string) $world['bMember']->id), 'OWNER');
+    $before = attackWorkspaceState();
+
+    // The person of B is looked up in A only: unknown there.
+    attack('POST', "/api/v1/project-workspaces/{$mine}/members", $world['headers'], ['user_id' => (string) $world['bMember']->id, 'role' => 'MEMBER'])
+        ->assertUnprocessable()->assertJsonPath('error.code', 'workspace_member_not_found');
+    // Their member row in B is not found through a workspace of A.
+    attack('PATCH', "/api/v1/project-workspaces/{$mine}/members/{$world['bMember']->id}", $world['headers'], ['role' => 'VIEWER'])->assertNotFound();
+    attack('DELETE', "/api/v1/project-workspaces/{$mine}/members/{$world['bMember']->id}", $world['headers'])->assertNotFound();
+    // The workspace of B is not there at all for A.
+    attack('GET', "/api/v1/project-workspaces/{$theirs}/members", $world['headers'])->assertNotFound();
+
+    expect(attackWorkspaceState())->toBe($before);
+})->group('sec', 'tenant');
+
+it('does not let a client set the tenant, the id, the creator or the deletion of a project workspace, nor the row of a member', function () {
+    $world = attackWorld();
+    $id = (string) Str::uuid();
+    $aMember = (string) $world['aMember']->id;
+
+    $created = attack('POST', '/api/v1/project-workspaces', $world['headers'], [
+        'code' => 'SNEAK', 'name' => 'Sneaky', 'id' => $id, 'tenant_id' => $world['b'], 'created_by' => $aMember, 'deleted_at' => now()->toIso8601String(),
+    ])->assertCreated();
+    $workspace = (string) $created->json('data.id');
+
+    $row = Fx::db()->table('workspaces')->where('code', 'SNEAK')->sole();
+    expect($row->tenant_id)->toBe($world['a'])
+        ->and($row->id)->not->toBe($id)
+        ->and($row->created_by)->toBe((string) $world['attacker']->id)
+        ->and($row->deleted_at)->toBeNull()
+        ->and(Fx::db()->table('workspaces')->where('tenant_id', $world['b'])->count())->toBe(0);
+
+    // A change carries code, name and description only.
+    attack('PATCH', "/api/v1/project-workspaces/{$workspace}", $world['headers'], ['name' => 'Renamed', 'tenant_id' => $world['b'], 'created_by' => $aMember, 'id' => $id])->assertOk();
+    $changed = Fx::db()->table('workspaces')->where('id', $workspace)->sole();
+    expect($changed->tenant_id)->toBe($world['a'])->and($changed->created_by)->toBe((string) $world['attacker']->id);
+
+    // The member row comes from the address and the user id, never from tenant_user_id, workspace_id or tenant_id in the body.
+    $bTenantUser = attackTenantUser($world['b'], (string) $world['bMember']->id);
+    $other = Fx::workspace($world['a'], 'OTHER');
+    attack('POST', "/api/v1/project-workspaces/{$workspace}/members", $world['headers'], [
+        'user_id' => $aMember, 'role' => 'MEMBER', 'tenant_user_id' => $bTenantUser, 'workspace_id' => $other, 'tenant_id' => $world['b'],
+    ])->assertCreated();
+    $member = Fx::db()->table('workspace_members')->where('tenant_user_id', attackTenantUser($world['a'], $aMember))->sole();
+    expect($member->tenant_id)->toBe($world['a'])
+        ->and($member->workspace_id)->toBe($workspace)
+        ->and(Fx::db()->table('workspace_members')->where('tenant_user_id', $bTenantUser)->exists())->toBeFalse()
+        ->and(Fx::db()->table('workspace_members')->where('workspace_id', $other)->exists())->toBeFalse();
+})->group('sec', 'tenant');
+
+it('does not let a member without OWNER in a workspace raise themself or others with PARTICIPANT scope', function (?string $role) {
+    $a = Fx::tenant();
+    $grants = ['project_workspace.view' => 'PARTICIPANT', 'project_workspace.update' => 'PARTICIPANT', 'project_workspace.delete' => 'PARTICIPANT', 'project_workspace.manage_members' => 'PARTICIPANT'];
+    $climber = ScopeFixtures::person($a, null, $grants);
+    $headers = ['Authorization' => 'Bearer '.ScopeFixtures::token($climber), 'X-Tenant-ID' => $a];
+    $workspace = Fx::workspace($a, 'TARGET');
+    $owner = (string) User::factory()->create()->id;
+    Fx::workspaceMember($a, $workspace, Fx::membership($a, $owner), 'OWNER');
+    if ($role !== null) {
+        Fx::workspaceMember($a, $workspace, attackTenantUser($a, (string) $climber->id), $role);
+    }
+    $friend = (string) User::factory()->create()->id;
+    Fx::membership($a, $friend);
+    $before = attackWorkspaceState();
+
+    attack('PATCH', "/api/v1/project-workspaces/{$workspace}/members/{$climber->id}", $headers, ['role' => 'OWNER'])->assertForbidden();
+    attack('POST', "/api/v1/project-workspaces/{$workspace}/members", $headers, ['user_id' => (string) $climber->id, 'role' => 'OWNER'])->assertForbidden();
+    attack('POST', "/api/v1/project-workspaces/{$workspace}/members", $headers, ['user_id' => $friend, 'role' => 'OWNER'])->assertForbidden();
+    attack('PATCH', "/api/v1/project-workspaces/{$workspace}/members/{$owner}", $headers, ['role' => 'VIEWER'])->assertForbidden();
+    attack('DELETE', "/api/v1/project-workspaces/{$workspace}/members/{$owner}", $headers)->assertForbidden();
+    attack('PATCH', "/api/v1/project-workspaces/{$workspace}", $headers, ['name' => 'Taken over'])->assertForbidden();
+    attack('POST', '/api/v1/project-workspaces', $headers, ['code' => 'MINE', 'name' => 'Mine'])->assertForbidden();
+    // A filter only narrows: it never lists a workspace the scope does not reach.
+    $listed = attack('GET', '/api/v1/project-workspaces?filter[code]=TARGET', $headers)->assertOk();
+    expect($listed->json('meta.total'))->toBe($role === null ? 0 : 1);
+
+    expect(attackWorkspaceState())->toBe($before);
+})->with(['MEMBER' => 'MEMBER', 'VIEWER' => 'VIEWER', 'not in it' => null])->group('sec', 'scope');
+
+it('does not put in a person whose membership of the tenant is suspended, invited or ended', function (string $state) {
+    $world = attackWorld();
+    $workspace = Fx::workspace($world['a'], 'MINE');
+    $user = (string) User::factory()->create()->id;
+    Fx::membership($world['a'], $user, $state === 'ended' ? 'ACTIVE' : $state, deleted: $state === 'ended');
+    $before = attackWorkspaceState();
+
+    attack('POST', "/api/v1/project-workspaces/{$workspace}/members", $world['headers'], ['user_id' => $user, 'role' => 'OWNER'])
+        ->assertUnprocessable()->assertJsonPath('error.code', 'workspace_member_not_found');
+
+    expect(attackWorkspaceState())->toBe($before);
+})->with(['SUSPENDED', 'INVITED', 'ended'])->group('sec', 'tenant');
+
+it('does not let the last active owner be taken away by another spelling of the id, a second way in or a stand-in', function () {
+    $world = attackWorld();
+    $workspace = Fx::workspace($world['a'], 'MINE');
+    $owner = (string) $world['aMember']->id;
+    Fx::workspaceMember($world['a'], $workspace, attackTenantUser($world['a'], $owner), 'OWNER');
+    // A second owner who is suspended does not stand in for the active one.
+    $suspended = (string) User::factory()->create()->id;
+    Fx::workspaceMember($world['a'], $workspace, Fx::membership($world['a'], $suspended, 'SUSPENDED'), 'OWNER');
+    $uri = "/api/v1/project-workspaces/{$workspace}/members";
+    $before = attackWorkspaceState();
+
+    attack('DELETE', "{$uri}/".strtoupper($owner), $world['headers'])->assertStatus(409)->assertJsonPath('error.code', 'workspace_last_owner');
+    attack('PATCH', "{$uri}/".strtoupper($owner), $world['headers'], ['role' => 'VIEWER'])->assertStatus(409);
+    // Adding them again with a lower role does not overwrite the row.
+    attack('POST', $uri, $world['headers'], ['user_id' => $owner, 'role' => 'VIEWER'])->assertStatus(409)->assertJsonPath('error.code', 'workspace_member_exists');
+    // SQL in the address is a user id that is not there.
+    attack('DELETE', "{$uri}/".urlencode("' OR '1'='1"), $world['headers'])->assertNotFound();
+
+    expect(attackWorkspaceState())->toBe($before);
+})->group('sec');
+
+it('treats SQL in the fields of a project workspace and of a member as plain text', function (array $body, int $status) {
+    $world = attackWorld();
+
+    $response = attack('POST', '/api/v1/project-workspaces', $world['headers'], $body)->assertStatus($status);
+
+    if ($status === 201) {
+        expect(Fx::db()->table('workspaces')->where('id', $response->json('data.id'))->value('name'))->toBe($body['name']);
+    }
+    $workspace = Fx::workspace($world['a'], 'SQL');
+    attack('POST', "/api/v1/project-workspaces/{$workspace}/members", $world['headers'], ['user_id' => "' OR '1'='1", 'role' => 'OWNER'])->assertUnprocessable();
+    attack('POST', "/api/v1/project-workspaces/{$workspace}/members", $world['headers'], ['user_id' => (string) $world['aMember']->id, 'role' => "OWNER' --"])->assertUnprocessable();
+    expect(Fx::db()->table('workspace_members')->where('workspace_id', $workspace)->count())->toBe(0)
+        ->and(Fx::db()->table('workspaces')->count())->toBe($status === 201 ? 2 : 1);
+})->with([
+    'in the name' => [['code' => 'SQL-N', 'name' => "x'); DROP TABLE workspaces;--"], 201],
+    'in the description' => [['code' => 'SQL-D', 'name' => 'X', 'description' => "' OR '1'='1"], 201],
+    'in the code' => [['code' => "X' OR '1'='1", 'name' => 'X'], 422],
+])->group('sec');

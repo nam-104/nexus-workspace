@@ -7,7 +7,7 @@ Trạng thái: **xong** (12/11/2026; 11.1 c18e875, 11.2 281c940, 11.3 703e0a6, 1
 1. **Ranh giới module:** contract ở `Shared\Contracts`, Organization và HRM cài; Authorization chỉ dùng interface (Deptrac cấm phụ thuộc module khác). Phase 2 và 3 cắm `TEAM`, `PARTICIPANT` ở cùng chỗ.
 2. **`OWN`:** `employee` = hồ sơ của chính mình (`tenant_users.employee_id`); `department` = phòng ban mình đang thuộc. Người dùng chưa gắn nhân viên, hoặc nhân viên chưa có phòng ban: **rỗng** (đóng mặc định), không báo lỗi.
 3. **Endpoint áp dụng thử:** `GET /departments`, `GET /employees` thật, chỉ đọc, dùng `ListQuery` (10.4a) và `GuardedResource` (10.6), có OpenAPI; không làm phần ghi (Phase 2).
-4. **Scope chưa cài (`TEAM`, `PARTICIPANT`):** ném `UnsupportedDataScopeException` (HTTP 500, mã riêng); không trả rỗng âm thầm, không mở rộng quyền.
+4. **Scope chưa cài (`TEAM`, `PARTICIPANT`):** ném `UnsupportedDataScopeException` (HTTP 500, mã riêng); không trả rỗng âm thầm, không mở rộng quyền. *(Cập nhật 22/12/2026: `TEAM` cài ở P2-04, `PARTICIPANT` ở P3-01; exception đã xoá ở P3-01. Bảng không áp được scope thì rỗng kèm cảnh báo log, xem `docs/evidence/P3-01/index.md`.)*
 
 Tự xử lý: recursive CTE làm subquery gắn vào truy vấn Eloquent (không kéo id về PHP); ghi nhớ trong một request, không cache qua request (đổi phòng ban không bắn sự kiện RBAC); `tenant_users.employee_id` là nguồn sự thật, `employees.user_id` chỉ là liên kết ngược.
 

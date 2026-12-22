@@ -947,6 +947,113 @@ it('answers the team endpoints as documented', function () {
     expectDocumented('DELETE', $one, Http::send('DELETE', "{$base}/{$id}", $writer));
 })->group('contract');
 
+it('answers the project workspace endpoints as documented', function () {
+    $tenant = Fx::tenant();
+    $headers = fn ($user) => ['Authorization' => 'Bearer '.ScopeFixtures::token($user), 'X-Tenant-ID' => $tenant];
+    $writerUser = ScopeFixtures::person($tenant, null, array_fill_keys(['project_workspace.create', 'project_workspace.view', 'project_workspace.update', 'project_workspace.delete', 'project_workspace.manage_members'], 'TENANT'));
+    $writer = $headers($writerUser);
+    $viewerUser = ScopeFixtures::person($tenant, null, array_fill_keys(['project_workspace.view', 'project_workspace.update', 'project_workspace.delete', 'project_workspace.manage_members'], 'PARTICIPANT'));
+    $viewer = $headers($viewerUser);
+    $stranger = $headers(ScopeFixtures::person($tenant, null, []));
+    $anonymous = ['X-Tenant-ID' => $tenant];
+    $missing = '0198a1c2-0000-7000-8000-0000000000ff';
+    $base = '/api/v1/project-workspaces';
+    $one = '/api/v1/project-workspaces/{workspace_id}';
+    $members = '/api/v1/project-workspaces/{workspace_id}/members';
+    $member = '/api/v1/project-workspaces/{workspace_id}/members/{user}';
+    $tenantUser = fn ($user) => (string) Fx::db()->table('tenant_users')->where('tenant_id', $tenant)->where('user_id', $user->id)->value('id');
+    $newcomer = (string) User::factory()->create()->id;
+    Fx::membership($tenant, $newcomer);
+
+    // POST /project-workspaces
+    $body = ['code' => 'MOBILE', 'name' => 'Mobile apps'];
+    $created = Http::send('POST', $base, $writer, $body);
+    expectDocumented('POST', $base, $created);
+    expect(itemFields($created->json('data')))->toBe(OpenApiSpec::dataFields('POST', $base, 201));
+    expectDocumented('POST', $base, Http::send('POST', $base, $anonymous, $body));
+    expectDocumented('POST', $base, Http::send('POST', $base, $viewer, ['code' => 'OTHER', 'name' => 'X']));
+    expectDocumented('POST', $base, Http::send('POST', $base, $writer, $body));
+    expectDocumented('POST', $base, Http::send('POST', $base, $writer, ['name' => 'X']));
+    $id = (string) $created->json('data.id');
+    $owner = (string) $writerUser->id;
+    Fx::workspaceMember($tenant, $id, $tenantUser($viewerUser), 'VIEWER');
+
+    // GET /project-workspaces
+    $listed = Http::send('GET', $base, $writer);
+    expectDocumented('GET', $base, $listed);
+    // expectDocumented does not look inside a list, so the fields of a row are compared here
+    expect($listed->json('data'))->not->toBeEmpty()
+        ->and(itemFields($listed->json('data.0')))->toBe(OpenApiSpec::dataFields('GET', $base, 200));
+    expectDocumented('GET', $base, Http::send('GET', $base.'?sort=description', $writer));
+    expectDocumented('GET', $base, Http::send('GET', $base, $stranger));
+    expectDocumented('GET', $base, Http::send('GET', $base, $anonymous));
+
+    // GET /project-workspaces/{workspace}
+    $shown = Http::send('GET', "{$base}/{$id}", $viewer);
+    expectDocumented('GET', $one, $shown);
+    expect(itemFields($shown->json('data')))->toBe(OpenApiSpec::dataFields('GET', $one, 200));
+    expectDocumented('GET', $one, Http::send('GET', "{$base}/{$id}", $anonymous));
+    expectDocumented('GET', $one, Http::send('GET', "{$base}/{$id}", $stranger));
+    expectDocumented('GET', $one, Http::send('GET', "{$base}/{$missing}", $writer));
+
+    // PATCH /project-workspaces/{workspace}
+    $changed = Http::send('PATCH', "{$base}/{$id}", $writer, ['code' => 'MOBILE-APPS']);
+    expectDocumented('PATCH', $one, $changed);
+    expect(itemFields($changed->json('data')))->toBe(OpenApiSpec::dataFields('PATCH', $one, 200));
+    expectDocumented('PATCH', $one, Http::send('PATCH', "{$base}/{$id}", $anonymous, ['name' => 'X']));
+    expectDocumented('PATCH', $one, Http::send('PATCH', "{$base}/{$id}", $viewer, ['name' => 'X'])); // VIEWER, not OWNER
+    expectDocumented('PATCH', $one, Http::send('PATCH', "{$base}/{$missing}", $writer, ['name' => 'X']));
+    Fx::workspace($tenant, 'TAKEN');
+    expectDocumented('PATCH', $one, Http::send('PATCH', "{$base}/{$id}", $writer, ['code' => 'TAKEN']));
+    expectDocumented('PATCH', $one, Http::send('PATCH', "{$base}/{$id}", $writer, []));
+
+    // POST /project-workspaces/{workspace}/members
+    $add = ['user_id' => $newcomer, 'role' => 'MEMBER'];
+    $added = Http::send('POST', "{$base}/{$id}/members", $writer, $add);
+    expectDocumented('POST', $members, $added);
+    expect(itemFields($added->json('data')))->toBe(OpenApiSpec::dataFields('POST', $members, 201));
+    expectDocumented('POST', $members, Http::send('POST', "{$base}/{$id}/members", $anonymous, $add));
+    expectDocumented('POST', $members, Http::send('POST', "{$base}/{$id}/members", $viewer, $add));
+    expectDocumented('POST', $members, Http::send('POST', "{$base}/{$missing}/members", $writer, $add));
+    expectDocumented('POST', $members, Http::send('POST', "{$base}/{$id}/members", $writer, $add));
+    expectDocumented('POST', $members, Http::send('POST', "{$base}/{$id}/members", $writer, ['user_id' => $missing, 'role' => 'MEMBER']));
+    expectDocumented('POST', $members, Http::send('POST', "{$base}/{$id}/members", $writer, ['user_id' => $newcomer, 'role' => 'ADMIN']));
+
+    // GET /project-workspaces/{workspace}/members
+    $people = Http::send('GET', "{$base}/{$id}/members", $viewer);
+    expectDocumented('GET', $members, $people);
+    expect($people->json('data'))->not->toBeEmpty()
+        ->and(itemFields($people->json('data.0')))->toBe(OpenApiSpec::dataFields('GET', $members, 200));
+    expectDocumented('GET', $members, Http::send('GET', "{$base}/{$id}/members", $anonymous));
+    expectDocumented('GET', $members, Http::send('GET', "{$base}/{$id}/members", $stranger));
+    expectDocumented('GET', $members, Http::send('GET', "{$base}/{$missing}/members", $writer));
+    expectDocumented('GET', $members, Http::send('GET', "{$base}/{$id}/members?sort=user_id", $writer));
+
+    // PATCH /project-workspaces/{workspace}/members/{user}
+    $roled = Http::send('PATCH', "{$base}/{$id}/members/{$newcomer}", $writer, ['role' => 'VIEWER']);
+    expectDocumented('PATCH', $member, $roled);
+    expect(itemFields($roled->json('data')))->toBe(OpenApiSpec::dataFields('PATCH', $member, 200));
+    expectDocumented('PATCH', $member, Http::send('PATCH', "{$base}/{$id}/members/{$newcomer}", $anonymous, ['role' => 'MEMBER']));
+    expectDocumented('PATCH', $member, Http::send('PATCH', "{$base}/{$id}/members/{$newcomer}", $viewer, ['role' => 'MEMBER']));
+    expectDocumented('PATCH', $member, Http::send('PATCH', "{$base}/{$id}/members/{$missing}", $writer, ['role' => 'MEMBER']));
+    expectDocumented('PATCH', $member, Http::send('PATCH', "{$base}/{$id}/members/{$owner}", $writer, ['role' => 'MEMBER'])); // the last owner
+    expectDocumented('PATCH', $member, Http::send('PATCH', "{$base}/{$id}/members/{$newcomer}", $writer, ['role' => 'BOSS']));
+
+    // DELETE /project-workspaces/{workspace}/members/{user}
+    $in = "{$base}/{$id}/members/{$newcomer}";
+    expectDocumented('DELETE', $member, Http::send('DELETE', $in, $anonymous));
+    expectDocumented('DELETE', $member, Http::send('DELETE', $in, $viewer));
+    expectDocumented('DELETE', $member, Http::send('DELETE', "{$base}/{$id}/members/{$missing}", $writer));
+    expectDocumented('DELETE', $member, Http::send('DELETE', "{$base}/{$id}/members/{$owner}", $writer)); // the last owner
+    expectDocumented('DELETE', $member, Http::send('DELETE', $in, $writer));
+
+    // DELETE /project-workspaces/{workspace}
+    expectDocumented('DELETE', $one, Http::send('DELETE', "{$base}/{$id}", $anonymous));
+    expectDocumented('DELETE', $one, Http::send('DELETE', "{$base}/{$id}", $viewer));
+    expectDocumented('DELETE', $one, Http::send('DELETE', "{$base}/{$missing}", $writer));
+    expectDocumented('DELETE', $one, Http::send('DELETE', "{$base}/{$id}", $writer));
+})->group('contract');
+
 it('documents the department that still has a team as a conflict', function () {
     $world = ScopeFixtures::world();
     $tenant = $world['tenant'];

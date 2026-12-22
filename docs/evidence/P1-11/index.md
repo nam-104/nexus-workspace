@@ -133,4 +133,4 @@ Bảng Data Scope ở `nexus_workspace_architecture.md` mục 5 khớp ở `DEPA
 
 - ~~CI (số test phải là 810)~~: đã xanh ở ee55394, 810 test.
 - Đo trên dữ liệu thật và staging (chỉ có số đo máy dev ở 11.3).
-- Nhiều phòng ban cho một người, `TEAM`, `PARTICIPANT`: chưa có trong schema (Phase 2, 3).
+- Nhiều phòng ban cho một người, `TEAM`, `PARTICIPANT`: chưa có trong schema (Phase 2, 3). *(Cập nhật 22/12/2026: `TEAM` cài ở P2-04, `PARTICIPANT` ở P3-01, và `UnsupportedDataScopeException` đã xoá.)*

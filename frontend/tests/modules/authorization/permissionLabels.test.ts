@@ -47,7 +47,7 @@ describe('permission labels', () => {
   })
 
   it('names the reaches a permission can have today, including none', () => {
-    // PARTICIPANT has none yet: no permission offers it until Phase 3.
-    expect(Object.keys(vi.scopes).sort()).toEqual(['DEPARTMENT', 'OWN', 'TEAM', 'TENANT', 'none'])
+    // All five of DATA_SCOPES: PARTICIPANT is offered by project_workspace.* since P3-01.
+    expect(Object.keys(vi.scopes).sort()).toEqual(['DEPARTMENT', 'OWN', 'PARTICIPANT', 'TEAM', 'TENANT', 'none'])
   })
 })

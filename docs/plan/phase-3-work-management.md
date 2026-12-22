@@ -6,7 +6,7 @@ Mục tiêu: workspace, project, task, Kanban, sprint, thảo luận, activity l
 
 | Task | Tên | Phụ thuộc | Trạng thái | Bằng chứng |
 | :-: | :--- | :--- | :-: | :--- |
-| P3-01 | Workspace và thành viên (scope `PARTICIPANT`) | Gate P2 | Chưa làm | |
+| P3-01 | Workspace và thành viên (scope `PARTICIPANT`) | Gate P2 | Xong local, chờ CI | [bằng chứng](../evidence/P3-01/index.md) |
 | P3-02 | Project | P3-01 | Chưa làm | |
 | P3-03 | Task | P3-02 | Chưa làm | |
 | P3-04 | API Kanban (cột, sắp xếp, di chuyển) | P3-03 | Chưa làm | |
@@ -24,12 +24,13 @@ Mục tiêu: workspace, project, task, Kanban, sprint, thảo luận, activity l
 
 ---
 
-### P3-01 · Workspace và thành viên (scope `PARTICIPANT`) — `Chưa làm`
+### P3-01 · Workspace và thành viên (scope `PARTICIPANT`) — `Xong local, chờ CI`
 - **Phụ thuộc:** Gate Phase 2.
 - **Việc làm:** bảng `workspaces` và `workspace_members` (composite FK tới `tenant_users`/`employees`); CRUD; vai trò trong workspace (owner/member/viewer); cài scope `PARTICIPANT` trong `DataScopeEvaluator`; permission `workspace.*`.
 - **Kiểm tra task:** thêm/gỡ thành viên; scope `PARTICIPANT` chỉ thấy bản ghi trong workspace mình là thành viên; gỡ thành viên thì mất quyền ngay; không thêm thành viên không thuộc tenant.
 - **Kiểm tra chéo:** `scope` bao phủ đủ 5 scope; hợp scope `PARTICIPANT` với `TEAM`/`DEPARTMENT`; test "chưa hỗ trợ `PARTICIPANT`" ở P1-11 cập nhật; `rls`, `tenant`.
 - **Xong khi:** thẻ `scope` xanh cho đủ 5 scope.
+- **Tình trạng (22/12/2026):** bốn bước làm xong trên nhánh `feature/p3-01-workspaces`, chờ CI. Điểm lệch so với mô tả trên (user đã duyệt): thành viên nối tới `tenant_users` (cột `tenant_user_id`), không tới `employees`; quyền tên `project_workspace.*` vì `workspace.view/update` đã là quyền hồ sơ tenant; API ở `/api/v1/project-workspaces` vì `GET /api/v1/workspaces` đã liệt kê các tenant của người đăng nhập; bảng và module vẫn tên `workspaces` / `Project`. Chi tiết, giới hạn và bảng làm hỏng có chủ đích ở [bằng chứng](../evidence/P3-01/index.md).
 
 ### P3-02 · Project — `Chưa làm`
 - **Phụ thuộc:** P3-01.

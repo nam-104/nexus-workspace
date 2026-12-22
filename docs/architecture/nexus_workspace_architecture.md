@@ -109,7 +109,7 @@ Permissions are atomic (e.g., `task.view`, `employee.update`) combined with **5 
 - **Phase 1 (Core)**: Tenant Resolver, Auth, RBAC + Data Scope (`PARTICIPANT` included), RLS setup, Tenant-aware Cache/Queue.
 - **Phase 2 (Org)**: Department tree, Employee profiles, TenantUser lifecycle.
 - **Phase 3 (MVP Target)**: Project, Workspace, Task, Kanban, Discussion & Activity logs.
-- **Lưu ý scope**: `TEAM` đã có bảng `teams`/`team_members` và đã cài ở Phase 2 (P2-04). `PARTICIPANT` (cần project/workspace members) chưa có bảng; bổ sung ở Phase 3.
+- **Lưu ý scope**: `TEAM` đã có bảng `teams`/`team_members` và đã cài ở Phase 2 (P2-04). `PARTICIPANT` đã cài ở Phase 3 (P3-01): người dùng chạm tới các workspace dự án (`workspaces`) mà họ là thành viên còn hoạt động (`workspace_members`, nối qua `tenant_users`, chỉ tính membership `ACTIVE` chưa xoá mềm và workspace chưa xoá); bảng không có cột workspace thì `PARTICIPANT` cho tập rỗng kèm cảnh báo log. Project (P3-02) và task (P3-03) sẽ cắm vào cùng cột workspace.
 - **Phase 4 - 7**: Attendance, Subscriptions & Billing, Payroll, Deployment Optimization.
 
 ---

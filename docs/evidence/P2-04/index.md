@@ -67,4 +67,4 @@ Phép "FK đơn" của bước 4.1 lần đầu viết sai cú pháp (migration 
 
 - Không còn việc trong phạm vi P2-04 (CI `main` run 46837167349 xanh, task đã đóng).
 - Giao diện quản lý team và danh sách thành viên có tên (P2-10).
-- `PARTICIPANT` chờ Phase 3.
+- `PARTICIPANT` chờ Phase 3. *(Cập nhật 22/12/2026: cài ở P3-01, `UnsupportedDataScopeException` đã xoá.)*

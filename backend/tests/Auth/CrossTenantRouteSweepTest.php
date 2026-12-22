@@ -12,7 +12,7 @@ use Tests\Support\ScopeFixtures;
 // so a new route with a resource parameter fails here until it is given a case.
 
 /** Tables holding a workspace's data that these routes can touch. */
-const SWEEP_TABLES = ['roles', 'role_permissions', 'user_roles', 'tenant_users', 'personal_access_tokens', 'departments', 'positions', 'employees', 'teams', 'team_members', 'invitations', 'invitation_roles', 'import_jobs'];
+const SWEEP_TABLES = ['roles', 'role_permissions', 'user_roles', 'tenant_users', 'personal_access_tokens', 'departments', 'positions', 'employees', 'teams', 'team_members', 'invitations', 'invitation_roles', 'import_jobs', 'workspaces', 'workspace_members'];
 
 /**
  * Two workspaces: the caller owns the first, and the second has one of everything a route can name.
@@ -34,6 +34,8 @@ function sweepWorld(): array
     $otherTeam = Fx::team($other, $otherDepartment, 'Sweep team');
     $otherInvitation = Fx::invitation($other, Fx::membership($other, Fx::user(), 'INVITED'), 'sweep@example.test');
     Fx::teamMember($other, $otherTeam, $otherEmployee);
+    $otherWorkspace = Fx::workspace($other, 'SWEEP');
+    Fx::workspaceMember($other, $otherWorkspace, (string) Fx::db()->table('tenant_users')->where('tenant_id', $other)->where('user_id', $member->id)->value('id'), 'OWNER');
     $device = (string) Http::send('POST', '/api/v1/auth/tokens', [], ['email' => $member->email, 'password' => 'password', 'device_name' => 'phone'])->json('data.token');
 
     return [
@@ -51,6 +53,7 @@ function sweepWorld(): array
             'user' => (string) $member->id,
             'integration-token' => Fx::integrationToken($other),
             'device-token' => explode('|', $device)[0],
+            'workspace' => $otherWorkspace,
         ],
     ];
 }
@@ -63,7 +66,7 @@ function sweepWorld(): array
  */
 function sweepPlaceholderIds(): array
 {
-    return array_fill_keys(['role', 'department', 'position', 'employee', 'team', 'invitation', 'import', 'user', 'integration-token', 'device-token'], 'x');
+    return array_fill_keys(['role', 'department', 'position', 'employee', 'team', 'invitation', 'import', 'user', 'integration-token', 'device-token', 'workspace'], 'x');
 }
 
 /**
@@ -105,6 +108,13 @@ function sweepCases(array $ids): array
         'POST api/v1/members/{user}/reactivate' => ["/api/v1/members/{$ids['user']}/reactivate", []],
         'DELETE api/v1/integration-tokens/{token}' => ["/api/v1/integration-tokens/{$ids['integration-token']}", []],
         'DELETE api/v1/auth/tokens/{token}' => ["/api/v1/auth/tokens/{$ids['device-token']}", []],
+        'GET api/v1/project-workspaces/{workspace}' => ["/api/v1/project-workspaces/{$ids['workspace']}", []],
+        'PATCH api/v1/project-workspaces/{workspace}' => ["/api/v1/project-workspaces/{$ids['workspace']}", ['name' => 'Renamed']],
+        'DELETE api/v1/project-workspaces/{workspace}' => ["/api/v1/project-workspaces/{$ids['workspace']}", []],
+        'GET api/v1/project-workspaces/{workspace}/members' => ["/api/v1/project-workspaces/{$ids['workspace']}/members", []],
+        'POST api/v1/project-workspaces/{workspace}/members' => ["/api/v1/project-workspaces/{$ids['workspace']}/members", ['user_id' => $ids['user'], 'role' => 'MEMBER']],
+        'PATCH api/v1/project-workspaces/{workspace}/members/{user}' => ["/api/v1/project-workspaces/{$ids['workspace']}/members/{$ids['user']}", ['role' => 'VIEWER']],
+        'DELETE api/v1/project-workspaces/{workspace}/members/{user}' => ["/api/v1/project-workspaces/{$ids['workspace']}/members/{$ids['user']}", []],
     ];
 }
 

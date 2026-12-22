@@ -724,6 +724,7 @@
   "scopes": {
     "none": "Không có",
     "OWN": "Của chính mình",
+    "PARTICIPANT": "Trong không gian dự án mình tham gia",
     "TEAM": "Trong nhóm của mình",
     "DEPARTMENT": "Trong phòng ban",
     "TENANT": "Toàn không gian"
