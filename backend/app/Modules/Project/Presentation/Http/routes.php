@@ -1,5 +1,6 @@
 <?php
 
+use App\Modules\Project\Presentation\Http\Controllers\ProjectController;
 use App\Modules\Project\Presentation\Http\Controllers\WorkspaceController;
 use Illuminate\Support\Facades\Route;
 
@@ -17,4 +18,17 @@ Route::middleware(['auth:sanctum', 'human', 'tenant'])->prefix('project-workspac
     Route::post('{workspace}/members', [WorkspaceController::class, 'addMember'])->middleware('permission:project_workspace.manage_members')->whereUuid('workspace');
     Route::patch('{workspace}/members/{user}', [WorkspaceController::class, 'updateMember'])->middleware('permission:project_workspace.manage_members')->whereUuid(['workspace', 'user']);
     Route::delete('{workspace}/members/{user}', [WorkspaceController::class, 'removeMember'])->middleware('permission:project_workspace.manage_members')->whereUuid(['workspace', 'user']);
+});
+
+// Projects of the tenant named by X-Tenant-ID: people only; the project.* scope and the role in the project or its
+// workspace decide which ones. The status, archiving and restoring change the project, so they ask project.update.
+Route::middleware(['auth:sanctum', 'human', 'tenant'])->prefix('projects')->group(function () {
+    Route::get('/', [ProjectController::class, 'index'])->middleware('permission:project.view');
+    Route::post('/', [ProjectController::class, 'store'])->middleware('permission:project.create');
+    Route::get('{project}', [ProjectController::class, 'show'])->middleware('permission:project.view')->whereUuid('project');
+    Route::patch('{project}', [ProjectController::class, 'update'])->middleware('permission:project.update')->whereUuid('project');
+    Route::delete('{project}', [ProjectController::class, 'destroy'])->middleware('permission:project.delete')->whereUuid('project');
+    Route::post('{project}/status', [ProjectController::class, 'changeStatus'])->middleware('permission:project.update')->whereUuid('project');
+    Route::post('{project}/archive', [ProjectController::class, 'archive'])->middleware('permission:project.update')->whereUuid('project');
+    Route::post('{project}/restore', [ProjectController::class, 'restore'])->middleware('permission:project.update')->whereUuid('project');
 });
