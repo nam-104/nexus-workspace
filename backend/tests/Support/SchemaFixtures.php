@@ -95,6 +95,38 @@ final class SchemaFixtures
         self::db()->table('project_members')->insert(['tenant_id' => $tenantId, 'project_id' => $projectId, 'tenant_user_id' => $tenantUserId, 'role' => $role]);
     }
 
+    /**
+     * A task of the project, numbered after the highest number of the project (the fixture does not touch
+     * projects.next_task_number, which the API keeps); code is "<project code>-<number>".
+     *
+     * @param  array<string, mixed>  $columns  status, priority, parent_task_id, assignee_tenant_user_id, created_by, ...
+     */
+    public static function task(string $tenantId, string $projectId, array $columns = []): string
+    {
+        $id = (string) Str::uuid();
+        $number = $columns['number'] ?? ((int) self::db()->table('tasks')->where('tenant_id', $tenantId)->where('project_id', $projectId)->max('number')) + 1;
+        $code = self::db()->table('projects')->where('id', $projectId)->value('code');
+        self::db()->table('tasks')->insert([
+            'id' => $id, 'tenant_id' => $tenantId, 'project_id' => $projectId, 'number' => $number,
+            'code' => ($code ?? 'X').'-'.$number, 'title' => 'Task '.$number, ...$columns,
+        ]);
+
+        return $id;
+    }
+
+    public static function projectLabel(string $tenantId, string $projectId, string $name = 'bug', string $color = '#D93F0B'): string
+    {
+        $id = (string) Str::uuid();
+        self::db()->table('project_labels')->insert(['id' => $id, 'tenant_id' => $tenantId, 'project_id' => $projectId, 'name' => $name, 'color' => $color]);
+
+        return $id;
+    }
+
+    public static function taskLabel(string $tenantId, string $projectId, string $taskId, string $labelId): void
+    {
+        self::db()->table('task_labels')->insert(['tenant_id' => $tenantId, 'project_id' => $projectId, 'task_id' => $taskId, 'label_id' => $labelId]);
+    }
+
     public static function employee(string $tenantId, string $code = 'E-1', ?string $departmentId = null, ?string $positionId = null): string
     {
         $id = (string) Str::uuid();

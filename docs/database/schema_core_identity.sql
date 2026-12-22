@@ -294,6 +294,77 @@ CREATE TABLE project_members (
 );
 CREATE INDEX idx_project_members_tenant_member ON project_members (tenant_id, tenant_user_id);
 
+-- 9d. TASKS (P3-03): each in one project, numbered in it (projects.next_task_number, taken under the project's row lock,
+-- never given again); code is "<project code>-<number>", kept for search, and only the number is unique (per project).
+-- A subtask is in the project of its parent (the foreign key names the project); one level only is the API's rule. The
+-- assignee is a tenant membership, cleared alone when that row goes. task_labels carries the project, so a task gets
+-- labels of its own project only. Tasks are soft-deleted; labels and task_labels are hard-deleted.
+ALTER TABLE projects ADD COLUMN next_task_number INTEGER NOT NULL DEFAULT 1;
+ALTER TABLE projects ADD CONSTRAINT chk_projects_next_task_number CHECK (next_task_number > 0);
+
+CREATE TABLE tasks (
+    id UUID PRIMARY KEY DEFAULT uuidv7(),
+    tenant_id UUID NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+    project_id UUID NOT NULL,
+    parent_task_id UUID,
+    number INTEGER NOT NULL,
+    code VARCHAR(70) NOT NULL,
+    title VARCHAR(255) NOT NULL,
+    description TEXT,
+    status VARCHAR(20) NOT NULL DEFAULT 'TODO',
+    priority VARCHAR(20) NOT NULL DEFAULT 'MEDIUM',
+    due_date DATE,
+    assignee_tenant_user_id UUID,
+    created_by UUID REFERENCES users(id) ON DELETE SET NULL,
+    created_at TIMESTAMP(6) WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP(6) WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    deleted_at TIMESTAMP(6) WITH TIME ZONE,
+    CONSTRAINT uq_tasks_tenant_id_id UNIQUE (tenant_id, id),
+    CONSTRAINT uq_tasks_tenant_project_id UNIQUE (tenant_id, project_id, id),
+    CONSTRAINT uq_tasks_number UNIQUE (tenant_id, project_id, number),
+    CONSTRAINT fk_tasks_project FOREIGN KEY (tenant_id, project_id) REFERENCES projects(tenant_id, id) ON DELETE CASCADE,
+    CONSTRAINT fk_tasks_parent FOREIGN KEY (tenant_id, project_id, parent_task_id) REFERENCES tasks(tenant_id, project_id, id),
+    CONSTRAINT fk_tasks_assignee FOREIGN KEY (tenant_id, assignee_tenant_user_id) REFERENCES tenant_users(tenant_id, id) ON DELETE SET NULL (assignee_tenant_user_id),
+    CONSTRAINT chk_tasks_status CHECK (status IN ('TODO', 'IN_PROGRESS', 'IN_REVIEW', 'DONE', 'CANCELLED')),
+    CONSTRAINT chk_tasks_priority CHECK (priority IN ('LOW', 'MEDIUM', 'HIGH', 'URGENT')),
+    CONSTRAINT chk_tasks_number CHECK (number > 0),
+    CONSTRAINT chk_tasks_not_own_parent CHECK (parent_task_id IS NULL OR parent_task_id <> id)
+);
+CREATE INDEX idx_tasks_tenant_project_status ON tasks (tenant_id, project_id, status);
+CREATE INDEX idx_tasks_parent ON tasks (tenant_id, project_id, parent_task_id);
+CREATE INDEX idx_tasks_tenant_assignee ON tasks (tenant_id, assignee_tenant_user_id);
+CREATE INDEX idx_tasks_created_by ON tasks (created_by);
+CREATE INDEX idx_tasks_title_trgm ON tasks USING gin (title gin_trgm_ops);
+CREATE INDEX idx_tasks_code_trgm ON tasks USING gin (code gin_trgm_ops);
+
+CREATE TABLE project_labels (
+    id UUID PRIMARY KEY DEFAULT uuidv7(),
+    tenant_id UUID NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+    project_id UUID NOT NULL,
+    name VARCHAR(50) NOT NULL,
+    color VARCHAR(7) NOT NULL,
+    created_at TIMESTAMP(6) WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP(6) WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT uq_project_labels_tenant_id_id UNIQUE (tenant_id, id),
+    CONSTRAINT uq_project_labels_tenant_project_id UNIQUE (tenant_id, project_id, id),
+    CONSTRAINT fk_project_labels_project FOREIGN KEY (tenant_id, project_id) REFERENCES projects(tenant_id, id) ON DELETE CASCADE,
+    CONSTRAINT chk_project_labels_color CHECK (color ~ '^#[0-9A-F]{6}$')
+);
+CREATE UNIQUE INDEX uq_project_labels_name ON project_labels (tenant_id, project_id, lower(name));
+
+CREATE TABLE task_labels (
+    tenant_id UUID NOT NULL,
+    project_id UUID NOT NULL,
+    task_id UUID NOT NULL,
+    label_id UUID NOT NULL,
+    created_at TIMESTAMP(6) WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (tenant_id, task_id, label_id),
+    CONSTRAINT fk_task_labels_task FOREIGN KEY (tenant_id, project_id, task_id) REFERENCES tasks(tenant_id, project_id, id) ON DELETE CASCADE,
+    CONSTRAINT fk_task_labels_label FOREIGN KEY (tenant_id, project_id, label_id) REFERENCES project_labels(tenant_id, project_id, id) ON DELETE CASCADE
+);
+CREATE INDEX idx_task_labels_label ON task_labels (tenant_id, project_id, label_id);
+CREATE INDEX idx_task_labels_task ON task_labels (tenant_id, project_id, task_id);
+
 -- 9b. INVITATIONS (P2-05): one per invited member, open until accepted or revoked; only the SHA-256 of the token is kept.
 -- The roles to give are written to user_roles when the invitation is accepted.
 CREATE TABLE invitations (
@@ -393,6 +464,15 @@ ALTER TABLE projects FORCE ROW LEVEL SECURITY;
 ALTER TABLE project_members ENABLE ROW LEVEL SECURITY;
 ALTER TABLE project_members FORCE ROW LEVEL SECURITY;
 
+ALTER TABLE tasks ENABLE ROW LEVEL SECURITY;
+ALTER TABLE tasks FORCE ROW LEVEL SECURITY;
+
+ALTER TABLE project_labels ENABLE ROW LEVEL SECURITY;
+ALTER TABLE project_labels FORCE ROW LEVEL SECURITY;
+
+ALTER TABLE task_labels ENABLE ROW LEVEL SECURITY;
+ALTER TABLE task_labels FORCE ROW LEVEL SECURITY;
+
 ALTER TABLE tenant_users ENABLE ROW LEVEL SECURITY;
 ALTER TABLE tenant_users FORCE ROW LEVEL SECURITY;
 
@@ -440,6 +520,15 @@ CREATE POLICY tenant_isolation_projects ON projects
     USING (tenant_id = NULLIF(current_setting('app.current_tenant_id', true), '')::uuid);
 
 CREATE POLICY tenant_isolation_project_members ON project_members
+    USING (tenant_id = NULLIF(current_setting('app.current_tenant_id', true), '')::uuid);
+
+CREATE POLICY tenant_isolation_tasks ON tasks
+    USING (tenant_id = NULLIF(current_setting('app.current_tenant_id', true), '')::uuid);
+
+CREATE POLICY tenant_isolation_project_labels ON project_labels
+    USING (tenant_id = NULLIF(current_setting('app.current_tenant_id', true), '')::uuid);
+
+CREATE POLICY tenant_isolation_task_labels ON task_labels
     USING (tenant_id = NULLIF(current_setting('app.current_tenant_id', true), '')::uuid);
 
 CREATE POLICY tenant_isolation_tenant_users ON tenant_users

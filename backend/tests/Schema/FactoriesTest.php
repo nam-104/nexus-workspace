@@ -6,7 +6,9 @@ use App\Modules\HRM\Infrastructure\Persistence\Models\Employee;
 use App\Modules\Identity\Infrastructure\Persistence\Models\User;
 use App\Modules\Organization\Infrastructure\Persistence\Models\Department;
 use App\Modules\Project\Infrastructure\Persistence\Models\Project;
+use App\Modules\Project\Infrastructure\Persistence\Models\ProjectLabel;
 use App\Modules\Project\Infrastructure\Persistence\Models\ProjectMember;
+use App\Modules\Project\Infrastructure\Persistence\Models\Task;
 use App\Modules\Project\Infrastructure\Persistence\Models\Workspace;
 use App\Modules\Project\Infrastructure\Persistence\Models\WorkspaceMember;
 use App\Modules\Tenant\Infrastructure\Persistence\Models\Tenant;
@@ -90,6 +92,36 @@ it('builds projects in every status and their members in one tenant without viol
         ->and($db->table('projects')->where('tenant_id', $tenant->id)->distinct()->count('status'))->toBe(5)
         ->and($db->table('project_members')->where('tenant_id', $tenant->id)->count())->toBe(4)
         ->and($db->table('projects')->where('tenant_id', '!=', $tenant->id)->count())->toBe(0);
+})->group('db');
+
+it('builds tasks, subtasks and labels of a project without violating any constraint', function () {
+    $tenant = Tenant::factory()->create();
+    $creator = User::factory()->create();
+
+    app(TenantContext::class)->run($tenant->id, function () use ($creator) {
+        $project = Project::factory()->create(['code' => 'MOB']);
+        $member = TenantUser::factory()->create();
+        $parent = Task::factory()->createdBy($creator)->assignedTo($member->id)->create(['project_id' => $project->id]);
+        $child = Task::factory()->subtaskOf($parent)->create();
+        Task::factory()->count(20)->create(['project_id' => $project->id]);
+        // Without a project given, one is made in the same tenant.
+        Task::factory()->create();
+        $label = ProjectLabel::factory()->create(['project_id' => $project->id]);
+        ProjectLabel::factory()->count(5)->create(['project_id' => $project->id]);
+
+        expect($parent->code)->toBe('MOB-1')
+            ->and($child->refresh()->number)->toBe(2)
+            ->and($child->parent_task_id)->toBe($parent->id)
+            ->and($parent->refresh()->status)->toBe('TODO')
+            ->and($parent->assignee_tenant_user_id)->toBe($member->id)
+            ->and($label->color)->toMatch('/^#[0-9A-F]{6}$/')
+            ->and($project->refresh()->next_task_number)->toBe(23);
+    });
+
+    $db = Fx::db();
+    expect($db->table('tasks')->where('tenant_id', $tenant->id)->count())->toBe(23)
+        ->and($db->table('tasks')->where('tenant_id', $tenant->id)->where('code', 'MOB-22')->exists())->toBeTrue()
+        ->and($db->table('project_labels')->where('tenant_id', $tenant->id)->count())->toBe(6);
 })->group('db');
 
 it('generates unique business keys so many records can be created together', function () {

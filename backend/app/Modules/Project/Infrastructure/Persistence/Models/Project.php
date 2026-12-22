@@ -23,6 +23,7 @@ use Illuminate\Support\Carbon;
  * @property string|null $description
  * @property string $status
  * @property string|null $status_before_archive
+ * @property int $next_task_number the number the next task of the project takes (never given twice)
  * @property string|null $created_by
  * @property Carbon $created_at
  * @property Carbon $updated_at
@@ -39,6 +40,8 @@ class Project extends Model implements ScopedRecord
 
     /** The status, what it goes back to and the creator are set by the use cases, never from input. */
     protected $fillable = ['workspace_id', 'code', 'name', 'description'];
+
+    protected $casts = ['next_task_number' => 'integer'];
 
     public function scopeEmployeeId(): ?string
     {

@@ -76,6 +76,51 @@ it('rejects a reference to another tenant on every composite foreign key', funct
         fn (string $a, string $b) => Fx::projectMember($b, Fx::project($b, Fx::workspace($b)), Fx::membership($a, Fx::user())),
         fn (string $a) => Fx::projectMember($a, Fx::project($a, Fx::workspace($a)), Fx::membership($a, Fx::user())),
     ],
+    'tasks.project_id' => [
+        'tasks.project_id',
+        fn (string $a, string $b) => Fx::task($b, Fx::project($a, Fx::workspace($a))),
+        fn (string $a) => Fx::task($a, Fx::project($a, Fx::workspace($a))),
+    ],
+    'tasks.parent_task_id' => [
+        'tasks.parent_task_id',
+        fn (string $a, string $b) => Fx::task($b, Fx::project($b, Fx::workspace($b)), ['parent_task_id' => Fx::task($a, Fx::project($a, Fx::workspace($a)))]),
+        function (string $a) {
+            $project = Fx::project($a, Fx::workspace($a));
+            Fx::task($a, $project, ['parent_task_id' => Fx::task($a, $project)]);
+        },
+    ],
+    'tasks.assignee_tenant_user_id' => [
+        'tasks.assignee_tenant_user_id',
+        fn (string $a, string $b) => Fx::task($b, Fx::project($b, Fx::workspace($b)), ['assignee_tenant_user_id' => Fx::membership($a, Fx::user())]),
+        fn (string $a) => Fx::task($a, Fx::project($a, Fx::workspace($a)), ['assignee_tenant_user_id' => Fx::membership($a, Fx::user())]),
+    ],
+    'project_labels.project_id' => [
+        'project_labels.project_id',
+        fn (string $a, string $b) => Fx::projectLabel($b, Fx::project($a, Fx::workspace($a))),
+        fn (string $a) => Fx::projectLabel($a, Fx::project($a, Fx::workspace($a))),
+    ],
+    'task_labels.task_id' => [
+        'task_labels.task_id',
+        function (string $a, string $b) {
+            $mine = Fx::project($b, Fx::workspace($b));
+            Fx::taskLabel($b, $mine, Fx::task($a, Fx::project($a, Fx::workspace($a))), Fx::projectLabel($b, $mine));
+        },
+        function (string $a) {
+            $project = Fx::project($a, Fx::workspace($a));
+            Fx::taskLabel($a, $project, Fx::task($a, $project), Fx::projectLabel($a, $project));
+        },
+    ],
+    'task_labels.label_id' => [
+        'task_labels.label_id',
+        function (string $a, string $b) {
+            $mine = Fx::project($b, Fx::workspace($b));
+            Fx::taskLabel($b, $mine, Fx::task($b, $mine), Fx::projectLabel($a, Fx::project($a, Fx::workspace($a))));
+        },
+        function (string $a) {
+            $project = Fx::project($a, Fx::workspace($a));
+            Fx::taskLabel($a, $project, Fx::task($a, $project), Fx::projectLabel($a, $project));
+        },
+    ],
     'tenant_users.employee_id' => [
         'tenant_users.employee_id',
         fn (string $a, string $b) => Fx::membership($b, Fx::user(), 'ACTIVE', Fx::employee($a)),
@@ -289,6 +334,119 @@ it('removes the members with their project and with their tenant membership, and
     expect(Fx::db()->table('project_members')->count())->toBe(0);
 })->group('db');
 
+it('holds a subtask, and a label on a task, to the project of the task', function () {
+    $tenant = Fx::tenant();
+    $workspace = Fx::workspace($tenant);
+    $one = Fx::project($tenant, $workspace, 'ONE');
+    $two = Fx::project($tenant, $workspace, 'TWO');
+    $parent = Fx::task($tenant, $one);
+    $task = Fx::task($tenant, $two);
+
+    // A parent in another project of the same tenant: the foreign key names the project, so it fails.
+    expect(Fx::sqlState(fn () => Fx::task($tenant, $two, ['parent_task_id' => $parent])))->toBe(FOREIGN_KEY_VIOLATION)
+        ->and(Fx::sqlState(fn () => Fx::task($tenant, $one, ['parent_task_id' => $parent])))->toBeNull();
+
+    // A label of another project, or the right label filed under the wrong project.
+    $labelOfOne = Fx::projectLabel($tenant, $one);
+    expect(Fx::sqlState(fn () => Fx::taskLabel($tenant, $two, $task, $labelOfOne)))->toBe(FOREIGN_KEY_VIOLATION)
+        ->and(Fx::sqlState(fn () => Fx::taskLabel($tenant, $one, $task, $labelOfOne)))->toBe(FOREIGN_KEY_VIOLATION)
+        ->and(Fx::sqlState(fn () => Fx::taskLabel($tenant, $two, $task, Fx::projectLabel($tenant, $two))))->toBeNull();
+})->group('db');
+
+it('numbers tasks once in a project, refuses a task as its own parent, and keeps label names unique in a project', function () {
+    $tenant = Fx::tenant();
+    $workspace = Fx::workspace($tenant);
+    $one = Fx::project($tenant, $workspace, 'ONE');
+    $two = Fx::project($tenant, $workspace, 'TWO');
+
+    $first = Fx::task($tenant, $one, ['number' => 1]);
+    expect(Fx::sqlState(fn () => Fx::task($tenant, $one, ['number' => 1])))->toBe(UNIQUE_VIOLATION)
+        ->and(Fx::sqlState(fn () => Fx::task($tenant, $two, ['number' => 1])))->toBeNull();
+    // A soft-deleted task keeps its number: it is never given again.
+    Fx::db()->table('tasks')->where('id', $first)->update(['deleted_at' => now()]);
+    expect(Fx::sqlState(fn () => Fx::task($tenant, $one, ['number' => 1])))->toBe(UNIQUE_VIOLATION);
+
+    expect(Fx::sqlState(fn () => Fx::db()->table('tasks')->where('id', $first)->update(['parent_task_id' => $first])))->toBe(CHECK_VIOLATION);
+
+    Fx::projectLabel($tenant, $one, 'Bug');
+    expect(Fx::sqlState(fn () => Fx::projectLabel($tenant, $one, 'BUG')))->toBe(UNIQUE_VIOLATION)
+        ->and(Fx::sqlState(fn () => Fx::projectLabel($tenant, $two, 'bug')))->toBeNull();
+})->group('db');
+
+it('accepts only the statuses, priorities, numbers and colors it knows', function (Closure $write, ?string $state) {
+    $tenant = Fx::tenant();
+    $project = Fx::project($tenant, Fx::workspace($tenant));
+
+    expect(Fx::sqlState(fn () => $write($tenant, $project)))->toBe($state);
+})->with([
+    'each status' => [function (string $t, string $p) {
+        foreach (['TODO', 'IN_PROGRESS', 'IN_REVIEW', 'DONE', 'CANCELLED'] as $s) {
+            Fx::task($t, $p, ['status' => $s]);
+        }
+    }, null],
+    'each priority' => [function (string $t, string $p) {
+        foreach (['LOW', 'MEDIUM', 'HIGH', 'URGENT'] as $s) {
+            Fx::task($t, $p, ['priority' => $s]);
+        }
+    }, null],
+    'unknown status' => [fn (string $t, string $p) => Fx::task($t, $p, ['status' => 'ARCHIVED']), CHECK_VIOLATION],
+    'lower-case status' => [fn (string $t, string $p) => Fx::task($t, $p, ['status' => 'todo']), CHECK_VIOLATION],
+    'unknown priority' => [fn (string $t, string $p) => Fx::task($t, $p, ['priority' => 'CRITICAL']), CHECK_VIOLATION],
+    'number zero' => [fn (string $t, string $p) => Fx::task($t, $p, ['number' => 0]), CHECK_VIOLATION],
+    'upper-case color' => [fn (string $t, string $p) => Fx::projectLabel($t, $p, 'a', '#A1B2C3'), null],
+    'lower-case color' => [fn (string $t, string $p) => Fx::projectLabel($t, $p, 'a', '#a1b2c3'), CHECK_VIOLATION],
+    'color without #' => [fn (string $t, string $p) => Fx::projectLabel($t, $p, 'a', 'A1B2C3'), CHECK_VIOLATION],
+    'short color' => [fn (string $t, string $p) => Fx::projectLabel($t, $p, 'a', '#FFF'), CHECK_VIOLATION],
+    'next task number zero' => [fn (string $t, string $p) => Fx::db()->table('projects')->where('id', $p)->update(['next_task_number' => 0]), CHECK_VIOLATION],
+])->group('db');
+
+it('starts a task as TODO and MEDIUM, and a project at task number 1', function () {
+    $tenant = Fx::tenant();
+    $project = Fx::project($tenant, Fx::workspace($tenant));
+    $task = Fx::task($tenant, $project);
+
+    $row = Fx::db()->table('tasks')->where('id', $task)->sole();
+    expect($row->status)->toBe('TODO')
+        ->and($row->priority)->toBe('MEDIUM')
+        ->and($row->due_date)->toBeNull()
+        ->and((int) Fx::db()->table('projects')->where('id', $project)->value('next_task_number'))->toBe(1);
+})->group('db');
+
+it('clears only the assignee when their tenant membership goes, and keeps a parent that still has subtasks', function () {
+    $tenant = Fx::tenant();
+    $project = Fx::project($tenant, Fx::workspace($tenant));
+    $member = Fx::membership($tenant, Fx::user());
+    $parent = Fx::task($tenant, $project, ['assignee_tenant_user_id' => $member]);
+    $child = Fx::task($tenant, $project, ['parent_task_id' => $parent]);
+
+    Fx::db()->table('tenant_users')->where('id', $member)->delete();
+    $row = Fx::db()->table('tasks')->where('id', $parent)->sole();
+    expect($row->assignee_tenant_user_id)->toBeNull()->and($row->tenant_id)->toBe($tenant);
+
+    expect(Fx::sqlState(fn () => Fx::db()->table('tasks')->where('id', $parent)->delete()))->toBe(FOREIGN_KEY_VIOLATION);
+    Fx::db()->table('tasks')->where('id', $child)->delete();
+    expect(Fx::sqlState(fn () => Fx::db()->table('tasks')->where('id', $parent)->delete()))->toBeNull();
+})->group('db');
+
+it('removes the tasks, the labels and the labels on tasks with their project', function () {
+    $tenant = Fx::tenant();
+    $project = Fx::project($tenant, Fx::workspace($tenant));
+    $parent = Fx::task($tenant, $project);
+    $child = Fx::task($tenant, $project, ['parent_task_id' => $parent]);
+    $label = Fx::projectLabel($tenant, $project);
+    Fx::taskLabel($tenant, $project, $child, $label);
+
+    // A label that goes takes its place on tasks with it.
+    Fx::db()->table('project_labels')->where('id', $label)->delete();
+    expect(Fx::db()->table('task_labels')->count())->toBe(0);
+    Fx::taskLabel($tenant, $project, $child, Fx::projectLabel($tenant, $project));
+
+    Fx::db()->table('projects')->where('id', $project)->delete();
+    foreach (['tasks', 'project_labels', 'task_labels'] as $table) {
+        expect(Fx::db()->table($table)->where('tenant_id', $tenant)->count())->toBe(0, $table);
+    }
+})->group('db');
+
 it('refuses a team without a department', function () {
     expect(Fx::sqlState(fn () => Fx::db()->table('teams')->insert(['id' => (string) Str::uuid(), 'tenant_id' => Fx::tenant(), 'department_id' => null, 'name' => 'x'])))->toBe('23502');
 })->group('db');
@@ -366,11 +524,15 @@ it('removes a tenant together with everything it owns', function () {
     $member = Fx::membership($tenant, Fx::user());
     $workspace = Fx::workspace($tenant);
     Fx::workspaceMember($tenant, $workspace, $member, 'OWNER');
-    Fx::projectMember($tenant, Fx::project($tenant, $workspace), $member, 'MANAGER');
+    $project = Fx::project($tenant, $workspace);
+    Fx::projectMember($tenant, $project, $member, 'MANAGER');
+    $task = Fx::task($tenant, $project, ['assignee_tenant_user_id' => $member]);
+    Fx::task($tenant, $project, ['parent_task_id' => $task]);
+    Fx::taskLabel($tenant, $project, $task, Fx::projectLabel($tenant, $project));
 
     Fx::db()->table('tenants')->where('id', $tenant)->delete();
 
-    foreach (['departments', 'positions', 'employees', 'teams', 'team_members', 'roles', 'workspaces', 'workspace_members', 'projects', 'project_members'] as $table) {
+    foreach (['departments', 'positions', 'employees', 'teams', 'team_members', 'roles', 'workspaces', 'workspace_members', 'projects', 'project_members', 'tasks', 'project_labels', 'task_labels'] as $table) {
         expect(Fx::db()->table($table)->where('tenant_id', $tenant)->count())->toBe(0, $table);
     }
 })->group('db');
