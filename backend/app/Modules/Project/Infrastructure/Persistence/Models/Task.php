@@ -2,6 +2,7 @@
 
 namespace App\Modules\Project\Infrastructure\Persistence\Models;
 
+use App\Shared\Contracts\ScopedRecord;
 use App\Shared\MultiTenancy\Concerns\BelongsToTenant;
 use Database\Factories\TaskFactory;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
@@ -31,7 +32,7 @@ use Illuminate\Support\Carbon;
  * @property Carbon $updated_at
  * @property Carbon|null $deleted_at
  */
-class Task extends Model
+class Task extends Model implements ScopedRecord
 {
     /** @use HasFactory<TaskFactory> */
     use BelongsToTenant, HasFactory, HasUuids, SoftDeletes;
@@ -46,6 +47,37 @@ class Task extends Model
     protected $fillable = ['project_id', 'parent_task_id', 'title', 'description', 'status', 'priority', 'due_date'];
 
     protected $casts = ['due_date' => 'date', 'number' => 'integer'];
+
+    public function scopeEmployeeId(): ?string
+    {
+        return null;
+    }
+
+    public function scopeDepartmentId(): ?string
+    {
+        return null;
+    }
+
+    public function scopeTeamId(): ?string
+    {
+        return null;
+    }
+
+    public function scopeWorkspaceId(): ?string
+    {
+        return null;
+    }
+
+    public function scopeProjectId(): ?string
+    {
+        return $this->project_id;
+    }
+
+    /** OWN on a task: the person who made it, or the person it is given to. */
+    public function scopeOwners(): ?array
+    {
+        return ['user' => $this->created_by, 'membership' => $this->assignee_tenant_user_id];
+    }
 
     protected static function newFactory(): TaskFactory
     {

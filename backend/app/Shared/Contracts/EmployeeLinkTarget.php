@@ -45,4 +45,9 @@ final readonly class EmployeeLinkTarget implements ScopedRecord
     {
         return null;
     }
+
+    public function scopeOwners(): ?array
+    {
+        return null;
+    }
 }

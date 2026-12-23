@@ -77,6 +77,11 @@ class Department extends Model implements ScopedRecord
         return null;
     }
 
+    public function scopeOwners(): ?array
+    {
+        return null;
+    }
+
     protected static function newFactory(): DepartmentFactory
     {
         return DepartmentFactory::new();

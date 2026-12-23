@@ -59,6 +59,11 @@ class Workspace extends Model implements ScopedRecord
         return null;
     }
 
+    public function scopeOwners(): ?array
+    {
+        return null;
+    }
+
     protected static function newFactory(): WorkspaceFactory
     {
         return WorkspaceFactory::new();

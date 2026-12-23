@@ -69,6 +69,11 @@ class Project extends Model implements ScopedRecord
         return $this->id;
     }
 
+    public function scopeOwners(): ?array
+    {
+        return null;
+    }
+
     protected static function newFactory(): ProjectFactory
     {
         return ProjectFactory::new();

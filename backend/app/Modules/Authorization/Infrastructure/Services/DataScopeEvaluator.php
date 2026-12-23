@@ -8,6 +8,7 @@ use App\Shared\Contracts\DepartmentTree;
 use App\Shared\Contracts\EmployeeDirectory;
 use App\Shared\Contracts\EmployeePlacement;
 use App\Shared\Contracts\MemberEmployee;
+use App\Shared\Contracts\MembershipVerifier;
 use App\Shared\Contracts\PermissionChecker;
 use App\Shared\Contracts\ProjectMembership;
 use App\Shared\Contracts\ScopeColumns;
@@ -28,6 +29,8 @@ use LogicException;
  * - TENANT: everything in the workspace.
  * - DEPARTMENT: rows of the caller's department and of every department below it.
  * - OWN: the caller's own employee row; for a table whose rows do not belong to an employee, the caller's department.
+ *   For a table whose rows belong to people (tasks): the rows the caller made or that are given to them, and only within
+ *   the projects the caller reaches, so OWN is never more than PARTICIPANT (someone taken out of a project loses its tasks).
  * - TEAM: the caller's own employee row and the rows of everybody who shares a team with them (a table of employees); the
  *   teams they are in (the table of teams). Never less than OWN: someone in no team still reaches their own row. A table
  *   with neither an employee nor a team column cannot be narrowed by TEAM and gives nothing, with a warning in the log.
@@ -54,6 +57,7 @@ class DataScopeEvaluator implements DataScopeFilter
         private readonly EmployeeDirectory $directory,
         private readonly WorkspaceMembership $workspaces,
         private readonly ProjectMembership $projects,
+        private readonly MembershipVerifier $memberships,
         private readonly TenantContext $context,
     ) {}
 
@@ -105,6 +109,12 @@ class DataScopeEvaluator implements DataScopeFilter
      */
     private function applyOwn(EloquentBuilder|QueryBuilder $query, ScopeReach $reach, ScopeColumns $columns): void
     {
+        if ($columns->ownedByPeople()) {
+            $this->applyOwnByPeople($query, $reach, $columns);
+
+            return;
+        }
+
         [$column, $value] = $columns->employee !== null
             ? [$columns->employee, $reach->employeeId]
             : [$columns->department, $reach->departmentId];
@@ -190,6 +200,11 @@ class DataScopeEvaluator implements DataScopeFilter
 
     private function ownCovers(ScopeReach $reach, ScopedRecord $record): bool
     {
+        $owners = $record->scopeOwners();
+        if ($owners !== null) {
+            return $this->ownByPeopleCovers($reach, $record, $owners);
+        }
+
         $employee = $record->scopeEmployeeId();
         if ($employee !== null) {
             return $reach->employeeId !== null && $employee === $reach->employeeId;
@@ -251,6 +266,66 @@ class DataScopeEvaluator implements DataScopeFilter
         $this->cannotNarrow($permission, DataScope::Participant);
 
         return false;
+    }
+
+    /**
+     * Made by the caller or given to them, within the projects the caller reaches (when the table has a project column).
+     * One group, so the rest of the query keeps its own conditions.
+     *
+     * @param  EloquentBuilder<*>|QueryBuilder  $query
+     */
+    private function applyOwnByPeople(EloquentBuilder|QueryBuilder $query, ScopeReach $reach, ScopeColumns $columns): void
+    {
+        if ($reach->userId === null) {
+            $query->whereRaw('false');
+
+            return;
+        }
+        if ($columns->project !== null) {
+            $query->whereIn($columns->project, $this->projectIdsOf($reach));
+        }
+
+        $membership = $this->membershipIdOf($reach);
+        $query->where(function ($mine) use ($columns, $reach, $membership): void {
+            $mine->whereRaw('false');
+            if ($columns->creator !== null) {
+                $mine->orWhere($columns->creator, $reach->userId);
+            }
+            if ($columns->assignee !== null && $membership !== null) {
+                $mine->orWhere($columns->assignee, $membership);
+            }
+        });
+    }
+
+    /**
+     * @param  array{user: string|null, membership: string|null}  $owners
+     */
+    private function ownByPeopleCovers(ScopeReach $reach, ScopedRecord $record, array $owners): bool
+    {
+        if ($reach->userId === null) {
+            return false;
+        }
+        $project = $record->scopeProjectId();
+        if ($project !== null && ! in_array($project, $this->projectIdsOf($reach), true)) {
+            return false;
+        }
+        if ($owners['user'] !== null && $owners['user'] === $reach->userId) {
+            return true;
+        }
+        $membership = $owners['membership'] === null ? null : $this->membershipIdOf($reach);
+
+        return $membership !== null && $owners['membership'] === $membership;
+    }
+
+    private function membershipIdOf(ScopeReach $reach): ?string
+    {
+        if (! $reach->membershipAsked) {
+            $tenantId = $this->context->current();
+            $reach->membershipId = $reach->userId === null || $tenantId === null ? null : $this->memberships->activeMembershipId($tenantId, $reach->userId);
+            $reach->membershipAsked = true;
+        }
+
+        return $reach->membershipId;
     }
 
     /**
@@ -326,6 +401,6 @@ class DataScopeEvaluator implements DataScopeFilter
             return $reach;
         }
 
-        return new ScopeReach($scope, $employeeId, $employeeId === null ? null : $this->placement->departmentIdOf($employeeId));
+        return new ScopeReach($scope, $employeeId, $employeeId === null ? null : $this->placement->departmentIdOf($employeeId), $userId);
     }
 }

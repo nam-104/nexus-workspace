@@ -23,6 +23,13 @@ class EloquentMembershipVerifier implements MembershipVerifier
         return $this->membership($tenantId, $userId)->whereIn('status', ['ACTIVE', 'INVITED'])->exists();
     }
 
+    public function activeMembershipId(string $tenantId, string $userId): ?string
+    {
+        $id = $this->active($tenantId, $userId)->value('id');
+
+        return is_string($id) ? $id : null;
+    }
+
     /**
      * @return Builder<TenantUser>
      */

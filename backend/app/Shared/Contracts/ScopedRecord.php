@@ -25,4 +25,13 @@ interface ScopedRecord
      * is not null, PARTICIPANT looks at the project only, never at the workspace.
      */
     public function scopeProjectId(): ?string;
+
+    /**
+     * Who owns the record as a person, for OWN on records that belong to people rather than to an employee (a task: the
+     * user who made it, and the tenant membership it is given to, each null when there is none). Null when records of
+     * this kind have no such owners; OWN then looks at the employee and the department.
+     *
+     * @return array{user: string|null, membership: string|null}|null
+     */
+    public function scopeOwners(): ?array;
 }

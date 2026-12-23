@@ -674,6 +674,7 @@
     "team": "Nhóm",
     "project_workspace": "Không gian dự án",
     "project": "Dự án",
+    "task": "Công việc",
     "employee": "Nhân viên",
     "audit": "Nhật ký hoạt động"
   },
@@ -713,6 +714,10 @@
     "project_update": "Sửa dự án, đổi trạng thái và lưu trữ",
     "project_delete": "Xoá dự án",
     "project_manage_members": "Thêm người vào dự án và đưa ra khỏi đó",
+    "task_create": "Tạo công việc",
+    "task_view": "Xem công việc",
+    "task_update": "Sửa công việc, đổi trạng thái, giao việc và gắn nhãn",
+    "task_delete": "Xoá công việc",
     "employee_view": "Xem hồ sơ nhân viên",
     "employee_create": "Tạo hồ sơ nhân viên",
     "employee_update": "Sửa hồ sơ nhân viên",

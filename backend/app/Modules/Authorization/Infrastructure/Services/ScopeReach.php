@@ -27,6 +27,11 @@ final class ScopeReach
     /** @var list<string>|null */
     public ?array $projectIds = null;
 
+    /** For OWN on rows that belong to people: the caller's active tenant membership, once asked (null: none). */
+    public ?string $membershipId = null;
+
+    public bool $membershipAsked = false;
+
     public function __construct(
         public readonly ?DataScope $scope,
         public readonly ?string $employeeId = null,

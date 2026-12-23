@@ -24,4 +24,10 @@ interface MembershipVerifier
      * can be prepared before they join; they hold nothing until ACTIVE). Must run inside a tenant context.
      */
     public function isActiveOrInvited(string $tenantId, string $userId): bool;
+
+    /**
+     * The id of the ACTIVE, not soft-deleted membership (tenant_users.id), or null: what other modules point at when a
+     * row is given to a person (the assignee of a task). Must run inside a tenant context.
+     */
+    public function activeMembershipId(string $tenantId, string $userId): ?string;
 }

@@ -29,6 +29,12 @@ final readonly class PermissionDefinition
     /** Scopes of a permission over projects: the ones a person is in or owns the workspace of, or all of them. */
     public const PROJECT_SCOPES = [DataScope::Participant, DataScope::Tenant];
 
+    /**
+     * Scopes of a permission over tasks: the ones I made or am given (within the projects I reach), the ones of the
+     * projects I reach, or all of them. No TEAM or DEPARTMENT: a task belongs to a project, not to a department of HRM.
+     */
+    public const TASK_SCOPES = [DataScope::Own, DataScope::Participant, DataScope::Tenant];
+
     /** permissions.action and permissions.module column lengths. */
     private const MAX_CODE = 100;
 

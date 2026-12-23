@@ -63,4 +63,9 @@ class Team extends Model implements ScopedRecord
     {
         return null;
     }
+
+    public function scopeOwners(): ?array
+    {
+        return null;
+    }
 }
