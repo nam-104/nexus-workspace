@@ -5,6 +5,7 @@ namespace Tests\Support;
 use Closure;
 use Illuminate\Database\ConnectionInterface;
 use Illuminate\Database\QueryException;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -134,6 +135,30 @@ final class SchemaFixtures
         ]);
 
         return $id;
+    }
+
+    /** A sprint of the project; without days given, two weeks after the last sprint of the project. */
+    public static function sprint(string $tenantId, string $projectId, ?string $start = null, ?string $end = null, string $status = 'PLANNED'): string
+    {
+        $id = (string) Str::uuid();
+        $last = self::db()->table('sprints')->where('project_id', $projectId)->max('end_date') ?? '2026-12-31';
+        $start ??= Carbon::parse($last)->addDay()->toDateString();
+        self::db()->table('sprints')->insert([
+            'id' => $id, 'tenant_id' => $tenantId, 'project_id' => $projectId, 'name' => 'Sprint '.$start,
+            'start_date' => $start, 'end_date' => $end ?? Carbon::parse($start)->addDays(13)->toDateString(), 'status' => $status,
+            'started_at' => $status === 'PLANNED' ? null : now(), 'completed_at' => $status === 'COMPLETED' ? now() : null,
+        ]);
+
+        return $id;
+    }
+
+    /** What happened to a task in a sprint: by default, it came in and is still to do. */
+    public static function sprintTaskEvent(string $tenantId, string $projectId, string $sprintId, string $taskId, int $total = 1, int $remaining = 1): void
+    {
+        self::db()->table('sprint_task_events')->insert([
+            'tenant_id' => $tenantId, 'project_id' => $projectId, 'sprint_id' => $sprintId, 'task_id' => $taskId,
+            'total_delta' => $total, 'remaining_delta' => $remaining,
+        ]);
     }
 
     public static function projectLabel(string $tenantId, string $projectId, string $name = 'bug', string $color = '#D93F0B'): string

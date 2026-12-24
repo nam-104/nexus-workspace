@@ -27,6 +27,7 @@ use Illuminate\Support\Carbon;
  * @property string $title
  * @property string|null $description
  * @property string $status
+ * @property string|null $sprint_id null: in the backlog
  * @property string $column_id
  * @property int $position
  * @property int $board_version
@@ -54,7 +55,7 @@ class Task extends Model implements ScopedRecord
 
     protected $table = 'tasks';
 
-    /** The number, the code, the place on the board, the assignee and the creator are set by the use cases, never from input. */
+    /** The number, the code, the place on the board, the sprint, the assignee and the creator are set by the use cases, never from input. */
     protected $fillable = ['project_id', 'parent_task_id', 'title', 'description', 'status', 'priority', 'due_date'];
 
     protected $casts = ['due_date' => 'date', 'number' => 'integer', 'position' => 'integer', 'board_version' => 'integer'];

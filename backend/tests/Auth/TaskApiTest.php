@@ -495,6 +495,11 @@ it('soft-deletes a task with an audit entry, never gives its number again, and r
     tskCall($admin, $world['tenant'], 'DELETE', TSK_URI.'/'.$world['t']['P-4'])->assertNoContent();
     tskCall($admin, $world['tenant'], 'DELETE', TSK_URI.'/'.$p1)->assertNoContent();
 
+    // What the task was is kept with the entry: its row is no longer shown by the API.
+    $entry = Fx::db()->table('audit_logs')->where('action', 'task.deleted')->where('resource_id', $p1)->sole();
+    expect($entry->new_values)->toBeNull()
+        ->and(json_decode((string) $entry->old_values, true))->toEqual(['project_id' => $world['p']['P'], 'code' => 'P-1', 'title' => Fx::db()->table('tasks')->where('id', $p1)->value('title'), 'status' => 'TODO']);
+
     expect(tskAudit($p1))->toBe(['task.deleted'])
         ->and(tskCodes(tskCall($admin, $world['tenant'], 'GET', TSK_URI.'?filter[project_id]='.$world['p']['P'])))->toBe(['P-2', 'P-3']);
     tskCall($admin, $world['tenant'], 'POST', TSK_URI, ['project_id' => $world['p']['P'], 'title' => 'New'])->assertJsonPath('data.code', 'P-5');

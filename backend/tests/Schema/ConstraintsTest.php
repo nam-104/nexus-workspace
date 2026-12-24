@@ -107,6 +107,41 @@ it('rejects a reference to another tenant on every composite foreign key', funct
             Fx::task($a, $project, ['column_id' => Fx::columnOf($project, 'TODO')]);
         },
     ],
+    'sprints.project_id' => [
+        'sprints.project_id',
+        fn (string $a, string $b) => Fx::sprint($b, Fx::project($a, Fx::workspace($a))),
+        fn (string $a) => Fx::sprint($a, Fx::project($a, Fx::workspace($a))),
+    ],
+    'tasks.sprint_id' => [
+        'tasks.sprint_id',
+        fn (string $a, string $b) => Fx::task($b, Fx::project($b, Fx::workspace($b)), ['sprint_id' => Fx::sprint($a, Fx::project($a, Fx::workspace($a)))]),
+        function (string $a) {
+            $project = Fx::project($a, Fx::workspace($a));
+            Fx::task($a, $project, ['sprint_id' => Fx::sprint($a, $project)]);
+        },
+    ],
+    'sprint_task_events.sprint_id' => [
+        'sprint_task_events.sprint_id',
+        function (string $a, string $b) {
+            $mine = Fx::project($b, Fx::workspace($b));
+            Fx::sprintTaskEvent($b, $mine, Fx::sprint($a, Fx::project($a, Fx::workspace($a))), Fx::task($b, $mine));
+        },
+        function (string $a) {
+            $project = Fx::project($a, Fx::workspace($a));
+            Fx::sprintTaskEvent($a, $project, Fx::sprint($a, $project), Fx::task($a, $project));
+        },
+    ],
+    'sprint_task_events.task_id' => [
+        'sprint_task_events.task_id',
+        function (string $a, string $b) {
+            $mine = Fx::project($b, Fx::workspace($b));
+            Fx::sprintTaskEvent($b, $mine, Fx::sprint($b, $mine), Fx::task($a, Fx::project($a, Fx::workspace($a))));
+        },
+        function (string $a) {
+            $project = Fx::project($a, Fx::workspace($a));
+            Fx::sprintTaskEvent($a, $project, Fx::sprint($a, $project), Fx::task($a, $project));
+        },
+    ],
     'project_labels.project_id' => [
         'project_labels.project_id',
         fn (string $a, string $b) => Fx::projectLabel($b, Fx::project($a, Fx::workspace($a))),
@@ -545,7 +580,7 @@ it('removes a tenant together with everything it owns', function () {
 
     Fx::db()->table('tenants')->where('id', $tenant)->delete();
 
-    foreach (['departments', 'positions', 'employees', 'teams', 'team_members', 'roles', 'workspaces', 'workspace_members', 'projects', 'project_members', 'project_columns', 'tasks', 'project_labels', 'task_labels'] as $table) {
+    foreach (['departments', 'positions', 'employees', 'teams', 'team_members', 'roles', 'workspaces', 'workspace_members', 'projects', 'project_members', 'project_columns', 'sprints', 'tasks', 'sprint_task_events', 'project_labels', 'task_labels'] as $table) {
         expect(Fx::db()->table($table)->where('tenant_id', $tenant)->count())->toBe(0, $table);
     }
 })->group('db');

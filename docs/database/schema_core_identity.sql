@@ -394,6 +394,56 @@ ALTER TABLE tasks ADD CONSTRAINT fk_tasks_column FOREIGN KEY (tenant_id, project
 CREATE UNIQUE INDEX uq_tasks_board_position ON tasks (tenant_id, project_id, column_id, position) WHERE deleted_at IS NULL;
 CREATE INDEX idx_tasks_column ON tasks (tenant_id, project_id, column_id, status);
 
+-- 9f. SPRINTS (P3-05): one ACTIVE sprint per project, and the days (both ends included) of the sprints not completed never
+-- overlap. tasks.sprint_id is null in the backlog and names the project, so a task is only in a sprint of its own project.
+-- sprint_task_events is what the burndown adds up; the application only adds rows (UPDATE and DELETE are revoked).
+CREATE EXTENSION IF NOT EXISTS btree_gist;
+
+CREATE TABLE sprints (
+    id UUID PRIMARY KEY DEFAULT uuidv7(),
+    tenant_id UUID NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+    project_id UUID NOT NULL,
+    name VARCHAR(100) NOT NULL,
+    goal TEXT,
+    start_date DATE NOT NULL,
+    end_date DATE NOT NULL,
+    status VARCHAR(20) NOT NULL DEFAULT 'PLANNED',
+    started_at TIMESTAMP(6) WITH TIME ZONE,
+    completed_at TIMESTAMP(6) WITH TIME ZONE,
+    created_at TIMESTAMP(6) WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP(6) WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT uq_sprints_tenant_id_id UNIQUE (tenant_id, id),
+    CONSTRAINT uq_sprints_tenant_project_id UNIQUE (tenant_id, project_id, id),
+    CONSTRAINT fk_sprints_project FOREIGN KEY (tenant_id, project_id) REFERENCES projects(tenant_id, id) ON DELETE CASCADE,
+    CONSTRAINT chk_sprints_status CHECK (status IN ('PLANNED', 'ACTIVE', 'COMPLETED')),
+    CONSTRAINT chk_sprints_dates CHECK (end_date >= start_date),
+    CONSTRAINT chk_sprints_started_at CHECK ((status = 'PLANNED') = (started_at IS NULL)),
+    CONSTRAINT chk_sprints_completed_at CHECK ((status = 'COMPLETED') = (completed_at IS NOT NULL)),
+    CONSTRAINT ex_sprints_dates EXCLUDE USING gist (tenant_id WITH =, project_id WITH =, daterange(start_date, end_date, '[]') WITH &&) WHERE (status <> 'COMPLETED')
+);
+CREATE UNIQUE INDEX uq_sprints_active ON sprints (tenant_id, project_id) WHERE status = 'ACTIVE';
+
+ALTER TABLE tasks ADD COLUMN sprint_id UUID;
+ALTER TABLE tasks ADD CONSTRAINT fk_tasks_sprint FOREIGN KEY (tenant_id, project_id, sprint_id) REFERENCES sprints(tenant_id, project_id, id) ON DELETE SET NULL (sprint_id);
+CREATE INDEX idx_tasks_sprint ON tasks (tenant_id, project_id, sprint_id);
+
+CREATE TABLE sprint_task_events (
+    id UUID PRIMARY KEY DEFAULT uuidv7(),
+    tenant_id UUID NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+    project_id UUID NOT NULL,
+    sprint_id UUID NOT NULL,
+    task_id UUID NOT NULL,
+    total_delta SMALLINT NOT NULL,
+    remaining_delta SMALLINT NOT NULL,
+    occurred_at TIMESTAMP(6) WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT fk_sprint_task_events_project FOREIGN KEY (tenant_id, project_id) REFERENCES projects(tenant_id, id) ON DELETE CASCADE,
+    CONSTRAINT fk_sprint_task_events_sprint FOREIGN KEY (tenant_id, project_id, sprint_id) REFERENCES sprints(tenant_id, project_id, id),
+    CONSTRAINT fk_sprint_task_events_task FOREIGN KEY (tenant_id, project_id, task_id) REFERENCES tasks(tenant_id, project_id, id),
+    CONSTRAINT chk_sprint_task_events_deltas CHECK ((total_delta, remaining_delta) IN ((1, 1), (1, 0), (-1, -1), (-1, 0), (0, 1), (0, -1)))
+);
+CREATE INDEX idx_sprint_task_events_sprint ON sprint_task_events (tenant_id, project_id, sprint_id, occurred_at);
+CREATE INDEX idx_sprint_task_events_task ON sprint_task_events (tenant_id, project_id, task_id);
+
 -- 9b. INVITATIONS (P2-05): one per invited member, open until accepted or revoked; only the SHA-256 of the token is kept.
 -- The roles to give are written to user_roles when the invitation is accepted.
 CREATE TABLE invitations (
@@ -505,6 +555,12 @@ ALTER TABLE task_labels FORCE ROW LEVEL SECURITY;
 ALTER TABLE project_columns ENABLE ROW LEVEL SECURITY;
 ALTER TABLE project_columns FORCE ROW LEVEL SECURITY;
 
+ALTER TABLE sprints ENABLE ROW LEVEL SECURITY;
+ALTER TABLE sprints FORCE ROW LEVEL SECURITY;
+
+ALTER TABLE sprint_task_events ENABLE ROW LEVEL SECURITY;
+ALTER TABLE sprint_task_events FORCE ROW LEVEL SECURITY;
+
 ALTER TABLE tenant_users ENABLE ROW LEVEL SECURITY;
 ALTER TABLE tenant_users FORCE ROW LEVEL SECURITY;
 
@@ -561,6 +617,12 @@ CREATE POLICY tenant_isolation_project_labels ON project_labels
     USING (tenant_id = NULLIF(current_setting('app.current_tenant_id', true), '')::uuid);
 
 CREATE POLICY tenant_isolation_project_columns ON project_columns
+    USING (tenant_id = NULLIF(current_setting('app.current_tenant_id', true), '')::uuid);
+
+CREATE POLICY tenant_isolation_sprints ON sprints
+    USING (tenant_id = NULLIF(current_setting('app.current_tenant_id', true), '')::uuid);
+
+CREATE POLICY tenant_isolation_sprint_task_events ON sprint_task_events
     USING (tenant_id = NULLIF(current_setting('app.current_tenant_id', true), '')::uuid);
 
 CREATE POLICY tenant_isolation_task_labels ON task_labels
@@ -722,6 +784,7 @@ CREATE POLICY audit_logs_write ON audit_logs FOR INSERT
     WITH CHECK (tenant_id IS NOT DISTINCT FROM NULLIF(current_setting('app.current_tenant_id', true), '')::uuid);
 
 REVOKE UPDATE, DELETE, TRUNCATE ON audit_logs FROM nexus_app, nexus_rls_bypass;
+REVOKE UPDATE, DELETE, TRUNCATE ON sprint_task_events FROM nexus_app, nexus_rls_bypass;
 
 CREATE OR REPLACE FUNCTION audit_logs_append_only()
 RETURNS trigger

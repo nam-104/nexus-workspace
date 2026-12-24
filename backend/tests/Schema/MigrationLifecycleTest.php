@@ -7,7 +7,7 @@ use Illuminate\Support\Facades\Schema;
 // Task P1-03: the migration must build, tear down and rebuild the schema cleanly. Every test here already starts
 // from migrate:fresh (see Tests\Concerns\MigratesSchema), so a second run is a repeat.
 
-$tables = ['tenants', 'users', 'departments', 'positions', 'employees', 'teams', 'team_members', 'workspaces', 'workspace_members', 'projects', 'project_members', 'project_columns', 'tasks', 'project_labels', 'task_labels', 'invitations', 'invitation_roles', 'import_jobs', 'tenant_users', 'roles', 'permissions', 'role_permissions', 'user_roles'];
+$tables = ['tenants', 'users', 'departments', 'positions', 'employees', 'teams', 'team_members', 'workspaces', 'workspace_members', 'projects', 'project_members', 'project_columns', 'sprints', 'tasks', 'sprint_task_events', 'project_labels', 'task_labels', 'invitations', 'invitation_roles', 'import_jobs', 'tenant_users', 'roles', 'permissions', 'role_permissions', 'user_roles'];
 
 function functionExists(string $name): bool
 {

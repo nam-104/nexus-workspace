@@ -61,7 +61,7 @@ Mỗi bảng thuộc **đúng một** module; chỉ module đó ghi vào bảng 
 | **Authorization** | `roles`, `permissions`, `role_permissions`, `user_roles`, `DataScopeEvaluator` | 1 |
 | **Organization** | `departments`, `positions`, `teams`, `team_members` | 2 |
 | **HRM** | `employees`, liên kết User - Employee, offboarding | 2 |
-| **Project** | `workspaces`, `workspace_members`, `projects`, `project_members`, `project_columns`, `tasks`, `project_labels`, `task_labels`, `sprints` | 3 |
+| **Project** | `workspaces`, `workspace_members`, `projects`, `project_members`, `project_columns`, `tasks`, `project_labels`, `task_labels`, `sprints`, `sprint_task_events` | 3 |
 | **Work** | `comments`, `activities`, file đính kèm | 3 |
 | **Notification** | thông báo, cài đặt thông báo, kênh realtime | 3 |
 | **Subscription** | `plans`, `plan_limits`, `subscriptions`, hoá đơn, thanh toán, feature flag | 5 |
