@@ -51,15 +51,13 @@ GRANT CREATE ON SCHEMA public TO nexus_rls_bypass;
 -- Default privileges are per database, so this must run after \connect (it is covered by RoleGuardTest).
 ALTER DEFAULT PRIVILEGES FOR ROLE nexus_owner REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC;
 
--- Minimal privileges for objects nexus_owner creates later (migrations) ...
+-- Minimal privileges for objects nexus_owner creates (migrations). Never add GRANT ... ON ALL TABLES or ON ALL SEQUENCES
+-- for the ones that exist already: this script runs again on databases in use, and that would give back what a migration
+-- revoked (audit_logs, permissions, platform_admins, failed_jobs ...). ProvisioningRerunTest holds this.
 ALTER DEFAULT PRIVILEGES FOR ROLE nexus_owner IN SCHEMA public
     GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO nexus_app, nexus_rls_bypass;
 ALTER DEFAULT PRIVILEGES FOR ROLE nexus_owner IN SCHEMA public
     GRANT USAGE, SELECT ON SEQUENCES TO nexus_app, nexus_rls_bypass;
-
--- ... and for objects that already exist when this script is run again.
-GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO nexus_app, nexus_rls_bypass;
-GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO nexus_app, nexus_rls_bypass;
 
 -- 4. PgBouncer authentication lookup (auth_query) ---------------------------------------------------------------
 -- PgBouncer logs in as pgbouncer_auth and may only call this function; it exposes the password hashes of the

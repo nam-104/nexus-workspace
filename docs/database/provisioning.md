@@ -44,7 +44,7 @@ powershell -File scripts\provision-db.ps1
 
 **Môi trường thật:** chạy cùng file `docker/postgres/provision-roles.sql` bằng tài khoản superuser/admin của nhà cung cấp, với mật khẩu lấy từ kho bí mật, cho từng database. Nếu nhà cung cấp không cho `BYPASSRLS`, role `nexus_rls_bypass` phải được cấp theo cách của họ, và việc này phải được xử lý trước khi lên môi trường thật.
 
-Script SQL **idempotent**: chạy lại bất cứ lúc nào (đặt lại mật khẩu và quyền về đúng thiết kế, kể cả với bảng đã có). Mật khẩu đi qua stdin của `psql`, không bao giờ nằm trong tham số dòng lệnh.
+Script SQL **idempotent**: chạy lại bất cứ lúc nào để đặt lại mật khẩu và quyền mặc định. Nó **không đụng tới quyền trên bảng đã có**: quyền đó do default privileges cấp lúc tạo bảng, rồi migration thu bớt ở vài bảng. Trước 24/12/2026 script cấp lại DML trên mọi bảng nên làm mất các lần thu đó; database nào từng chạy bản cũ sau khi migrate thì phải thu lại (`migrate:fresh`, hoặc chạy lại các lệnh `REVOKE` trong migration bằng `nexus_owner`). Khôi phục từ bản sao lưu phải giữ cả quyền (không dùng `--no-privileges`). Mật khẩu đi qua stdin của `psql`, không bao giờ nằm trong tham số dòng lệnh.
 
 ## 4. PgBouncer
 
@@ -57,6 +57,7 @@ PgBouncer không giữ mật khẩu superuser. Nó đăng nhập bằng `pgbounc
   - Ứng dụng chạy bằng `nexus_app`, không superuser/owner/`BYPASSRLS`; test **thất bại** nếu đổi kết nối ứng dụng sang `nexus_owner` hoặc `nexus_rls_bypass`.
   - `nexus_app` đọc/ghi được dòng nhưng không `DROP`/`ALTER`/`TRUNCATE`/tắt RLS/tạo bảng (mã lỗi `42501`).
   - Hàm mới chưa thực thi được cho tới khi được cấp.
+  - Chạy lại script không trả lại quyền nào migration đã thu (`ProvisioningRerunTest`).
   - `nexus_owner` đổi được chủ hàm sang `nexus_rls_bypass`.
   - Qua PgBouncer, mỗi role vẫn đúng và có cùng thuộc tính như kết nối trực tiếp.
 - Đặt `NEXUS_REQUIRE_POOL=1` (CI làm vậy) để test pooler **thất bại** thay vì bỏ qua khi PgBouncer không chạy.
