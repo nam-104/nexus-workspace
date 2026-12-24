@@ -41,6 +41,7 @@ Quy ước `<đối tượng>.<hành động>`. Phase 1 chỉ gắn vào endpoin
 - Audit (P1-12): `audit.view`.
 - Workspace dự án (P3-01): `project_workspace.create` (có hoặc không), `project_workspace.view/update/delete/manage_members` (scope `PARTICIPANT` hoặc `TENANT`). Mặc định: Admin cả năm ở `TENANT`, Member bốn quyền dữ liệu ở `PARTICIPANT`, không có `create`. Tên `workspace.*` đã dùng cho hồ sơ tenant ở trên.
 - Project (P3-02): `project.create/view/update/delete/manage_members`, đều là quyền dữ liệu (scope `PARTICIPANT` hoặc `TENANT`; tạo project hỏi scope trên workspace đích). Mặc định: Admin cả năm ở `TENANT`, Member cả năm ở `PARTICIPANT` (với `PARTICIPANT`, sửa và quản lý người cần `MANAGER` của project hoặc `OWNER` của workspace; tạo cần `OWNER`/`MEMBER` của workspace).
+- Task (P3-03): `task.create/view/update/delete`, đều là quyền dữ liệu (scope `OWN`, `PARTICIPANT` hoặc `TENANT`). Mặc định: Admin cả bốn ở `TENANT`, Member cả bốn ở `PARTICIPANT` (dưới `TENANT`, `VIEWER` của project chỉ xem, `MEMBER` chỉ xoá task mình tạo). Giao việc, đổi trạng thái và gắn nhãn dùng `task.update`; nhãn của project dùng `project.view` và `project.update`.
 
 **Hai quy tắc của catalog:**
 

@@ -1175,3 +1175,149 @@ it('treats SQL in the fields, the filters and the address of a project as plain 
     'in the description' => [['code' => 'SQL-D', 'name' => 'X', 'description' => "' OR '1'='1"], 201],
     'in the code' => [['code' => "X' OR '1'='1", 'name' => 'X'], 422],
 ])->group('sec');
+
+// --- Tasks and labels (task P3-03, step 3.5) ----------------------------------------------------------------------
+
+/**
+ * The task data of every tenant, to compare before and after an attack.
+ *
+ * @return array<string, string>
+ */
+function attackTaskState(): array
+{
+    return [
+        'tasks' => Fx::db()->table('tasks')->orderBy('id')->get()->toJson(),
+        'project_labels' => Fx::db()->table('project_labels')->orderBy('id')->get()->toJson(),
+        'task_labels' => Fx::db()->table('task_labels')->orderBy('task_id')->orderBy('label_id')->get()->toJson(),
+        'numbers' => Fx::db()->table('projects')->orderBy('id')->get(['id', 'next_task_number'])->toJson(),
+    ];
+}
+
+it('does not let a forged tenant header reach a task or a label of another tenant, for a read or a write', function () {
+    $world = attackWorld();
+    $project = Fx::project($world['b'], Fx::workspace($world['b'], 'THEIRS'), 'THEIRS', 'ACTIVE');
+    $task = Fx::task($world['b'], $project, ['title' => ATTACK_SECRET]);
+    $label = Fx::projectLabel($world['b'], $project);
+    $forged = ['Authorization' => $world['headers']['Authorization'], 'X-Tenant-ID' => $world['b']];
+    $before = attackTaskState();
+
+    foreach ([
+        ['GET', '/api/v1/tasks', []],
+        ['GET', "/api/v1/tasks/{$task}", []],
+        ['POST', '/api/v1/tasks', ['project_id' => $project, 'title' => 'Planted']],
+        ['PATCH', "/api/v1/tasks/{$task}", ['title' => 'Hijacked', 'label_ids' => [$label]]],
+        ['POST', "/api/v1/tasks/{$task}/status", ['status' => 'DONE']],
+        ['DELETE', "/api/v1/tasks/{$task}", []],
+        ['GET', "/api/v1/projects/{$project}/labels", []],
+        ['POST', "/api/v1/projects/{$project}/labels", ['name' => 'planted', 'color' => '#000000']],
+        ['PATCH', "/api/v1/projects/{$project}/labels/{$label}", ['name' => 'hijacked']],
+        ['DELETE', "/api/v1/projects/{$project}/labels/{$label}", []],
+    ] as [$method, $uri, $body]) {
+        $response = attack($method, $uri, $forged, $body)->assertForbidden()->assertJsonPath('error.code', 'not_a_member');
+        expect((string) json_encode($response->json()))->not->toContain(ATTACK_SECRET);
+    }
+
+    expect(attackTaskState())->toBe($before);
+})->group('sec', 'tenant');
+
+it('does not take a project, a parent, a label or a person of another tenant for a task', function () {
+    $world = attackWorld();
+    $mine = Fx::project($world['a'], Fx::workspace($world['a'], 'MINE'), 'MINE', 'ACTIVE');
+    $task = Fx::task($world['a'], $mine);
+    $theirs = Fx::project($world['b'], Fx::workspace($world['b'], 'THEIRS'), 'THEIRS', 'ACTIVE');
+    $theirTask = Fx::task($world['b'], $theirs);
+    $theirLabel = Fx::projectLabel($world['b'], $theirs);
+    Fx::projectMember($world['b'], $theirs, attackTenantUser($world['b'], (string) $world['bMember']->id), 'MEMBER');
+    $before = attackTaskState();
+
+    foreach ([
+        'project_not_found' => ['project_id' => $theirs],
+        'task_parent_invalid' => ['project_id' => $mine, 'parent_task_id' => $theirTask],
+        'task_label_invalid' => ['project_id' => $mine, 'label_ids' => [$theirLabel]],
+        'task_assignee_invalid' => ['project_id' => $mine, 'assignee_id' => (string) $world['bMember']->id],
+    ] as $code => $body) {
+        attack('POST', '/api/v1/tasks', $world['headers'], ['title' => 'X'] + $body)->assertUnprocessable()->assertJsonPath('error.code', $code);
+    }
+    attack('PATCH', "/api/v1/tasks/{$task}", $world['headers'], ['label_ids' => [$theirLabel]])->assertUnprocessable();
+    attack('PATCH', "/api/v1/tasks/{$task}", $world['headers'], ['assignee_id' => (string) $world['bMember']->id])->assertUnprocessable();
+    foreach (["filter[project_id]={$theirs}", "filter[parent_task_id]={$theirTask}", "filter[label_id]={$theirLabel}"] as $query) {
+        attack('GET', "/api/v1/tasks?{$query}", $world['headers'])->assertOk()->assertJsonPath('meta.total', 0);
+    }
+
+    expect(attackTaskState())->toBe($before);
+})->group('sec', 'tenant');
+
+it('does not let a client set the tenant, the id, the number, the code, the creator or the deletion of a task or a label', function () {
+    $world = attackWorld();
+    $project = Fx::project($world['a'], Fx::workspace($world['a'], 'MINE'), 'MINE', 'ACTIVE');
+    $id = (string) Str::uuid();
+    $smuggled = [
+        'id' => $id, 'tenant_id' => $world['b'], 'number' => 99, 'created_by' => (string) $world['aMember']->id,
+        'assignee_tenant_user_id' => attackTenantUser($world['a'], (string) $world['aMember']->id), 'deleted_at' => now()->toIso8601String(),
+    ];
+
+    $task = (string) attack('POST', '/api/v1/tasks', $world['headers'], ['project_id' => $project, 'title' => 'Sneaky', 'status' => 'DONE', 'code' => 'X-99'] + $smuggled)->assertCreated()->json('data.id');
+    attack('PATCH', "/api/v1/tasks/{$task}", $world['headers'], ['title' => 'Renamed'] + $smuggled)->assertOk();
+    $row = Fx::db()->table('tasks')->sole();
+    expect([$row->id !== $id, $row->tenant_id, $row->number, $row->code, $row->status, $row->title, $row->created_by, $row->assignee_tenant_user_id, $row->deleted_at])
+        ->toBe([true, $world['a'], 1, 'MINE-1', 'TODO', 'Renamed', (string) $world['attacker']->id, null, null]);
+
+    $other = Fx::project($world['a'], Fx::workspace($world['a'], 'OTHER'), 'OTHER', 'ACTIVE');
+    $label = (string) attack('POST', "/api/v1/projects/{$project}/labels", $world['headers'], ['name' => 'bug', 'color' => '#000000', 'id' => $id, 'tenant_id' => $world['b'], 'project_id' => $other])->assertCreated()->json('data.id');
+    attack('PATCH', "/api/v1/projects/{$project}/labels/{$label}", $world['headers'], ['name' => 'defect', 'tenant_id' => $world['b'], 'project_id' => $other])->assertOk();
+    $row = Fx::db()->table('project_labels')->sole();
+    expect([$row->id !== $id, $row->tenant_id, $row->project_id, $row->name])->toBe([true, $world['a'], $project, 'defect']);
+})->group('sec', 'tenant');
+
+it('does not let someone below their role change tasks or labels, whatever scope of task.* below TENANT they hold', function (string $who, string $scope) {
+    $a = Fx::tenant();
+    $grants = array_fill_keys(['task.create', 'task.view', 'task.update', 'task.delete'], $scope) + ['project.view' => 'PARTICIPANT', 'project.update' => 'PARTICIPANT'];
+    $climber = ScopeFixtures::person($a, null, $grants);
+    $headers = ['Authorization' => 'Bearer '.ScopeFixtures::token($climber), 'X-Tenant-ID' => $a];
+    $tu = attackTenantUser($a, (string) $climber->id);
+    $workspace = Fx::workspace($a, 'WS');
+    $project = Fx::project($a, $workspace, 'TARGET', 'ACTIVE');
+    if ($who === 'project VIEWER') {
+        Fx::projectMember($a, $project, $tu, 'VIEWER');
+    }
+    if ($who === 'workspace MEMBER') {
+        Fx::workspaceMember($a, $workspace, $tu, 'MEMBER');
+    }
+    $label = Fx::projectLabel($a, $project);
+    // Even a task made by them and given to them, from the time they had a role.
+    $task = Fx::task($a, $project, ['created_by' => (string) $climber->id, 'assignee_tenant_user_id' => $tu]);
+    $before = attackTaskState();
+
+    attack('POST', '/api/v1/tasks', $headers, ['project_id' => $project, 'title' => 'Mine', 'parent_task_id' => $task])->assertForbidden();
+    attack('PATCH', "/api/v1/tasks/{$task}", $headers, ['label_ids' => [$label]])->assertForbidden();
+    attack('POST', "/api/v1/tasks/{$task}/status", $headers, ['status' => 'DONE'])->assertForbidden();
+    attack('DELETE', "/api/v1/tasks/{$task}", $headers)->assertForbidden();
+    attack('POST', "/api/v1/projects/{$project}/labels", $headers, ['name' => 'x', 'color' => '#000000'])->assertForbidden();
+    attack('DELETE', "/api/v1/projects/{$project}/labels/{$label}", $headers)->assertForbidden();
+    expect(attack('GET', "/api/v1/tasks?filter[project_id]={$project}", $headers)->assertOk()->json('meta.total'))->toBe($who === 'project VIEWER' ? 1 : 0);
+
+    expect(attackTaskState())->toBe($before);
+})->with(['project VIEWER', 'workspace MEMBER', 'outsider'])->with(['OWN', 'PARTICIPANT'])->group('sec', 'scope');
+
+it('treats SQL in the fields, the filters and the address of a task and a label as plain text', function () {
+    $world = attackWorld();
+    $project = Fx::project($world['a'], Fx::workspace($world['a'], 'MINE'), 'MINE', 'ACTIVE');
+    $sql = "x'); DROP TABLE tasks;--";
+    $or = "' OR '1'='1";
+
+    $task = attack('POST', '/api/v1/tasks', $world['headers'], ['project_id' => $project, 'title' => $sql, 'description' => $or])->assertCreated();
+    $label = attack('POST', "/api/v1/projects/{$project}/labels", $world['headers'], ['name' => $sql, 'color' => '#000000'])->assertCreated();
+    expect($task->json('data.title'))->toBe($sql)->and($task->json('data.description'))->toBe($or)->and($label->json('data.name'))->toBe($sql);
+
+    attack('GET', '/api/v1/tasks?filter[q]='.urlencode("nothing{$or}"), $world['headers'])->assertOk()->assertJsonCount(0, 'data');
+    foreach (['project_id', 'parent_task_id', 'label_id', 'assignee_id', 'created_by', 'status', 'priority'] as $filter) {
+        attack('GET', "/api/v1/tasks?filter[{$filter}]=".urlencode($or), $world['headers'])->assertUnprocessable();
+    }
+    attack('GET', '/api/v1/tasks?sort='.urlencode('title; DROP TABLE tasks'), $world['headers'])->assertUnprocessable();
+    attack('GET', '/api/v1/tasks/'.urlencode($or), $world['headers'])->assertNotFound();
+    attack('PATCH', "/api/v1/projects/{$project}/labels/".urlencode($or), $world['headers'], ['name' => 'x'])->assertNotFound();
+    foreach ([['project_id' => $or], ['parent_task_id' => $or], ['label_ids' => [$or]], ['assignee_id' => $or]] as $body) {
+        attack('POST', '/api/v1/tasks', $world['headers'], $body + ['project_id' => $project, 'title' => 'X'])->assertUnprocessable();
+    }
+    expect(Fx::db()->table('tasks')->count())->toBe(1);
+})->group('sec');

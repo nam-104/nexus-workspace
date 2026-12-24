@@ -1,0 +1,30 @@
+{
+    "$schema": "vendor/infection/infection/resources/schema.json",
+    // The tasks of Phase 3 (P3-03), for the mutation job (.github/workflows/mutation-phase3.yml, suite "tasks"): the use
+    // cases of tasks and labels, what the scope and the role allow on a task, the filters of the list, and the services
+    // that read tasks and answer who is in a project or a workspace (for the PARTICIPANT and OWN scopes).
+    // The scope evaluator itself is in the authorization layer (infection.authorization.json5).
+    // No --group option: Infection picks the tests by coverage.
+    "source": {
+        "directories": [
+            "app/Modules/Project/Application/Tasks",
+            "app/Modules/Project/Application/Labels",
+            "app/Modules/Project/Infrastructure/Services"
+        ]
+    },
+    "logs": {
+        "text": "storage/logs/infection-tasks.log",
+        "summary": "storage/logs/infection-tasks-summary.log"
+    },
+    // The tests are Pest tests: Infection starts them through a small script (see its comment), not plain phpunit.
+    "phpUnit": {
+        "customPath": "infection/phpunit-through-pest.php"
+    },
+    // The tests use a real PostgreSQL, so many take long; a mutant whose tests exceed this is skipped and not counted
+    // as missed (see infection.authorization.json5).
+    "timeout": 120,
+    "threads": 1,
+    "mutators": {
+        "@default": true
+    }
+}

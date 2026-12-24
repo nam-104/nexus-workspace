@@ -61,11 +61,13 @@ Mỗi bảng thuộc **đúng một** module; chỉ module đó ghi vào bảng 
 | **Authorization** | `roles`, `permissions`, `role_permissions`, `user_roles`, `DataScopeEvaluator` | 1 |
 | **Organization** | `departments`, `positions`, `teams`, `team_members` | 2 |
 | **HRM** | `employees`, liên kết User - Employee, offboarding | 2 |
-| **Project** | `workspaces`, `workspace_members`, `projects`, `project_members`, `sprints` | 3 |
-| **Work** | `tasks`, cột Kanban, `comments`, `activities`, file đính kèm | 3 |
+| **Project** | `workspaces`, `workspace_members`, `projects`, `project_members`, `tasks`, `project_labels`, `task_labels`, `sprints` | 3 |
+| **Work** | cột Kanban, `comments`, `activities`, file đính kèm | 3 |
 | **Notification** | thông báo, cài đặt thông báo, kênh realtime | 3 |
 | **Subscription** | `plans`, `plan_limits`, `subscriptions`, hoá đơn, thanh toán, feature flag | 5 |
 | Attendance, Payroll, Recruitment, Analytics | thêm khi tới phase tương ứng (4, 6) | 4, 6 |
+
+Ghi chú cho `tasks` (P3-03): nằm ở Project, không ở Work như bản đầu, vì task lấy số và khoá trên hàng `projects`, kiểm vai trò trong project, và rời project phải bỏ giao task trong cùng transaction. Cột Kanban (P3-04) đặt ở đâu thì chốt khi làm P3-04.
 
 Ghi chú cho `tenant_users.employee_id` (bảng của Tenant, trỏ tới `employees` của HRM): chỉ là khoá ngoại ở mức CSDL để bảo toàn dữ liệu; ở mức code, việc liên kết do HRM thực hiện qua contract của Tenant (`MembershipCommand`), không import model của nhau.
 

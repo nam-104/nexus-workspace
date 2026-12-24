@@ -8,7 +8,7 @@ Mục tiêu: workspace, project, task, Kanban, sprint, thảo luận, activity l
 | :-: | :--- | :--- | :-: | :--- |
 | P3-01 | Workspace và thành viên (scope `PARTICIPANT`) | Gate P2 | Xong | [bằng chứng](../evidence/P3-01/index.md) (vào `main` 22/12/2026, CI run 50960315464 xanh) |
 | P3-02 | Project | P3-01 | Xong | [bằng chứng](../evidence/P3-02/index.md) (vào `main` 22/12/2026, CI run 51021450538 xanh) |
-| P3-03 | Task | P3-02 | Chưa làm | |
+| P3-03 | Task | P3-02 | Xong local, chờ CI | [bằng chứng](../evidence/P3-03/index.md) |
 | P3-04 | API Kanban (cột, sắp xếp, di chuyển) | P3-03 | Chưa làm | |
 | P3-05 | Sprint | P3-03 | Chưa làm | |
 | P3-06 | Thảo luận và bình luận | P3-03 | Chưa làm | |
@@ -40,12 +40,13 @@ Mục tiêu: workspace, project, task, Kanban, sprint, thảo luận, activity l
 - **Xong khi:** thẻ `db`, `rls`, `scope` xanh.
 - **Tình trạng (22/12/2026):** mọi bước làm xong, đạt trên máy local và CI `main` (run 51021450538: Pest 2197, Vitest 1435) xanh. Chốt với user: `PARTICIPANT` = project mình là thành viên cộng mọi project của workspace mình là `OWNER`; vai trò `MANAGER`/`MEMBER`/`VIEWER`, không chặn manager cuối; `project.create` là quyền dữ liệu (`OWNER`/`MEMBER` của workspace); trạng thái `PLANNED`→`ACTIVE`, `ACTIVE`↔`ON_HOLD`, `ACTIVE`↔`COMPLETED`, lưu trữ từ mọi trạng thái và khôi phục về trạng thái cũ, project lưu trữ chỉ đọc; mã duy nhất theo tenant và bất biến; rời workspace thì rời mọi project của nó; không xoá được workspace còn project; route phẳng `/api/v1/projects`. Chi tiết, giới hạn và bảng làm hỏng có chủ đích ở [bằng chứng](../evidence/P3-02/index.md).
 
-### P3-03 · Task — `Chưa làm`
+### P3-03 · Task — `Xong local, chờ CI`
 - **Phụ thuộc:** P3-02.
 - **Việc làm:** bảng `tasks` (project, tiêu đề, mô tả, người được giao, người tạo, ưu tiên, hạn, trạng thái, nhãn); CRUD; task con; gán/đổi người được giao; lọc, tìm kiếm, phân trang; scope `OWN` dùng `created_by`/`assignee_id`; permission `task.*`.
 - **Kiểm tra task:** mỗi scope trả đúng tập task; người được giao phải là thành viên project; task con không tạo vòng; số query cố định khi liệt kê; tìm kiếm không lộ task ngoài scope.
 - **Kiểm tra chéo:** `scope` (5 scope với dữ liệu task thật); `rbac`; `tenant`; `EXPLAIN` truy vấn danh sách có index.
 - **Xong khi:** Infection cho phần lọc quyền ≥ 70%.
+- **Tình trạng (24/12/2026):** mọi bước làm xong và đạt trên máy local; còn chờ CI và Infection (`mutation-phase3.yml`, suite `tasks`, chạy được sau khi vào `main`). Luật đã chốt với user, giới hạn và bảng làm hỏng có chủ đích ở [bằng chứng](../evidence/P3-03/index.md).
 
 ### P3-04 · API Kanban (cột, sắp xếp, di chuyển) — `Chưa làm`
 - **Phụ thuộc:** P3-03.

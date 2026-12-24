@@ -34,7 +34,14 @@ it('seeds tenants with their tree, employees and roles, running outside a transa
             // A member of a project is a member of its workspace.
             ->and($db->table('project_members as pm')->join('projects as p', 'p.id', '=', 'pm.project_id')
                 ->leftJoin('workspace_members as wm', fn ($j) => $j->on('wm.workspace_id', '=', 'p.workspace_id')->on('wm.tenant_user_id', '=', 'pm.tenant_user_id'))
-                ->where('pm.tenant_id', $tenant)->whereNull('wm.tenant_user_id')->count())->toBe(0, 'project members outside the workspace');
+                ->where('pm.tenant_id', $tenant)->whereNull('wm.tenant_user_id')->count())->toBe(0, 'project members outside the workspace')
+            ->and($db->table('tasks')->where('tenant_id', $tenant)->orderBy('code')->pluck('code')->all())->toBe(['APP-1', 'APP-2', 'APP-3', 'APP-4', 'WEB-1'], 'tasks')
+            ->and($db->table('tasks')->where('tenant_id', $tenant)->whereNotNull('parent_task_id')->count())->toBe(1, 'subtasks')
+            ->and($db->table('project_labels')->where('tenant_id', $tenant)->count())->toBe(2, 'labels')
+            ->and($db->table('task_labels')->where('tenant_id', $tenant)->count())->toBe(2, 'labels on tasks')
+            // Who is given a task is a manager or a member of its project.
+            ->and($db->table('tasks as t')->leftJoin('project_members as pm', fn ($j) => $j->on('pm.project_id', '=', 't.project_id')->on('pm.tenant_user_id', '=', 't.assignee_tenant_user_id')->where('pm.role', '!=', 'VIEWER'))
+                ->where('t.tenant_id', $tenant)->whereNotNull('t.assignee_tenant_user_id')->whereNull('pm.tenant_user_id')->count())->toBe(0, 'assignees outside the project');
     }
 })->group('db', 'tenant');
 

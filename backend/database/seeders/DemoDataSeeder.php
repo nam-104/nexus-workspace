@@ -7,7 +7,10 @@ use App\Modules\HRM\Infrastructure\Persistence\Models\Employee;
 use App\Modules\Identity\Infrastructure\Persistence\Models\User;
 use App\Modules\Organization\Infrastructure\Persistence\Models\Department;
 use App\Modules\Project\Infrastructure\Persistence\Models\Project;
+use App\Modules\Project\Infrastructure\Persistence\Models\ProjectLabel;
 use App\Modules\Project\Infrastructure\Persistence\Models\ProjectMember;
+use App\Modules\Project\Infrastructure\Persistence\Models\Task;
+use App\Modules\Project\Infrastructure\Persistence\Models\TaskLabel;
 use App\Modules\Project\Infrastructure\Persistence\Models\Workspace;
 use App\Modules\Project\Infrastructure\Persistence\Models\WorkspaceMember;
 use App\Modules\Tenant\Infrastructure\Persistence\Models\Tenant;
@@ -17,7 +20,7 @@ use Illuminate\Database\Seeder;
 
 /**
  * Development and test data: several tenants, each with an owner, a three-level department tree, employees, roles,
- * two project workspaces and two projects. Tenant-bound rows are created inside TenantContext::run(), which sets the
+ * two project workspaces and two projects with tasks and labels. Tenant-bound rows are created inside TenantContext::run(), which sets the
  * tenant for the container and for row-level security in one transaction, so the seeder also works when run outside any
  * transaction (db:seed).
  */
@@ -67,6 +70,18 @@ class DemoDataSeeder extends Seeder
                 ProjectMember::factory()->create(['project_id' => $app->id, 'tenant_user_id' => $member->tenant_user_id]);
                 $site = Project::factory()->archived('COMPLETED')->createdBy($owner)->create(['workspace_id' => $product->id, 'code' => 'WEB', 'name' => 'Trang giới thiệu']);
                 ProjectMember::factory()->manager()->create(['project_id' => $site->id, 'tenant_user_id' => $membership->id]);
+
+                // Tasks given only to the manager and the member of their project: one with a subtask, one of nobody.
+                $bug = ProjectLabel::factory()->create(['project_id' => $app->id, 'name' => 'Lỗi', 'color' => '#D93F0B']);
+                $feature = ProjectLabel::factory()->create(['project_id' => $app->id, 'name' => 'Tính năng', 'color' => '#0E8A16']);
+                $signIn = Task::factory()->createdBy($owner)->assignedTo($member->tenant_user_id)->create(['project_id' => $app->id, 'title' => 'Đăng nhập bằng passkey', 'status' => 'IN_PROGRESS', 'priority' => 'HIGH', 'due_date' => now()->addWeek()->toDateString()]);
+                Task::factory()->subtaskOf($signIn)->createdBy($owner)->assignedTo($member->tenant_user_id)->create(['title' => 'Thiết kế màn hình đăng nhập', 'status' => 'DONE']);
+                $crash = Task::factory()->createdBy($owner)->assignedTo($membership->id)->create(['project_id' => $app->id, 'title' => 'Ứng dụng thoát khi mất mạng', 'status' => 'IN_REVIEW', 'priority' => 'URGENT']);
+                Task::factory()->createdBy($owner)->create(['project_id' => $app->id, 'title' => 'Viết hướng dẫn sử dụng']);
+                Task::factory()->createdBy($owner)->assignedTo($membership->id)->create(['project_id' => $site->id, 'title' => 'Đưa trang lên máy chủ', 'status' => 'DONE']);
+                foreach ([[$signIn, $feature], [$crash, $bug]] as [$task, $label]) {
+                    TaskLabel::query()->create(['project_id' => $task->project_id, 'task_id' => $task->id, 'label_id' => $label->id]);
+                }
             });
         }
     }

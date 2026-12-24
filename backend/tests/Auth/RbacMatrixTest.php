@@ -32,12 +32,6 @@ const MATRIX_PERMISSIONS = [
     'audit.view',
     'project_workspace.create', 'project_workspace.view', 'project_workspace.update', 'project_workspace.delete', 'project_workspace.manage_members',
     'project.create', 'project.view', 'project.update', 'project.delete', 'project.manage_members',
-];
-
-/**
- * Permissions of the catalog that have no route yet (P3-03 step 3.3 adds them); a later step of P3-03 moves them into the matrix above.
- */
-const MATRIX_NOT_ROUTED_YET = [
     'task.create', 'task.view', 'task.update', 'task.delete',
 ];
 
@@ -56,6 +50,7 @@ const MATRIX_MEMBER_ALLOWED = [
     'workspace.view', 'member.view', 'department.view', 'position.view', 'team.view', 'employee.view',
     'project_workspace.view', 'project_workspace.update', 'project_workspace.delete', 'project_workspace.manage_members',
     'project.create', 'project.view', 'project.update', 'project.delete', 'project.manage_members',
+    'task.create', 'task.view', 'task.update', 'task.delete',
 ];
 
 /** A workspace's own role, with narrower scopes on purpose: a route asks whether the permission is held, not how far. */
@@ -119,9 +114,9 @@ function matrixCall(string $token, string $tenant, string $method, string $uri, 
 }
 
 it('lists every permission of the catalog in the matrix, and nothing else', function () {
-    expect(MATRIX_PERMISSIONS)->toHaveCount(48)
-        ->and(array_unique(MATRIX_PERMISSIONS))->toHaveCount(48)
-        ->and([...MATRIX_PERMISSIONS, ...MATRIX_NOT_ROUTED_YET])->toEqualCanonicalizing(PermissionCatalog::codes());
+    expect(MATRIX_PERMISSIONS)->toHaveCount(52)
+        ->and(array_unique(MATRIX_PERMISSIONS))->toHaveCount(52)
+        ->and(MATRIX_PERMISSIONS)->toEqualCanonicalizing(PermissionCatalog::codes());
 })->group('rbac');
 
 it('lets each kind of person through exactly the routes of the permissions they hold', function (string $who) {
@@ -357,11 +352,62 @@ it('lets each kind of person through the routes of the projects by the permissio
     'no role' => ['no role', [403, 403, 403, 403, 403, 403, 403, 403, 403, 403, 403, 403]],
 ])->group('auth', 'rbac', 'sec');
 
-it('counts the matrix: 48 for the owner, 42 for an admin, 15 for a member, 5 for the custom role', function () {
-    expect(count(MATRIX_PERMISSIONS))->toBe(48)
+/**
+ * The six real routes of the tasks and the four of the labels of a project (P3-03), on a project the caller is the
+ * MANAGER of: below TENANT only the permission decides. The labels ask for project.view and project.update, not task.*.
+ * What each answer is, by hand, in the order: list, create, show, change, status, delete; labels, add, change, delete.
+ */
+it('lets each kind of person through the routes of the tasks and the labels by the permission each asks for', function (string $who, array $expected) {
+    $tenant = matrixWorkspace();
+    [$user, $token] = match ($who) {
+        'owner' => matrixPerson($tenant, owner: true),
+        'admin' => matrixPerson($tenant, ['admin']),
+        'member' => matrixPerson($tenant, ['member']),
+        'task.view only' => matrixPerson($tenant, grants: ['task.view' => 'PARTICIPANT']),
+        'task.create only' => matrixPerson($tenant, grants: ['task.create' => 'PARTICIPANT']),
+        'task.update only' => matrixPerson($tenant, grants: ['task.update' => 'PARTICIPANT']),
+        'task.delete only' => matrixPerson($tenant, grants: ['task.delete' => 'PARTICIPANT']),
+        'project.update only' => matrixPerson($tenant, grants: ['project.update' => 'PARTICIPANT']),
+        default => matrixPerson($tenant), // no role
+    };
+    $self = (string) Fx::db()->table('tenant_users')->where('tenant_id', $tenant)->where('user_id', $user->id)->value('id');
+    $project = Fx::project($tenant, Fx::workspace($tenant, 'RBAC-WS'), 'RBAC', 'ACTIVE');
+    Fx::projectMember($tenant, $project, $self, 'MANAGER');
+    $task = Fx::task($tenant, $project, ['number' => 100]);
+    $label = Fx::projectLabel($tenant, $project);
+    $labels = "/api/v1/projects/{$project}/labels";
+
+    $answers = array_map(fn (array $call) => matrixCall($token, $tenant, ...$call)->getStatusCode(), [
+        ['GET', '/api/v1/tasks'],
+        ['POST', '/api/v1/tasks', ['project_id' => $project, 'title' => 'New']],
+        ['GET', "/api/v1/tasks/{$task}"],
+        ['PATCH', "/api/v1/tasks/{$task}", ['title' => 'Renamed']],
+        ['POST', "/api/v1/tasks/{$task}/status", ['status' => 'DONE']],
+        ['DELETE', "/api/v1/tasks/{$task}"],
+        ['GET', $labels],
+        ['POST', $labels, ['name' => 'new', 'color' => '#000000']],
+        ['PATCH', "{$labels}/{$label}", ['name' => 'renamed']],
+        ['DELETE', "{$labels}/{$label}"],
+    ]);
+
+    expect($answers)->toBe($expected);
+})->with([
+    'owner' => ['owner', [200, 201, 200, 200, 200, 204, 200, 201, 200, 204]],
+    'admin' => ['admin', [200, 201, 200, 200, 200, 204, 200, 201, 200, 204]],
+    'member' => ['member', [200, 201, 200, 200, 200, 204, 200, 201, 200, 204]],
+    'task.view only' => ['task.view only', [200, 403, 200, 403, 403, 403, 403, 403, 403, 403]],
+    'task.create only' => ['task.create only', [403, 201, 403, 403, 403, 403, 403, 403, 403, 403]],
+    'task.update only' => ['task.update only', [403, 403, 403, 200, 200, 403, 403, 403, 403, 403]],
+    'task.delete only' => ['task.delete only', [403, 403, 403, 403, 403, 204, 403, 403, 403, 403]],
+    'project.update only' => ['project.update only', [403, 403, 403, 403, 403, 403, 403, 201, 200, 204]],
+    'no role' => ['no role', [403, 403, 403, 403, 403, 403, 403, 403, 403, 403]],
+])->group('auth', 'rbac', 'sec');
+
+it('counts the matrix: 52 for the owner, 46 for an admin, 19 for a member, 5 for the custom role', function () {
+    expect(count(MATRIX_PERMISSIONS))->toBe(52)
         ->and(count(MATRIX_OWNER_ONLY))->toBe(6)
-        ->and(count(array_diff(MATRIX_PERMISSIONS, MATRIX_OWNER_ONLY)))->toBe(42)
-        ->and(count(MATRIX_MEMBER_ALLOWED))->toBe(15)
+        ->and(count(array_diff(MATRIX_PERMISSIONS, MATRIX_OWNER_ONLY)))->toBe(46)
+        ->and(count(MATRIX_MEMBER_ALLOWED))->toBe(19)
         ->and(count(MATRIX_CUSTOM_GRANTS))->toBe(5)
         ->and(array_diff(MATRIX_MEMBER_ALLOWED, MATRIX_PERMISSIONS))->toBe([])
         ->and(array_diff(array_keys(MATRIX_CUSTOM_GRANTS), MATRIX_PERMISSIONS))->toBe([]);
