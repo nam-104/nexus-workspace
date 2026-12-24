@@ -1,6 +1,6 @@
 # Bằng chứng P3-04 · API Kanban
 
-Trạng thái: **Xong trên máy local (24/12/2026), chưa push, chờ CI.** Nhánh `feature/p3-04-kanban` (từ `main` ở `39e23c1`). Mỗi bước một commit: 4.1 `1e0ce86` (bảng, vị trí thẻ), 4.2 `6f3d38f` (API cột), 4.3 `ef16365` (kéo thẻ); bước 4.4 (ca tấn công, test đua, tài liệu, bằng chứng) là commit cuối.
+Trạng thái: **Xong (24/12/2026).** Vào `main` bằng fast-forward ở `08d819e`; CI `main` run **51509468989** xanh (Pest 2498 test, 14281 assertion; e2e với backend thật xanh; các job frontend khác được bỏ qua vì không đổi frontend). Nhánh `feature/p3-04-kanban` (từ `main` ở `39e23c1`) đã xoá. Mỗi bước một commit: 4.1 `1e0ce86` (bảng, vị trí thẻ), 4.2 `6f3d38f` (API cột), 4.3 `ef16365` (kéo thẻ); bước 4.4 (ca tấn công, test đua, tài liệu, bằng chứng) là commit cuối.
 
 ## Làm gì
 

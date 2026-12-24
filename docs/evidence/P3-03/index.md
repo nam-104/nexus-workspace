@@ -1,6 +1,6 @@
 # Bằng chứng P3-03 · Task
 
-Trạng thái: **Xong trên máy local (24/12/2026), chưa push, chờ CI và Infection.** Nhánh `feature/p3-03-tasks` (từ `main` ở `b37de2e`). Mỗi bước một commit: 3.1 `3f4e83c` (bảng), 3.2 `e4e5d5b` (scope `OWN` cho task và quyền `task.*`), 3.3 `990d045` (API task), 3.4 `483fcd0` (task con, nhãn, tự bỏ giao); bước 3.5 (kiểm chéo, dữ liệu mẫu, Infection, tài liệu, bằng chứng) là commit cuối.
+Trạng thái: **Xong (24/12/2026).** Vào `main` bằng fast-forward ở `39e23c1`; CI `main` run **51493710960** xanh (Pest 2393 test, 13428 assertion; Vitest 1435); Infection run **51493725209** đạt MSI **96,23%** (yêu cầu ≥ 70%). Nhánh `feature/p3-03-tasks` (từ `main` ở `b37de2e`) đã xoá. Mỗi bước một commit: 3.1 `3f4e83c` (bảng), 3.2 `e4e5d5b` (scope `OWN` cho task và quyền `task.*`), 3.3 `990d045` (API task), 3.4 `483fcd0` (task con, nhãn, tự bỏ giao); bước 3.5 (kiểm chéo, dữ liệu mẫu, Infection, tài liệu, bằng chứng) là commit cuối.
 
 ## Làm gì
 
@@ -63,7 +63,7 @@ Trạng thái: **Xong trên máy local (24/12/2026), chưa push, chờ CI và In
 ## Điều lệch hoặc giới hạn cần nhớ
 
 - **Chưa đo sau 3.4:** bộ lọc `filter[label_id]`, `filter[parent_task_id]` và câu lệnh đọc nhãn chưa đo trên dữ liệu lớn; rà ở P3-15.
-- **Infection chưa chạy:** máy local không có PCOV. Cấu hình `infection.tasks.json5` và workflow `mutation-phase3.yml` (suite `tasks`) chỉ chạy tay được khi file workflow đã ở `main`. Điều kiện "Xong khi: Infection ≥ 70%" **chưa đạt** cho tới lúc đó.
+- **Infection (CI run 51493725209, suite `tasks`):** 289 mutant: 255 bị bắt, 10 lọt, 24 bỏ qua (Skipped), 0 không có test phủ. MSI 96,23% = 255/265, không tính mutant bỏ qua; nếu coi cả 24 mutant bỏ qua là lọt thì còn 88,2%. Trong 10 mutant lọt, 5 là thiếu test cho nội dung audit khi xoá task (bổ sung ở P3-05 bước 5.1), 5 không đổi kết quả trả về.
 - **Đồng thời:** `TaskConcurrencyTest` giữ khoá ở kết nối thứ hai để chứng minh ai chờ ai; không phải hai yêu cầu chạy đua thật.
 - **Đổi nhãn cả bộ:** hai người sửa nhãn cùng lúc thì người sau ghi đè người trước.
 - **Đình chỉ ở mức tenant không bỏ giao** (như P3-02): người đó giữ task cho tới khi rời project.
