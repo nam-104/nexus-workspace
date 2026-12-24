@@ -8,7 +8,7 @@ Tài liệu: [kế hoạch xây dựng](docs/plan/README.md), [kiến trúc](doc
 
 | Thành phần | Phiên bản đã dùng | Ghi chú |
 | :--- | :--- | :--- |
-| PHP | 8.5.12 (NTS) | `winget install PHP.PHP.NTS.8.5`; cần `php.ini` bật `pdo_pgsql`, `pgsql`, `mbstring`, `openssl`, `intl`, `sodium`, `zip`, `curl`, `fileinfo`, `gd` và đặt `curl.cainfo`, `openssl.cafile` (xem Xử lý sự cố) |
+| PHP | 8.5.12 (NTS) | `winget install PHP.PHP.NTS.8.5`; cần `php.ini` bật `pdo_pgsql`, `pgsql`, `mbstring`, `openssl`, `intl` (ICU từ 74), `sodium`, `zip`, `curl`, `fileinfo`, `gd` và đặt `curl.cainfo`, `openssl.cafile` (xem Xử lý sự cố) |
 | Composer | 2.11.1 | Tải `composer.phar` từ getcomposer.org, kiểm SHA-256 |
 | Node.js | 24.x | |
 | Docker Engine + Compose | 29.9.2 / 5.6.1 | Chạy **trong WSL2 (Ubuntu)**, không dùng Docker Desktop |

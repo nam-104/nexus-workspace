@@ -5,6 +5,9 @@ namespace App\Modules\Project\Application\Sprints;
 use App\Modules\Project\Infrastructure\Persistence\Models\Sprint;
 use App\Modules\Project\Infrastructure\Persistence\Models\SprintTaskEvent;
 use Carbon\CarbonImmutable;
+use DateTimeZone;
+use IntlTimeZone;
+use InvalidArgumentException;
 
 /**
  * The burndown of a sprint: its tasks, and those still to do (neither DONE nor CANCELLED), at the end of each of its days.
@@ -19,15 +22,40 @@ use Carbon\CarbonImmutable;
  *   every day.
  *
  * PHP works out when each day ends and PostgreSQL only sorts the events between those moments: the two do not know the same
- * time zone names (browsers in Vietnam say Asia/Saigon, which PostgreSQL may not have).
+ * time zone names.
  */
 final class SprintBurndown
 {
     /**
+     * The name PHP has for a time zone, from the name a client has for it; null when there is no such time zone. An old name
+     * (browsers in Vietnam may still say Asia/Saigon) becomes the current one: not every server knows the old ones.
+     */
+    public static function timezone(string $name): ?string
+    {
+        // Where PHP reads the time zones of the system it also lists the files beside them (leapseconds), and ICU reads a name
+        // only up to a NUL.
+        if (preg_match('~^[A-Z][\w+-]*(/[\w+-]+)*$~D', $name) !== 1) {
+            return null;
+        }
+
+        // Three letters may mean several places (CST, IST), and ICU would pick one of them.
+        $current = preg_match('~^[A-Z]{3}$~', $name) === 1 ? false : IntlTimeZone::getIanaID($name);
+        $known = DateTimeZone::listIdentifiers(DateTimeZone::ALL_WITH_BC);
+
+        return match (true) {
+            in_array($current, $known, true) => $current,
+            in_array($name, $known, true) => $name,
+            default => null,
+        };
+    }
+
+    /**
+     * @param  string  $timezone  as the client calls it, and as the answer does
      * @return array{sprint_id: string, timezone: string, total: int|null, remaining: int|null, days: list<array{date: string, total: int|null, remaining: int|null, ideal: float|null}>}
      */
     public function of(Sprint $sprint, string $timezone): array
     {
+        $zone = self::timezone($timezone) ?? throw new InvalidArgumentException('Unknown time zone.');
         $days = [];
         for ($day = $sprint->start_date->toImmutable(); $day->lte($sprint->end_date); $day = $day->addDay()) {
             $days[] = $day->toDateString();
@@ -38,10 +66,10 @@ final class SprintBurndown
             return $this->answer($sprint, $timezone, null, null, array_map(fn (string $day): array => self::day($day), $days));
         }
 
-        $changes = $this->changes($sprint, $days, $timezone);
+        $changes = $this->changes($sprint, $days, $zone);
         $atStart = (int) SprintTaskEvent::query()->where('project_id', $sprint->project_id)->where('sprint_id', $sprint->id)->where('occurred_at', '<=', $started->format('Y-m-d H:i:s.uP'))->sum('remaining_delta');
-        $from = $started->setTimezone($timezone)->toDateString();
-        $to = ($sprint->completed_at?->toImmutable() ?? CarbonImmutable::now())->setTimezone($timezone)->toDateString();
+        $from = $started->setTimezone($zone)->toDateString();
+        $to = ($sprint->completed_at?->toImmutable() ?? CarbonImmutable::now())->setTimezone($zone)->toDateString();
 
         [$total, $remaining, $rows, $count] = [0, 0, [], count($days)];
         foreach ($days as $i => $day) {
@@ -60,11 +88,11 @@ final class SprintBurndown
      * @param  list<string>  $days
      * @return array<int, array{total: int, remaining: int}>
      */
-    private function changes(Sprint $sprint, array $days, string $timezone): array
+    private function changes(Sprint $sprint, array $days, string $zone): array
     {
         // The next midnight read from its own date, not a day added to this one: where the clock goes forward at midnight a day
         // begins at 1:00, and the hour would stay with all the days after it.
-        $ends = array_map(fn (string $day): string => CarbonImmutable::parse(CarbonImmutable::parse($day)->addDay()->toDateString(), $timezone)->utc()->format('Y-m-d H:i:sP'), $days);
+        $ends = array_map(fn (string $day): string => CarbonImmutable::parse(CarbonImmutable::parse($day)->addDay()->toDateString(), $zone)->utc()->format('Y-m-d H:i:sP'), $days);
         $rows = SprintTaskEvent::query()
             ->where('project_id', $sprint->project_id)
             ->where('sprint_id', $sprint->id)

@@ -2,6 +2,7 @@
 
 use App\Modules\Identity\Infrastructure\Persistence\Models\User;
 use App\Modules\Project\Application\Sprints\ManageSprints;
+use App\Modules\Project\Application\Sprints\SprintBurndown;
 use App\Modules\Project\Application\Tasks\ManageTasks;
 use App\Modules\Project\Application\Tasks\MoveTask;
 use App\Modules\Project\Infrastructure\Persistence\Models\Project;
@@ -207,6 +208,7 @@ it('gives the numbers worked out by hand, by the days of the time zone asked for
         ->and(burnLive($sprint))->toBe([3, 1]);
 })->with([
     'UTC when left out' => ['', [4, 5, 5, 3, null], [2, 1, 2, 1, null]],
+    'UTC' => ['UTC', [4, 5, 5, 3, null], [2, 1, 2, 1, null]],
     'Vietnam' => ['Asia/Ho_Chi_Minh', [4, 5, 5, 3, null], [2, 2, 2, 1, null]],
     'Vietnam, as browsers call it' => ['Asia/Saigon', [4, 5, 5, 3, null], [2, 2, 2, 1, null]],
 ])->group('auth');
@@ -307,6 +309,34 @@ it('shows the numbers of the whole sprint to who sees the project, whatever task
     burnGet($world, sprint: Fx::sprint($world['tenant'], Fx::project($world['tenant'], Fx::workspace($world['tenant'], 'other'), 'Q', 'ACTIVE')))->assertNotFound();
 })->group('auth', 'scope', 'rbac');
 
+it('knows a time zone by the name PHP has on every server, whatever name the client has for it', function (string $name, ?string $known) {
+    expect(SprintBurndown::timezone($name))->toBe($known);
+})->with([
+    'UTC' => ['UTC', 'UTC'],
+    'a current name' => ['Asia/Ho_Chi_Minh', 'Asia/Ho_Chi_Minh'],
+    // Some servers know these too and some do not, so the answer is never the old name itself.
+    'the old name of Vietnam' => ['Asia/Saigon', 'Asia/Ho_Chi_Minh'],
+    'the old name of India' => ['Asia/Calcutta', 'Asia/Kolkata'],
+    'an old name of another area' => ['US/Pacific', 'America/Los_Angeles'],
+    'an old name without an area' => ['Japan', 'Asia/Tokyo'],
+    'an offset with a name' => ['Etc/GMT-7', 'Etc/GMT-7'],
+    'three letters with one meaning' => ['CET', 'CET'],
+    'a place newer than ICU' => ['America/Coyhaique', 'America/Coyhaique'],
+    'no such place' => ['Asia/Hanoi', null],
+    'letters that mean several places' => ['CST', null],
+    'not as it is written' => ['asia/saigon', null],
+    'an offset' => ['+07:00', null],
+    'an offset from a name' => ['GMT+7', null],
+    'the name ICU has for none' => ['Etc/Unknown', null],
+    'a name only ICU has' => ['SystemV/EST5', null],
+    'nothing' => ['', null],
+    'a NUL after a name' => ["Asia/Saigon\0", null],
+    'a line break after a name' => ["Asia/Saigon\n", null],
+    // Files beside the time zones, which PHP lists as time zones where it reads those of the system.
+    'a file' => ['leapseconds', null],
+    'another file' => ['tzdata.zi', null],
+])->group('auth');
+
 it('refuses a time zone that is none', function (string $query) {
     burnGet(burnWorld(), "?{$query}")->assertUnprocessable()->assertJsonPath('error.code', 'validation_failed')->assertJsonStructure(['error' => ['details' => ['fields' => ['timezone']]]]);
-})->with(['unknown' => ['timezone=Asia/Hanoi'], 'an offset' => ['timezone=%2B07:00'], 'empty' => ['timezone='], 'a list' => ['timezone[]=UTC'], 'SQL' => ["timezone=UTC'%3B--"]])->group('auth');
+})->with(['unknown' => ['timezone=Asia/Hanoi'], 'an offset' => ['timezone=%2B07:00'], 'empty' => ['timezone='], 'a list' => ['timezone[]=UTC'], 'SQL' => ["timezone=UTC'%3B--"], 'several places' => ['timezone=CST'], 'a NUL inside' => ['timezone=Asia/Saigon%00x'], 'a file' => ['timezone=leapseconds']])->group('auth');

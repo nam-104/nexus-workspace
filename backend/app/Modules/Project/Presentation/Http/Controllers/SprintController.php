@@ -14,6 +14,7 @@ use App\Modules\Project\Presentation\Http\Resources\SprintBurndownResource;
 use App\Modules\Project\Presentation\Http\Resources\SprintResource;
 use App\Shared\Database\Query\ListQuery;
 use App\Shared\Database\Query\ListResponse;
+use Closure;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -117,7 +118,7 @@ class SprintController
      * @urlParam project string required The project id. Example: 0198a1c2-0000-7000-8000-000000000070
      * @urlParam sprint string required The sprint id. Example: 0198a1c2-0000-7000-8000-0000000000b0
      *
-     * @queryParam timezone string The time zone whose midnight ends a day, by its IANA name; UTC when left out. Example: Asia/Ho_Chi_Minh
+     * @queryParam timezone string The time zone whose midnight ends a day, by its IANA name, an old one too; UTC when left out. Example: Asia/Ho_Chi_Minh
      *
      * @response 200 {"data": {"sprint_id": "0198a1c2-0000-7000-8000-0000000000b0", "timezone": "Asia/Ho_Chi_Minh", "total": 8, "remaining": 5, "days": [{"date": "2027-01-04", "total": 8, "remaining": 5, "ideal": 7.43}]}}
      * @response 401 {"error": {"code": "unauthenticated", "message": "Authentication is required."}}
@@ -128,8 +129,11 @@ class SprintController
     public function burndown(Request $request, Project $project, string $sprint, ProjectAccess $access, SprintBurndown $burndown): JsonResponse
     {
         $access->forView($request, $project);
-        // The old names too: a browser may still say Asia/Saigon.
-        $timezone = Validator::make($request->query(), ['timezone' => ['sometimes', 'required', 'string', 'timezone:all_with_bc']])->validate()['timezone'] ?? 'UTC';
+        $timezone = Validator::make($request->query(), ['timezone' => ['sometimes', 'required', 'string', function (string $attribute, mixed $value, Closure $fail): void {
+            if (! is_string($value) || SprintBurndown::timezone($value) === null) {
+                $fail('validation.timezone')->translate();
+            }
+        }]])->validate()['timezone'] ?? 'UTC';
 
         return (new SprintBurndownResource($burndown->of($this->find($project, $sprint), $timezone)))->response();
     }

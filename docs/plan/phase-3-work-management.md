@@ -62,7 +62,7 @@ Mục tiêu: workspace, project, task, Kanban, sprint, thảo luận, activity l
 - **Kiểm tra task:** chỉ một sprint đang chạy mỗi project; đóng sprint chuyển task đúng; ngày không chồng lấp; số liệu burndown khớp tính tay trên dữ liệu mẫu.
 - **Kiểm tra chéo:** `db`, `rls`; Kanban (P3-04) hiển thị task theo sprint không bị lệch thứ tự.
 - **Xong khi:** danh sách bắt buộc mục 6 đạt.
-- **Tình trạng (24/12/2026):** mọi bước làm xong trên máy local, burndown khớp bảng tính tay; chờ CI `main`. Luật đã chốt với user, giới hạn và điều P3-07, P3-12 cần biết ở [bằng chứng](../evidence/P3-05/index.md).
+- **Tình trạng (24/12/2026):** mọi bước làm xong trên máy local, burndown khớp bảng tính tay. CI đầu tiên đỏ 2 ca vì tên múi giờ cũ, đã sửa; chờ CI mới của `main`. Luật đã chốt với user, giới hạn và điều P3-07, P3-12 cần biết ở [bằng chứng](../evidence/P3-05/index.md).
 
 ### P3-06 · Thảo luận và bình luận — `Chưa làm`
 - **Phụ thuộc:** P3-03.

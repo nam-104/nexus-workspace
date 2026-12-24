@@ -1,6 +1,6 @@
 # Bằng chứng P3-05 · Sprint
 
-Trạng thái: **Xong local, chờ CI (24/12/2026).** Nhánh `feature/p3-05-sprints` (từ `main` ở `cf2e689`). Mỗi bước một commit: 5.1 `8026a07` (bảng), 5.2 `d251785` (API sprint), 5.3 `7c0da57` (đưa task vào sprint, lọc, đóng sprint), 5.4 `fc6bb8d` (sự kiện và burndown); bước 5.5 (ca tấn công, test đua, dữ liệu mẫu, tài liệu, bằng chứng) là commit cuối. Hai bản sửa lỗi có từ trước nằm trong commit riêng trên cùng nhánh: `5621c5f`, `bbb62be` (xem "Lỗi tìm được").
+Trạng thái: **Xong local, chờ CI (24/12/2026).** CI đầu tiên trên `main` (`436061c`, [lượt 51549262861](https://github.com/nam-104/nexus-workspace/actions/runs/51549262861)) đỏ 2 trong 2652 ca vì tên múi giờ cũ; đã sửa trên nhánh `fix/p3-05-timezone` (xem "Lỗi tìm được"), chờ CI mới. Nhánh `feature/p3-05-sprints` (từ `main` ở `cf2e689`). Mỗi bước một commit: 5.1 `8026a07` (bảng), 5.2 `d251785` (API sprint), 5.3 `7c0da57` (đưa task vào sprint, lọc, đóng sprint), 5.4 `fc6bb8d` (sự kiện và burndown); bước 5.5 (ca tấn công, test đua, dữ liệu mẫu, tài liệu, bằng chứng) là commit cuối. Hai bản sửa lỗi có từ trước nằm trong commit riêng trên cùng nhánh: `5621c5f`, `bbb62be` (xem "Lỗi tìm được").
 
 ## Làm gì
 
@@ -17,7 +17,7 @@ Trạng thái: **Xong local, chờ CI (24/12/2026).** Nhánh `feature/p3-05-spri
 - **Burndown:** cộng dồn `sprint_task_events` (ứng dụng chỉ thêm được, không sửa hay xoá), không đếm task hiện tại, nên việc làm sau này không đổi số của ngày trước.
   - Đếm số task, không đếm điểm. `DONE` và `CANCELLED` không còn là việc phải làm.
   - Bắt đầu sprint ghi một sự kiện cho mỗi task còn sống. Sau đó tạo, sửa `sprint_id`, đổi trạng thái, kéo thẻ và xoá mềm task đều ghi, chỉ khi số đếm của sprint đang chạy thật sự đổi. Đóng sprint không ghi gì, nên số cuối là số việc còn dở lúc đóng.
-  - Ngày tính theo `timezone` client gửi (mặc định UTC). PHP tính mốc nửa đêm, PostgreSQL chỉ xếp sự kiện vào giữa các mốc.
+  - Ngày tính theo `timezone` client gửi (mặc định UTC), nhận cả tên cũ như `Asia/Saigon`; câu trả lời ghi lại đúng tên đã gửi. PHP tính mốc nửa đêm, PostgreSQL chỉ xếp sự kiện vào giữa các mốc.
   - Chỉ có các ngày của sprint: việc trước ngày đầu gộp vào ngày đầu, việc sau ngày cuối chỉ vào tổng. Ngày chưa có số liệu là `null`; sprint chưa bắt đầu trả 200 với toàn `null`.
   - Ai xem được project đều thấy tổng số, kể cả khi `task.view` chỉ ở `OWN`; không lộ nội dung task.
 - **Khoá:** mọi thay đổi sprint khoá project `FOR UPDATE`. Đưa task vào sprint vẫn `FOR SHARE` như sửa task ở P3-03, nên phải chờ khi sprint đang được bắt đầu hay đóng.
@@ -72,7 +72,9 @@ Ca sprint lặp 20 lần liên tiếp trên máy local: 20/20 xanh. Test gọi t
 
 - **`provision-roles.sql` cấp lại quyền đã thu** (có từ trước, `5621c5f`): `dev-up.ps1` chạy script này mỗi lần bật máy, nên DB dev đã mất các `REVOKE` trên những bảng chỉ được thêm hoặc chỉ được đọc. Đã sửa, giữ bằng `ProvisioningRerunTest`.
 - **API trả 500 thay vì 422** (có từ trước, `bbb62be`): ký tự NUL trong mô tả của task, project, workspace và `due_date` năm `0000`. Cùng loại lỗi ở HRM và Tenant chưa sửa, đã ghi backlog.
-- **`Asia/Saigon`:** Chrome ở Việt Nam có thể gửi tên này, PostgreSQL ở đây không nhận và luật `timezone` mặc định của Laravel cũng từ chối. Vì vậy dùng `timezone:all_with_bc` và tính mốc ngày bằng PHP, không dùng `AT TIME ZONE`.
+- **`Asia/Saigon`:** Chrome ở Việt Nam có thể gửi tên này, PostgreSQL ở đây không nhận, nên mốc ngày tính bằng PHP, không dùng `AT TIME ZONE`.
+- **PHP không phải ở đâu cũng biết tên cũ (CI bắt được):** PHP trên Ubuntu 24.04 đọc múi giờ của hệ thống, nơi các tên cũ đã tách sang gói `tzdata-legacy`, nên luật `timezone:all_with_bc` của Laravel trả 422 với `Asia/Saigon`. Máy local có đủ tên cũ nên không lộ. Đã dựng lại trong container Ubuntu 24.04 và sửa: `SprintBurndown::timezone()` đổi tên cũ sang tên hiện hành bằng `IntlTimeZone::getIanaID`, rồi mới tìm tên đó trong danh sách của PHP. Test hỏi thẳng tên đã đổi, nên máy local cũng bắt được nếu bước này mất.
+- **Tên không phải múi giờ:** cũng trên máy đó, danh sách của PHP có cả tên file `leapseconds`, `tzdata.zi`, dùng vào là lỗi. ICU thì nhận chữ viết tắt chỉ nhiều nơi (`CST`, `IST`) và chỉ đọc tên tới ký tự NUL. Cả ba loại đều bị từ chối 422.
 - **Mốc ngày lệch một giờ** sau ngày đổi giờ mùa hè đúng nửa đêm, do cộng ngày dồn từ ngày đầu. Đã sửa: mỗi nửa đêm tính riêng từ ngày của nó.
 
 ## Điều lệch hoặc giới hạn cần nhớ
@@ -81,6 +83,7 @@ Ca sprint lặp 20 lần liên tiếp trên máy local: 20/20 xanh. Test gọi t
 - **P3-12 (giao diện):** gửi `timezone` của trình duyệt khi lấy burndown; ngày `null` là chưa có số liệu, không phải 0.
 - **Chưa đo trên dữ liệu lớn:** burndown của sprint có rất nhiều sự kiện, `filter[sprint_id]` khi một tenant có rất nhiều task; rà ở P3-15.
 - **Điểm ước lượng (story point)** chưa có, ở backlog.
+- **Máy chủ cần PHP từ 8.4, extension `intl` và ICU từ 74** (`getIanaID`). `composer.json` đã khai báo, nên thiếu thì `composer install` báo ngay. CI và Ubuntu 24.04 có ICU 74.2.
 - **`btree_gist`** phải được phép tạo trên PostgreSQL ở môi trường thật; kiểm khi chọn nơi triển khai.
 - **Infection** không phải điều kiện của task này; `infection.tasks.json5` đã thêm `Application/Sprints` cho lần chạy sau.
 
@@ -92,16 +95,18 @@ Ca sprint lặp 20 lần liên tiếp trên máy local: 20/20 xanh. Test gọi t
 | `tests/Schema/ProvisioningRerunTest.php` (mới) | chạy lại script vai trò không cấp lại quyền đã thu | 2 |
 | `tests/Auth/SprintApiTest.php` (mới) | API sprint: vai trò, ngày, bắt đầu, đóng, xoá, khoá | 43 |
 | `tests/Auth/TaskSprintApiTest.php` (mới) | task vào ra sprint, lọc, thứ tự Kanban | 17 |
-| `tests/Auth/SprintBurndownTest.php` (mới) | sự kiện, bảng tính tay, múi giờ, đối chiếu ngẫu nhiên, task đọc đã cũ | 39 |
+| `tests/Auth/SprintBurndownTest.php` (mới) | sự kiện, bảng tính tay, múi giờ, đối chiếu ngẫu nhiên, task đọc đã cũ | 64 |
 | `tests/Auth/BoardRaceTest.php` | 4 tiến trình bắt đầu, đóng sprint và đổi task | +1 |
 | `tests/Auth/AttackScenariosTest.php` | header tenant giả, id của tenant khác, mass assignment, leo quyền, SQL | +12 |
 | `CrossTenantRouteSweepTest`, `RbacMatrixTest`, `ApiContractTest`, `TaskConcurrencyTest`, `ConstraintsTest`, `RowLevelSecurityTest`, `SeederTest`, `TaskApiTest`, `ProjectApiTest`, `ProjectWorkspaceApiTest` | thêm route, thao tác, ràng buộc, dữ liệu mẫu, đầu vào lạ | (sửa) |
 
 **Kết quả (24/12/2026, máy local):** 1101 ca của các bộ liên quan qua hết trong một lượt (kiểm chéo, hợp đồng, tấn công, đua, `tests/Schema`, task, cột, sprint), thêm 54 ca kiến trúc; `composer lint` sạch. Pest đầy đủ để CI chạy. Không đụng frontend.
 
+**Bản sửa múi giờ**, chạy trong container giống CI (Ubuntu 24.04, PHP 8.5.13, ICU 74.2, cài gói từ `composer.lock`): `SprintBurndownTest` 64/64, hợp đồng sprint 1/1, tấn công sprint 12/12. Với code cũ, cũng trong container đó, `Asia/Saigon` trả 422 và `leapseconds` được nhận.
+
 ## Làm hỏng có chủ đích
 
-Mỗi lần sửa một chỗ trong mã, chạy lại test liên quan, rồi trả mã về như cũ. 67 phép, cuối cùng đều bị bắt. Một phép lọt ở lượt đầu của 5.5 (không đọc lại task dưới khoá): test đua chỉ bắt được tuỳ lượt, nên đã thêm ca chắc chắn "task đọc đã cũ".
+Mỗi lần sửa một chỗ trong mã, chạy lại test liên quan, rồi trả mã về như cũ. 78 phép, cuối cùng đều bị bắt. Hai phép lọt ở lượt đầu: ở 5.5, không đọc lại task dưới khoá (test đua chỉ bắt được tuỳ lượt, nên đã thêm ca chắc chắn "task đọc đã cũ"); ở bản sửa múi giờ, không tìm tên ICU trả về trong danh sách của PHP (đã thêm ca `SystemV/EST5`).
 
 | Bước | Số phép | Ví dụ |
 | :-- | :-: | :-- |
@@ -110,3 +115,4 @@ Mỗi lần sửa một chỗ trong mã, chạy lại test liên quan, rồi tr�
 | 5.3 | 14 | nhận sprint của project khác; chuyển cả task đã xong hay đã xoá; đích không phải `PLANNED` |
 | 5.4 | 19 | không ghi mốc đầu; bỏ sót sự kiện khi kéo thẻ hay xoá; ngày kết thúc theo UTC; hiện số của ngày chưa tới |
 | 5.5 | 9 | đổi sprint hoặc task không khoá project; burndown cho người ngoài; không kiểm `timezone` |
+| Múi giờ | 11 | không đổi tên cũ; nhận `CST`; không tìm tên trong danh sách của PHP; tính ngày bằng tên cũ (loại này có 3 phép, chạy trong container vì máy local biết tên cũ) |

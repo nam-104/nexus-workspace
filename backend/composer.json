@@ -6,7 +6,9 @@
     "keywords": ["laravel", "saas", "multi-tenant"],
     "license": "proprietary",
     "require": {
-        "php": "^8.3",
+        "php": "^8.4",
+        "ext-intl": "*",
+        "lib-icu": ">=74",
         "laravel/framework": "^13.17",
         "laravel/sanctum": "^4.3",
         "laravel/tinker": "^3.0",
