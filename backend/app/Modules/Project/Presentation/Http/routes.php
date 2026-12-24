@@ -1,6 +1,7 @@
 <?php
 
 use App\Modules\Project\Presentation\Http\Controllers\ProjectController;
+use App\Modules\Project\Presentation\Http\Controllers\ProjectLabelController;
 use App\Modules\Project\Presentation\Http\Controllers\TaskController;
 use App\Modules\Project\Presentation\Http\Controllers\WorkspaceController;
 use Illuminate\Support\Facades\Route;
@@ -22,7 +23,8 @@ Route::middleware(['auth:sanctum', 'human', 'tenant'])->prefix('project-workspac
 });
 
 // Projects of the tenant named by X-Tenant-ID: people only; the project.* scope and the role in the project or its
-// workspace decide which ones. The status, archiving and restoring change the project, so they ask project.update.
+// workspace decide which ones. The status, archiving and restoring change the project, so they ask project.update; so
+// do its labels.
 Route::middleware(['auth:sanctum', 'human', 'tenant'])->prefix('projects')->group(function () {
     Route::get('/', [ProjectController::class, 'index'])->middleware('permission:project.view');
     Route::post('/', [ProjectController::class, 'store'])->middleware('permission:project.create');
@@ -36,10 +38,14 @@ Route::middleware(['auth:sanctum', 'human', 'tenant'])->prefix('projects')->grou
     Route::post('{project}/members', [ProjectController::class, 'addMember'])->middleware('permission:project.manage_members')->whereUuid('project');
     Route::patch('{project}/members/{user}', [ProjectController::class, 'updateMember'])->middleware('permission:project.manage_members')->whereUuid(['project', 'user']);
     Route::delete('{project}/members/{user}', [ProjectController::class, 'removeMember'])->middleware('permission:project.manage_members')->whereUuid(['project', 'user']);
+    Route::get('{project}/labels', [ProjectLabelController::class, 'index'])->middleware('permission:project.view')->whereUuid('project');
+    Route::post('{project}/labels', [ProjectLabelController::class, 'store'])->middleware('permission:project.update')->whereUuid('project');
+    Route::patch('{project}/labels/{label}', [ProjectLabelController::class, 'update'])->middleware('permission:project.update')->whereUuid(['project', 'label']);
+    Route::delete('{project}/labels/{label}', [ProjectLabelController::class, 'destroy'])->middleware('permission:project.update')->whereUuid(['project', 'label']);
 });
 
 // Tasks of the tenant named by X-Tenant-ID, in one flat list whatever their project: people only; the task.* scope and
-// the role in the project decide which ones. The status and the assignee change the task, so they ask task.update.
+// the role in the project decide which ones. The status, the assignee and the labels change the task: task.update.
 Route::middleware(['auth:sanctum', 'human', 'tenant'])->prefix('tasks')->group(function () {
     Route::get('/', [TaskController::class, 'index'])->middleware('permission:task.view');
     Route::post('/', [TaskController::class, 'store'])->middleware('permission:task.create');

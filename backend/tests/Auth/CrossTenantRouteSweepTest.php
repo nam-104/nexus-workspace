@@ -12,7 +12,7 @@ use Tests\Support\ScopeFixtures;
 // so a new route with a resource parameter fails here until it is given a case.
 
 /** Tables holding a workspace's data that these routes can touch. */
-const SWEEP_TABLES = ['roles', 'role_permissions', 'user_roles', 'tenant_users', 'personal_access_tokens', 'departments', 'positions', 'employees', 'teams', 'team_members', 'invitations', 'invitation_roles', 'import_jobs', 'workspaces', 'workspace_members', 'projects', 'project_members', 'tasks'];
+const SWEEP_TABLES = ['roles', 'role_permissions', 'user_roles', 'tenant_users', 'personal_access_tokens', 'departments', 'positions', 'employees', 'teams', 'team_members', 'invitations', 'invitation_roles', 'import_jobs', 'workspaces', 'workspace_members', 'projects', 'project_members', 'tasks', 'project_labels', 'task_labels'];
 
 /**
  * Two workspaces: the caller owns the first, and the second has one of everything a route can name.
@@ -39,6 +39,9 @@ function sweepWorld(): array
     Fx::workspaceMember($other, $otherWorkspace, $otherTenantUser, 'OWNER');
     $otherProject = Fx::project($other, $otherWorkspace, 'SWEEP', 'ACTIVE');
     Fx::projectMember($other, $otherProject, $otherTenantUser, 'MANAGER');
+    $otherTask = Fx::task($other, $otherProject, ['created_by' => (string) $member->id]);
+    $otherLabel = Fx::projectLabel($other, $otherProject, 'sweep');
+    Fx::taskLabel($other, $otherProject, $otherTask, $otherLabel);
     $device = (string) Http::send('POST', '/api/v1/auth/tokens', [], ['email' => $member->email, 'password' => 'password', 'device_name' => 'phone'])->json('data.token');
 
     return [
@@ -58,7 +61,8 @@ function sweepWorld(): array
             'device-token' => explode('|', $device)[0],
             'workspace' => $otherWorkspace,
             'project' => $otherProject,
-            'task' => Fx::task($other, $otherProject, ['created_by' => (string) $member->id]),
+            'task' => $otherTask,
+            'label' => $otherLabel,
         ],
     ];
 }
@@ -71,7 +75,7 @@ function sweepWorld(): array
  */
 function sweepPlaceholderIds(): array
 {
-    return array_fill_keys(['role', 'department', 'position', 'employee', 'team', 'invitation', 'import', 'user', 'integration-token', 'device-token', 'workspace', 'project', 'task'], 'x');
+    return array_fill_keys(['role', 'department', 'position', 'employee', 'team', 'invitation', 'import', 'user', 'integration-token', 'device-token', 'workspace', 'project', 'task', 'label'], 'x');
 }
 
 /**
@@ -130,6 +134,10 @@ function sweepCases(array $ids): array
         'POST api/v1/projects/{project}/members' => ["/api/v1/projects/{$ids['project']}/members", ['user_id' => $ids['user'], 'role' => 'MEMBER']],
         'PATCH api/v1/projects/{project}/members/{user}' => ["/api/v1/projects/{$ids['project']}/members/{$ids['user']}", ['role' => 'VIEWER']],
         'DELETE api/v1/projects/{project}/members/{user}' => ["/api/v1/projects/{$ids['project']}/members/{$ids['user']}", []],
+        'GET api/v1/projects/{project}/labels' => ["/api/v1/projects/{$ids['project']}/labels", []],
+        'POST api/v1/projects/{project}/labels' => ["/api/v1/projects/{$ids['project']}/labels", ['name' => 'New', 'color' => '#000000']],
+        'PATCH api/v1/projects/{project}/labels/{label}' => ["/api/v1/projects/{$ids['project']}/labels/{$ids['label']}", ['name' => 'Renamed']],
+        'DELETE api/v1/projects/{project}/labels/{label}' => ["/api/v1/projects/{$ids['project']}/labels/{$ids['label']}", []],
         'GET api/v1/tasks/{task}' => ["/api/v1/tasks/{$ids['task']}", []],
         'PATCH api/v1/tasks/{task}' => ["/api/v1/tasks/{$ids['task']}", ['title' => 'Renamed']],
         'DELETE api/v1/tasks/{task}' => ["/api/v1/tasks/{$ids['task']}", []],

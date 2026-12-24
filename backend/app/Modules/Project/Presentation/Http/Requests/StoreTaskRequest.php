@@ -20,6 +20,9 @@ class StoreTaskRequest extends FormRequest
             'priority' => ['sometimes', 'required', 'string', Rule::in(Task::PRIORITIES)],
             'due_date' => ['nullable', 'date_format:Y-m-d'],
             'assignee_id' => ['nullable', 'uuid'],
+            'parent_task_id' => ['nullable', 'uuid'],
+            'label_ids' => ['sometimes', 'array', 'list', 'max:'.Task::MAX_LABELS],
+            'label_ids.*' => ['required', 'uuid', 'distinct:ignore_case'],
         ];
     }
 
@@ -34,6 +37,19 @@ class StoreTaskRequest extends FormRequest
         return array_intersect_key($this->validated(), array_flip(['title', 'description', 'priority', 'due_date']));
     }
 
+    public function parentId(): ?string
+    {
+        $parent = $this->validated('parent_task_id');
+
+        return is_string($parent) ? $parent : null;
+    }
+
+    /** @return list<string> */
+    public function labelIds(): array
+    {
+        return array_values(array_map('strval', (array) $this->validated('label_ids', [])));
+    }
+
     /**
      * @return array<string, array<string, mixed>>
      */
@@ -46,6 +62,8 @@ class StoreTaskRequest extends FormRequest
             'priority' => ['description' => 'LOW, MEDIUM, HIGH or URGENT; MEDIUM when left out.', 'example' => 'HIGH'],
             'due_date' => ['description' => 'The day it is due (YYYY-MM-DD), or null.', 'example' => '2027-01-15'],
             'assignee_id' => ['description' => 'The user id of the person it is given to: an active MANAGER or MEMBER of the project. Null or left out: nobody.', 'example' => '0198a1c2-0000-7000-8000-000000000011'],
+            'parent_task_id' => ['description' => 'The task this one is a subtask of, for good: of the same project and no subtask itself. Null or left out: none.', 'example' => null],
+            'label_ids' => ['description' => 'The labels of the task: at most 20, all of its project.', 'example' => ['0198a1c2-0000-7000-8000-000000000090']],
         ];
     }
 }

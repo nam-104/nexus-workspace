@@ -4,11 +4,14 @@ namespace App\Modules\Project\Application\Tasks;
 
 use App\Modules\Project\Domain\ProjectStatus;
 use App\Modules\Project\Infrastructure\Persistence\Models\Project;
+use App\Modules\Project\Infrastructure\Persistence\Models\ProjectLabel;
 use App\Modules\Project\Infrastructure\Persistence\Models\Task;
+use App\Modules\Project\Infrastructure\Persistence\Models\TaskLabel;
 use App\Modules\Project\Infrastructure\Services\ProjectRoster;
 use App\Modules\Project\Infrastructure\Services\TaskReader;
 use App\Shared\Contracts\AuditLogger;
 use App\Shared\Exceptions\BusinessException;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\DB;
 
@@ -24,6 +27,11 @@ use Illuminate\Support\Facades\DB;
  * - The tasks of an archived project are read-only (409 project_archived); those of a deleted project are gone (404).
  * - The assignee is named by user id and kept as the tenant membership; it must be an ACTIVE MANAGER or MEMBER of the
  *   project (422 task_assignee_invalid otherwise), checked under the project's lock, so nobody leaves meanwhile.
+ * - A subtask is made under a live task of the same project that is no subtask itself (422 task_parent_invalid
+ *   otherwise), checked under the project's lock, which deleting the parent waits for. The parent never changes later, so
+ *   there is one level and no cycle.
+ * - The labels are given as a whole set, all of the task's project (422 task_label_invalid otherwise); deleting a label
+ *   takes the project's lock for update, so none goes away meanwhile.
  * - The status moves freely between the five; the same status writes nothing. Deleting is soft, and refused while the
  *   task still has live subtasks (409 task_has_subtasks).
  *
@@ -39,21 +47,24 @@ final class ManageTasks
 
     /**
      * @param  array{title: string, description?: string|null, priority?: string, due_date?: string|null}  $fields
+     * @param  list<string>  $labelIds
      */
-    public function create(Project $project, array $fields, ?string $assigneeUserId, string $creatorId): Task
+    public function create(Project $project, array $fields, ?string $assigneeUserId, string $creatorId, ?string $parentId = null, array $labelIds = []): Task
     {
-        $id = DB::transaction(function () use ($project, $fields, $assigneeUserId, $creatorId): string {
+        $id = DB::transaction(function () use ($project, $fields, $assigneeUserId, $creatorId, $parentId, $labelIds): string {
             // Read again under the lock: the project may have been deleted or archived while this request waited.
             $project = Project::query()->whereKey($project->id)->lockForUpdate()->first()
                 ?? throw new BusinessException('project_not_found', 'The project does not exist.', 422);
             self::refuseArchived($project);
             $assignee = $this->assigneeMembership($project, $assigneeUserId);
+            $this->requireParent($project, $parentId);
+            $labels = $this->labels($project, $labelIds);
 
             $number = $project->next_task_number;
             // On the base query: taking a number is no change of the project, so its updated_at stays.
             Project::query()->whereKey($project->id)->toBase()->increment('next_task_number');
 
-            $task = new Task(['project_id' => $project->id, ...$fields]);
+            $task = new Task(['project_id' => $project->id, 'parent_task_id' => $parentId, ...$fields]);
             $task->forceFill([
                 'number' => $number,
                 'code' => "{$project->code}-{$number}",
@@ -62,10 +73,12 @@ final class ManageTasks
                 'assignee_tenant_user_id' => $assignee,
                 'created_by' => $creatorId,
             ])->save();
+            $this->writeLabels($task, [], $labels->modelKeys());
 
             $this->audit->record('task.created', 'task', $task->id, newValues: [
                 'project_id' => $project->id, 'code' => $task->code, 'title' => $task->title, 'description' => $task->description,
                 'priority' => $task->priority, 'due_date' => $fields['due_date'] ?? null, 'assignee_id' => $assigneeUserId,
+                'parent_task_id' => $parentId, 'labels' => self::names($labels),
             ]);
 
             return $task->id;
@@ -75,9 +88,10 @@ final class ManageTasks
     }
 
     /**
-     * Changes the fields given (title, description, priority, due_date, assignee_id); the others stay.
+     * Changes the fields given (title, description, priority, due_date, assignee_id, label_ids); the others stay. The audit
+     * entry names the labels, as a label can be deleted later.
      *
-     * @param  array{title?: string, description?: string|null, priority?: string, due_date?: string|null, assignee_id?: string|null}  $changes
+     * @param  array{title?: string, description?: string|null, priority?: string, due_date?: string|null, assignee_id?: string|null, label_ids?: list<string>}  $changes
      */
     public function update(Task $task, array $changes): Task
     {
@@ -97,15 +111,25 @@ final class ManageTasks
                     $new[$field] = $changes[$field];
                 }
             }
+            $labels = array_key_exists('label_ids', $changes) ? $this->labels($project, $changes['label_ids']) : $current->labels;
+            $relabel = $labels->diff($current->labels)->isNotEmpty() || $current->labels->diff($labels)->isNotEmpty();
+            if ($relabel) {
+                $old['labels'] = self::names($current->labels);
+                $new['labels'] = self::names($labels);
+            }
             if ($new === []) {
                 return;
             }
 
-            $write = array_diff_key($new, ['assignee_id' => true]);
+            $write = array_diff_key($new, ['assignee_id' => true, 'labels' => true]);
             if (array_key_exists('assignee_id', $new)) {
                 $write['assignee_tenant_user_id'] = $this->assigneeMembership($project, $new['assignee_id']);
             }
-            $task->forceFill($write)->save();
+            if ($relabel) {
+                $this->writeLabels($task, $current->labels->modelKeys(), $labels->modelKeys());
+            }
+            // Other labels change the task too: updated_at moves although no column of the task does.
+            $write === [] ? $task->touch() : $task->forceFill($write)->save();
             $this->audit->record('task.updated', 'task', $task->id, $old, $new);
         });
 
@@ -169,6 +193,60 @@ final class ManageTasks
 
         return $this->roster->assignableMembershipId($project->id, $userId)
             ?? throw new BusinessException('task_assignee_invalid', 'Tasks can only be given to an active manager or member of the project.', 422);
+    }
+
+    /** A live task of the project that is no subtask itself, or none named. */
+    private function requireParent(Project $project, ?string $parentId): void
+    {
+        if ($parentId !== null && ! Task::query()->where('project_id', $project->id)->whereNull('parent_task_id')->whereKey($parentId)->exists()) {
+            throw self::parentInvalid();
+        }
+    }
+
+    /** The one answer to a parent that cannot be: missing, elsewhere, a subtask itself or out of the caller's sight. */
+    public static function parentInvalid(): BusinessException
+    {
+        return new BusinessException('task_parent_invalid', 'A subtask needs a parent task of the same project that is not a subtask itself.', 422);
+    }
+
+    /**
+     * The labels named, all of the project.
+     *
+     * @param  list<string>  $ids  without repeats
+     * @return Collection<int, ProjectLabel>
+     */
+    private function labels(Project $project, array $ids): Collection
+    {
+        $labels = $ids === [] ? new Collection : ProjectLabel::query()->where('project_id', $project->id)->whereKey($ids)->get();
+        if ($labels->count() !== count($ids)) {
+            throw new BusinessException('task_label_invalid', 'A task only takes labels of its own project.', 422);
+        }
+
+        return $labels;
+    }
+
+    /**
+     * @param  array<int, mixed>  $from  the label ids the task has
+     * @param  array<int, mixed>  $to  the label ids it is to have
+     */
+    private function writeLabels(Task $task, array $from, array $to): void
+    {
+        $gone = array_values(array_diff($from, $to));
+        if ($gone !== []) {
+            TaskLabel::query()->where('task_id', $task->id)->whereIn('label_id', $gone)->delete();
+        }
+        foreach (array_diff($to, $from) as $labelId) {
+            TaskLabel::query()->create(['project_id' => $task->project_id, 'task_id' => $task->id, 'label_id' => $labelId]);
+        }
+    }
+
+    /**
+     * @param  Collection<int, ProjectLabel>  $labels
+     * @return list<string>
+     */
+    private static function names(Collection $labels): array
+    {
+        return array_values($labels->map(fn (ProjectLabel $label): string => $label->name)->sort()->all());
     }
 
     /** The task as the API shows it, read back after a write (the database sets times, the reader the assignee). */

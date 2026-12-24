@@ -2,6 +2,7 @@
 
 namespace App\Modules\Project\Presentation\Http\Resources;
 
+use App\Modules\Project\Infrastructure\Persistence\Models\ProjectLabel;
 use App\Modules\Project\Infrastructure\Persistence\Models\Task;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
@@ -33,6 +34,7 @@ class TaskResource extends JsonResource
             'priority' => $task->priority,
             'due_date' => $task->due_date?->toDateString(),
             'assignee_id' => $task->assignee_id,
+            'labels' => $task->labels->map(fn (ProjectLabel $label): array => ['id' => $label->id, 'name' => $label->name, 'color' => $label->color])->all(),
             'created_by' => $task->created_by,
             'created_at' => $task->created_at->toIso8601String(),
             'updated_at' => $task->updated_at->toIso8601String(),

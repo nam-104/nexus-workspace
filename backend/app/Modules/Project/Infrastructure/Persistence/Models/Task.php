@@ -5,9 +5,11 @@ namespace App\Modules\Project\Infrastructure\Persistence\Models;
 use App\Shared\Contracts\ScopedRecord;
 use App\Shared\MultiTenancy\Concerns\BelongsToTenant;
 use Database\Factories\TaskFactory;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Carbon;
 
@@ -32,6 +34,7 @@ use Illuminate\Support\Carbon;
  * @property Carbon $created_at
  * @property Carbon $updated_at
  * @property Carbon|null $deleted_at
+ * @property-read Collection<int, ProjectLabel> $labels
  */
 class Task extends Model implements ScopedRecord
 {
@@ -42,12 +45,25 @@ class Task extends Model implements ScopedRecord
 
     public const PRIORITIES = ['LOW', 'MEDIUM', 'HIGH', 'URGENT'];
 
+    /** The most labels one task takes. */
+    public const MAX_LABELS = 20;
+
     protected $table = 'tasks';
 
     /** The number, the code, the assignee and the creator are set by the use cases, never from input. */
     protected $fillable = ['project_id', 'parent_task_id', 'title', 'description', 'status', 'priority', 'due_date'];
 
     protected $casts = ['due_date' => 'date', 'number' => 'integer'];
+
+    /**
+     * The labels of the task, by name. For reading only: ManageTasks writes them, with the project in the row.
+     *
+     * @return BelongsToMany<ProjectLabel, $this>
+     */
+    public function labels(): BelongsToMany
+    {
+        return $this->belongsToMany(ProjectLabel::class, 'task_labels', 'task_id', 'label_id')->orderBy('project_labels.name');
+    }
 
     public function scopeEmployeeId(): ?string
     {

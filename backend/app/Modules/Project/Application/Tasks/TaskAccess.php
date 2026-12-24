@@ -7,6 +7,7 @@ use App\Modules\Project\Infrastructure\Persistence\Models\ProjectMember;
 use App\Modules\Project\Infrastructure\Persistence\Models\Task;
 use App\Modules\Project\Infrastructure\Persistence\Models\WorkspaceMember;
 use App\Modules\Project\Infrastructure\Services\ProjectRoster;
+use App\Modules\Project\Infrastructure\Services\TaskReader;
 use App\Modules\Project\Infrastructure\Services\WorkspaceRoster;
 use App\Shared\Contracts\DataScopeFilter;
 use App\Shared\Exceptions\BusinessException;
@@ -31,6 +32,7 @@ final class TaskAccess
         private readonly DataScopeFilter $scope,
         private readonly ProjectRoster $projects,
         private readonly WorkspaceRoster $workspaces,
+        private readonly TaskReader $reader,
     ) {}
 
     /**
@@ -51,6 +53,18 @@ final class TaskAccess
         $this->require($this->scope->covers($request, 'task.create', $probe) && $this->mayChange($project, $caller));
 
         return $project;
+    }
+
+    /**
+     * A subtask can only be made under a task the caller sees (task.view). One they do not see gets the answer of one that
+     * does not exist; whether it can be a parent at all is ManageTasks' question.
+     */
+    public function forParent(Request $request, string $parentId): void
+    {
+        $parent = $this->reader->find($parentId);
+        if ($parent === null || ! $this->scope->covers($request, 'task.view', $parent)) {
+            throw ManageTasks::parentInvalid();
+        }
     }
 
     /** May the caller look at this task (task.view)? */

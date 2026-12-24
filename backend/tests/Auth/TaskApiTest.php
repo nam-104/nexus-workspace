@@ -10,7 +10,7 @@ use Tests\Support\Http;
 use Tests\Support\SchemaFixtures as Fx;
 use Tests\Support\ScopeFixtures;
 
-// Task P3-03, step 3.3: /tasks (create, list, search, show, change, status, assignee, delete). Every case runs through the
+// Task P3-03, steps 3.3 and 3.4: /tasks (create, list, search, show, change, status, assignee, subtasks, labels, delete). Every case runs through the
 // HTTP API, as a person with a phone token, so the middleware, the request validation, the scope and the roles all count.
 // Expectations are typed in, not computed.
 
@@ -129,7 +129,7 @@ it('creates a TODO task with the next number and code of its project, the creato
     ])->assertCreated();
     $id = (string) $response->json('data.id');
 
-    expect(array_keys($response->json('data')))->toBe(['id', 'project_id', 'parent_task_id', 'number', 'code', 'title', 'description', 'status', 'priority', 'due_date', 'assignee_id', 'created_by', 'created_at', 'updated_at'])
+    expect(array_keys($response->json('data')))->toBe(['id', 'project_id', 'parent_task_id', 'number', 'code', 'title', 'description', 'status', 'priority', 'due_date', 'assignee_id', 'labels', 'created_by', 'created_at', 'updated_at'])
         ->and($response->json('data.number'))->toBe(5)
         ->and($response->json('data.code'))->toBe('P-5')
         ->and($response->json('data.status'))->toBe('TODO')
@@ -145,6 +145,7 @@ it('creates a TODO task with the next number and code of its project, the creato
         ->and(json_decode($audit->new_values, true))->toEqual([
             'project_id' => $world['p']['P'], 'code' => 'P-5', 'title' => 'Ship it', 'description' => 'Soon', 'priority' => 'HIGH',
             'due_date' => '2027-01-15', 'assignee_id' => $world['people']['mem']['user'],
+            'parent_task_id' => null, 'labels' => [],
         ]);
 
     $second = tskCall($mgr['token'], $world['tenant'], 'POST', TSK_URI, ['project_id' => $world['p']['P'], 'title' => 'Next'])->assertCreated();
@@ -387,7 +388,7 @@ it('changes the fields sent, with the old and new values in the audit entry, and
     expect(tskAudit($p1))->toBe(['task.updated', 'task.updated']);
 })->group('auth');
 
-it('never changes the project, the code or the status through PATCH, and wants at least one field', function (array $body, string $field) {
+it('never changes the project, the parent, the code or the status through PATCH, and wants at least one field', function (array $body, string $field) {
     $world = tskWorld();
 
     tskCall($world['people']['admin']['token'], $world['tenant'], 'PATCH', TSK_URI.'/'.$world['t']['P-1'], $body)
@@ -396,6 +397,7 @@ it('never changes the project, the code or the status through PATCH, and wants a
 })->with([
     'project' => [['project_id' => TSK_MISSING], 'project_id'],
     'code' => [['code' => 'P-99'], 'code'],
+    'parent' => [['parent_task_id' => TSK_MISSING], 'parent_task_id'],
     'status' => [['status' => 'DONE'], 'status'],
     'nothing' => [[], 'title'],
     'empty title' => [['title' => ''], 'title'],
@@ -498,6 +500,203 @@ it('soft-deletes a task with an audit entry, never gives its number again, and r
     tskCall($admin, $world['tenant'], 'POST', TSK_URI, ['project_id' => $world['p']['P'], 'title' => 'New'])->assertJsonPath('data.code', 'P-5');
 })->group('auth');
 
+// --- Subtasks (step 3.4) ----------------------------------------------------------------------------------------
+
+it('makes a subtask under a task of the same project, and lists the subtasks of a task', function () {
+    $world = tskWorld();
+    $mem = $world['people']['mem']['token'];
+    $p1 = $world['t']['P-1'];
+
+    $response = tskCall($mem, $world['tenant'], 'POST', TSK_URI, ['project_id' => $world['p']['P'], 'title' => 'Part', 'parent_task_id' => $p1])
+        ->assertCreated()->assertJsonPath('data.parent_task_id', $p1)->assertJsonPath('data.code', 'P-5');
+
+    $entry = Fx::db()->table('audit_logs')->where('resource_id', $response->json('data.id'))->value('new_values');
+    expect(json_decode((string) $entry, true)['parent_task_id'])->toBe($p1)
+        ->and(tskCodes(tskCall($mem, $world['tenant'], 'GET', TSK_URI.'?filter[parent_task_id]='.$p1)))->toBe(['P-5'])
+        // The filter only narrows: solo (OWN) sees neither the parent nor the subtask.
+        ->and(tskCodes(tskCall($world['people']['solo']['token'], $world['tenant'], 'GET', TSK_URI.'?filter[parent_task_id]='.$p1)))->toBe([]);
+    tskCall($mem, $world['tenant'], 'GET', TSK_URI.'?filter[parent_task_id]=x')->assertStatus(422);
+})->group('auth', 'scope');
+
+it('answers 422 task_parent_invalid to a parent that cannot be, creating nothing', function (string $case) {
+    $world = tskWorld();
+    $subtask = Fx::task($world['tenant'], $world['p']['P'], ['number' => 50, 'parent_task_id' => $world['t']['P-1']]);
+    $deleted = Fx::task($world['tenant'], $world['p']['P'], ['number' => 51, 'deleted_at' => now()]);
+    [$who, $parent] = [
+        'missing' => ['admin', TSK_MISSING],
+        'a subtask' => ['admin', $subtask],
+        'deleted' => ['admin', $deleted],
+        'of another project' => ['admin', $world['t']['A-1']],
+        'of another tenant' => ['admin', $world['t']['X-1']],
+        'out of sight (OWN)' => ['solo', $world['t']['P-1']],
+    ][$case];
+    $before = Fx::db()->table('tasks')->count();
+
+    tskCall($world['people'][$who]['token'], $world['tenant'], 'POST', TSK_URI, ['project_id' => $world['p']['P'], 'title' => 'Part', 'parent_task_id' => $parent])
+        ->assertStatus(422)->assertJsonPath('error.code', 'task_parent_invalid');
+
+    expect(Fx::db()->table('tasks')->count())->toBe($before)
+        ->and(Fx::db()->table('projects')->where('id', $world['p']['P'])->value('next_task_number'))->toBe(5);
+})->with(['missing', 'a subtask', 'deleted', 'of another project', 'of another tenant', 'out of sight (OWN)'])->group('auth', 'scope', 'tenant');
+
+it('lets someone with OWN make a subtask under a task given to them', function () {
+    $world = tskWorld();
+
+    tskCall($world['people']['solo']['token'], $world['tenant'], 'POST', TSK_URI, ['project_id' => $world['p']['P'], 'title' => 'Part', 'parent_task_id' => $world['t']['P-3']])
+        ->assertCreated()->assertJsonPath('data.parent_task_id', $world['t']['P-3']);
+})->group('auth', 'scope');
+
+// --- Labels of a task (step 3.4) --------------------------------------------------------------------------------
+
+it('gives a task labels of its project as a whole set, by name, with their names in the audit entry', function () {
+    $world = tskWorld();
+    $mem = $world['people']['mem']['token'];
+    [$bug, $api, $ui] = array_map(fn ($name) => Fx::projectLabel($world['tenant'], $world['p']['P'], $name), ['bug', 'api', 'ui']);
+    $names = fn (TestResponse $response): array => array_column((array) $response->json('data.labels'), 'name');
+
+    $created = tskCall($mem, $world['tenant'], 'POST', TSK_URI, ['project_id' => $world['p']['P'], 'title' => 'New', 'label_ids' => [$bug, $api]])->assertCreated();
+    expect($created->json('data.labels'))->toBe([['id' => $api, 'name' => 'api', 'color' => '#D93F0B'], ['id' => $bug, 'name' => 'bug', 'color' => '#D93F0B']]);
+    $id = (string) $created->json('data.id');
+    $uri = TSK_URI.'/'.$id;
+
+    // The same set in another order writes nothing.
+    tskCall($mem, $world['tenant'], 'PATCH', $uri, ['label_ids' => [$bug, $api]])->assertOk();
+    expect(tskAudit($id))->toBe(['task.created']);
+
+    Fx::db()->table('tasks')->where('id', $id)->update(['updated_at' => '2026-01-01 00:00:00+00']);
+    $changed = tskCall($mem, $world['tenant'], 'PATCH', $uri, ['label_ids' => [$ui, $bug]])->assertOk();
+    expect($names($changed))->toBe(['bug', 'ui'])
+        ->and($changed->json('data.updated_at'))->not->toStartWith('2026-01-01');
+    $entry = Fx::db()->table('audit_logs')->where('resource_id', $id)->where('action', 'task.updated')->sole();
+    expect(json_decode($entry->old_values, true))->toBe(['labels' => ['api', 'bug']])
+        ->and(json_decode($entry->new_values, true))->toBe(['labels' => ['bug', 'ui']]);
+
+    // Another field alone leaves the labels; an empty list takes them all off.
+    expect($names(tskCall($mem, $world['tenant'], 'PATCH', $uri, ['title' => 'Other'])->assertOk()))->toBe(['bug', 'ui'])
+        ->and($names(tskCall($mem, $world['tenant'], 'PATCH', $uri, ['label_ids' => []])->assertOk()))->toBe([])
+        ->and(Fx::db()->table('task_labels')->where('task_id', $id)->count())->toBe(0);
+})->group('auth');
+
+it('refuses labels that are not of the project, changing nothing', function (string $case) {
+    $world = tskWorld();
+    $admin = $world['people']['admin']['token'];
+    $own = Fx::projectLabel($world['tenant'], $world['p']['P'], 'bug');
+    Fx::taskLabel($world['tenant'], $world['p']['P'], $world['t']['P-1'], $own);
+    $foreign = Fx::tenant();
+    $label = match ($case) {
+        'missing' => TSK_MISSING,
+        'of another project' => Fx::projectLabel($world['tenant'], $world['p']['A'], 'api'),
+        default => Fx::projectLabel($foreign, Fx::project($foreign, Fx::workspace($foreign), 'F'), 'api'),
+    };
+
+    tskCall($admin, $world['tenant'], 'POST', TSK_URI, ['project_id' => $world['p']['P'], 'title' => 'New', 'label_ids' => [$own, $label]])->assertStatus(422)->assertJsonPath('error.code', 'task_label_invalid');
+    tskCall($admin, $world['tenant'], 'PATCH', TSK_URI.'/'.$world['t']['P-1'], ['title' => 'Other', 'label_ids' => [$label]])->assertStatus(422)->assertJsonPath('error.code', 'task_label_invalid');
+
+    expect(Fx::db()->table('task_labels')->where('task_id', $world['t']['P-1'])->pluck('label_id')->all())->toBe([$own])
+        ->and(Fx::db()->table('tasks')->where('id', $world['t']['P-1'])->value('title'))->toBe('Sign in with a passkey')
+        ->and(Fx::db()->table('tasks')->where('project_id', $world['p']['P'])->count())->toBe(4);
+})->with(['missing', 'of another project', 'of another tenant'])->group('auth', 'tenant');
+
+it('refuses label_ids that is null, no list, repeated or longer than 20', function (mixed $ids) {
+    $world = tskWorld();
+
+    tskCall($world['people']['admin']['token'], $world['tenant'], 'PATCH', TSK_URI.'/'.$world['t']['P-1'], ['label_ids' => $ids])
+        ->assertStatus(422)->assertJsonPath('error.code', 'validation_failed');
+})->with([
+    'null' => [null],
+    'one id' => [TSK_MISSING],
+    'an object' => [['a' => TSK_MISSING]],
+    'not an id' => [['x']],
+    'the same id twice, in another letter case' => [[TSK_MISSING, strtoupper(TSK_MISSING)]],
+    '21 ids' => [array_map(fn (int $i) => sprintf('0198a1c2-0000-7000-8000-%012d', $i), range(1, 21))],
+])->group('auth');
+
+it('filters the tasks by label, only ever narrowing', function () {
+    $world = tskWorld();
+    $bug = Fx::projectLabel($world['tenant'], $world['p']['P'], 'bug');
+    foreach (['P-1', 'P-3'] as $code) {
+        Fx::taskLabel($world['tenant'], $world['p']['P'], $world['t'][$code], $bug);
+    }
+    $codes = fn (string $who, string $query) => tskCodes(tskCall($world['people'][$who]['token'], $world['tenant'], 'GET', TSK_URI.'?filter[label_id]='.$query));
+
+    expect($codes('admin', $bug))->toBe(['P-1', 'P-3'])
+        ->and($codes('solo', $bug))->toBe(['P-3'])
+        ->and($codes('out', $bug))->toBe([])
+        ->and($codes('admin', $bug.'&filter[q]=passkey'))->toBe(['P-1'])
+        ->and($codes('admin', TSK_MISSING))->toBe([]);
+    tskCall($world['people']['admin']['token'], $world['tenant'], 'GET', TSK_URI.'?filter[label_id]=bug')->assertStatus(422);
+})->group('auth', 'scope');
+
+// --- Leaving the project or the workspace takes a person off their tasks (step 3.4) -------------------------------
+
+/**
+ * @param  array<string, string>  $tasks
+ * @return array<string, string|null> the assignee (tenant_users id) of each task
+ */
+function tskAssignees(array $tasks): array
+{
+    return array_map(fn (string $id) => Fx::db()->table('tasks')->where('id', $id)->value('assignee_tenant_user_id'), $tasks);
+}
+
+it('takes someone who leaves a project off its live tasks, with an audit entry each, and off nothing else', function () {
+    $world = tskWorld();
+    ['tu' => $solo, 'user' => $user] = $world['people']['solo'];
+    $mem = $world['people']['mem']['tu'];
+    $boss = tskPerson($world['tenant'], null, ['project.manage_members' => 'TENANT'])['token'];
+    $tasks = [
+        'todo' => $world['t']['P-3'],
+        'done' => Fx::task($world['tenant'], $world['p']['P'], ['status' => 'DONE', 'assignee_tenant_user_id' => $solo]),
+        'deleted' => Fx::task($world['tenant'], $world['p']['P'], ['assignee_tenant_user_id' => $solo, 'deleted_at' => now()]),
+        'of someone else' => Fx::task($world['tenant'], $world['p']['P'], ['assignee_tenant_user_id' => $mem]),
+        'elsewhere' => Fx::task($world['tenant'], $world['p']['A'], ['assignee_tenant_user_id' => $solo]),
+    ];
+
+    tskCall($boss, $world['tenant'], 'DELETE', '/api/v1/projects/'.$world['p']['P']."/members/{$user}")->assertNoContent();
+
+    expect(tskAssignees($tasks))->toBe(['todo' => null, 'done' => null, 'deleted' => $solo, 'of someone else' => $mem, 'elsewhere' => $solo]);
+    $entries = Fx::db()->table('audit_logs')->where('action', 'task.updated')->get();
+    expect($entries->pluck('resource_id')->sort()->values()->all())->toBe(collect([$tasks['todo'], $tasks['done']])->sort()->values()->all());
+    foreach ($entries as $entry) {
+        expect(json_decode($entry->old_values, true))->toBe(['assignee_id' => $user])
+            ->and(json_decode($entry->new_values, true))->toEqual(['assignee_id' => null, 'reason' => 'removed_from_project']);
+    }
+})->group('auth');
+
+it('takes someone who leaves a workspace off the tasks of all its projects, archived and deleted ones too, not of another workspace', function () {
+    $world = tskWorld();
+    ['tu' => $solo, 'user' => $user] = $world['people']['solo'];
+    Fx::workspaceMember($world['tenant'], $world['ws'], $solo, 'MEMBER');
+    Fx::projectMember($world['tenant'], $world['p']['A'], $solo, 'MEMBER');
+    $beta = Fx::project($world['tenant'], Fx::workspace($world['tenant'], 'beta'), 'B', 'ACTIVE');
+    Fx::projectMember($world['tenant'], $beta, $solo, 'MEMBER');
+    $given = ['assignee_tenant_user_id' => $solo];
+    $tasks = [
+        'P' => $world['t']['P-3'],
+        'A' => Fx::task($world['tenant'], $world['p']['A'], $given),
+        'G' => Fx::task($world['tenant'], $world['p']['G'], $given),
+        'B' => Fx::task($world['tenant'], $beta, $given),
+    ];
+    $boss = tskPerson($world['tenant'], null, ['project_workspace.manage_members' => 'TENANT'])['token'];
+    $log = [];
+    DB::listen(function (QueryExecuted $query) use (&$log) {
+        $log[] = strtolower($query->sql);
+    });
+
+    tskCall($boss, $world['tenant'], 'DELETE', '/api/v1/project-workspaces/'.$world['ws']."/members/{$user}")->assertNoContent();
+
+    expect(tskAssignees($tasks))->toBe(['P' => null, 'A' => null, 'G' => null, 'B' => $solo]);
+    $reasons = Fx::db()->table('audit_logs')->where('action', 'task.updated')->pluck('new_values')->map(fn ($json) => json_decode($json, true)['reason'])->all();
+    expect($reasons)->toBe(array_fill(0, 3, 'removed_from_workspace'));
+
+    // Locks: the workspace, then the projects, then the tasks.
+    $lock = function (string $table) use (&$log): ?int {
+        return array_key_first(array_filter($log, fn ($sql) => str_contains($sql, "from \"{$table}\"") && str_ends_with($sql, 'for update')));
+    };
+    expect($lock('workspaces'))->not->toBeNull()->and($lock('projects'))->not->toBeNull()->and($lock('tasks'))->not->toBeNull()
+        ->and((int) $lock('workspaces') < (int) $lock('projects'))->toBeTrue()
+        ->and((int) $lock('projects') < (int) $lock('tasks'))->toBeTrue();
+})->group('auth');
+
 // --- Locks, queries and plans -----------------------------------------------------------------------------------
 
 it('locks the project for update before it numbers a task, and for share before it locks and changes a task', function () {
@@ -536,7 +735,8 @@ it('reads the task list with a constant number of queries', function (string $sc
     $ws = Fx::workspace($tenant, 'WS');
     $project = Fx::project($tenant, $ws, 'P', 'ACTIVE');
     Fx::projectMember($tenant, $project, $caller['tu'], 'MEMBER');
-    Fx::task($tenant, $project, ['created_by' => $caller['user']]);
+    $label = Fx::projectLabel($tenant, $project);
+    Fx::taskLabel($tenant, $project, Fx::task($tenant, $project, ['created_by' => $caller['user']]), $label);
     $log = [];
     DB::listen(function (QueryExecuted $query) use (&$log) {
         // PARTICIPANT and OWN narrow by the list of the caller's projects: one placeholder each, still one statement.
@@ -554,7 +754,8 @@ it('reads the task list with a constant number of queries', function (string $sc
     foreach (range(1, 30) as $i) {
         $other = Fx::membership($tenant, (string) User::factory()->create()->id);
         Fx::projectMember($tenant, $project, $other, 'MEMBER');
-        Fx::task($tenant, $project, ['created_by' => $caller['user'], 'assignee_tenant_user_id' => $i % 2 === 0 ? $other : $caller['tu']]);
+        $task = Fx::task($tenant, $project, ['created_by' => $caller['user'], 'assignee_tenant_user_id' => $i % 2 === 0 ? $other : $caller['tu']]);
+        Fx::taskLabel($tenant, $project, $task, $label);
     }
     $many = $queries();
     Carbon::setTestNow();

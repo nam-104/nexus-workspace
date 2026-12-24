@@ -36,7 +36,8 @@ class TaskController
      * List the tasks
      *
      * Only the tasks the person's `task.view` scope reaches. Filter with `filter[project_id]`, `filter[status]`,
-     * `filter[priority]`, `filter[assignee_id]` or `filter[created_by]` (exact match), and search the title and the code
+     * `filter[priority]`, `filter[assignee_id]`, `filter[created_by]`, `filter[parent_task_id]` (the subtasks of a task) or
+     * `filter[label_id]` (the tasks that carry a label), exact match all, and search the title and the code
      * with `filter[q]` (any part, letter case ignored); a filter only narrows, it never reaches beyond the scope. Sort with
      * `sort` (`number`, `title`, `status`, `due_date`, `created_at`, `updated_at`, `-` in front for descending; default
      * `-created_at`), page with `page` and `per_page` (20 by default, at most 100).
@@ -46,12 +47,14 @@ class TaskController
      * @queryParam filter[priority] string Only the tasks of this priority: LOW, MEDIUM, HIGH or URGENT. Example: HIGH
      * @queryParam filter[assignee_id] string Only the tasks given to this user (a UUID). Example: 0198a1c2-0000-7000-8000-000000000011
      * @queryParam filter[created_by] string Only the tasks made by this user (a UUID). Example: 0198a1c2-0000-7000-8000-000000000010
+     * @queryParam filter[parent_task_id] string Only the subtasks of this task (a UUID). Example: 0198a1c2-0000-7000-8000-000000000081
+     * @queryParam filter[label_id] string Only the tasks that carry this label (a UUID). Example: 0198a1c2-0000-7000-8000-000000000090
      * @queryParam filter[q] string Text to find in the title or the code, at most 100 characters. Example: passkey
      * @queryParam sort string Fields to sort by. Example: -due_date
      * @queryParam page integer Page number. Example: 1
      * @queryParam per_page integer Tasks per page, at most 100. Example: 20
      *
-     * @response 200 {"data": [{"id": "0198a1c2-0000-7000-8000-000000000080", "project_id": "0198a1c2-0000-7000-8000-000000000070", "parent_task_id": null, "number": 12, "code": "MOB-12", "title": "Sign in with a passkey", "description": null, "status": "IN_PROGRESS", "priority": "HIGH", "due_date": "2027-01-15", "assignee_id": "0198a1c2-0000-7000-8000-000000000011", "created_by": "0198a1c2-0000-7000-8000-000000000010", "created_at": "2026-12-23T00:00:00+00:00", "updated_at": "2026-12-23T00:00:00+00:00"}], "meta": {"current_page": 1, "per_page": 20, "total": 1}}
+     * @response 200 {"data": [{"id": "0198a1c2-0000-7000-8000-000000000080", "project_id": "0198a1c2-0000-7000-8000-000000000070", "parent_task_id": null, "number": 12, "code": "MOB-12", "title": "Sign in with a passkey", "description": null, "status": "IN_PROGRESS", "priority": "HIGH", "due_date": "2027-01-15", "assignee_id": "0198a1c2-0000-7000-8000-000000000011", "labels": [{"id": "0198a1c2-0000-7000-8000-000000000090", "name": "bug", "color": "#D93F0B"}], "created_by": "0198a1c2-0000-7000-8000-000000000010", "created_at": "2026-12-23T00:00:00+00:00", "updated_at": "2026-12-23T00:00:00+00:00"}], "meta": {"current_page": 1, "per_page": 20, "total": 1}}
      * @response 401 {"error": {"code": "unauthenticated", "message": "Authentication is required."}}
      * @response 403 {"error": {"code": "forbidden", "message": "This action is not permitted."}}
      * @response 422 {"error": {"code": "validation_failed", "message": "The given data was invalid.", "details": {"fields": {"filter.status": ["The selected filter.status is invalid."]}}}}
@@ -69,22 +72,31 @@ class TaskController
      * Create a task
      *
      * The task starts `TODO` with the next number of its project. Not in an archived project. Below `TENANT` scope the
-     * person must be the project's `MANAGER` or a `MEMBER` of it, or an `OWNER` of its workspace.
+     * person must be the project's `MANAGER` or a `MEMBER` of it, or an `OWNER` of its workspace. With `parent_task_id` it is
+     * a subtask, for good: the parent must be a task of the same project that the person sees and that is no subtask
+     * itself. The labels must be labels of the project.
      *
-     * @response 201 {"data": {"id": "0198a1c2-0000-7000-8000-000000000080", "project_id": "0198a1c2-0000-7000-8000-000000000070", "parent_task_id": null, "number": 12, "code": "MOB-12", "title": "Sign in with a passkey", "description": null, "status": "TODO", "priority": "MEDIUM", "due_date": null, "assignee_id": null, "created_by": "0198a1c2-0000-7000-8000-000000000010", "created_at": "2026-12-23T00:00:00+00:00", "updated_at": "2026-12-23T00:00:00+00:00"}}
+     * @response 201 {"data": {"id": "0198a1c2-0000-7000-8000-000000000080", "project_id": "0198a1c2-0000-7000-8000-000000000070", "parent_task_id": null, "number": 12, "code": "MOB-12", "title": "Sign in with a passkey", "description": null, "status": "TODO", "priority": "MEDIUM", "due_date": null, "assignee_id": null, "labels": [{"id": "0198a1c2-0000-7000-8000-000000000090", "name": "bug", "color": "#D93F0B"}], "created_by": "0198a1c2-0000-7000-8000-000000000010", "created_at": "2026-12-23T00:00:00+00:00", "updated_at": "2026-12-23T00:00:00+00:00"}}
      * @response 401 {"error": {"code": "unauthenticated", "message": "Authentication is required."}}
      * @response 403 {"error": {"code": "forbidden", "message": "This action is not permitted."}}
      * @response 409 {"error": {"code": "project_archived", "message": "This project is archived. Restore it first."}}
      * @response 422 {"error": {"code": "project_not_found", "message": "The project does not exist."}}
      * @response 422 {"error": {"code": "task_assignee_invalid", "message": "Tasks can only be given to an active manager or member of the project."}}
+     * @response 422 {"error": {"code": "task_parent_invalid", "message": "A subtask needs a parent task of the same project that is not a subtask itself."}}
+     * @response 422 {"error": {"code": "task_label_invalid", "message": "A task only takes labels of its own project."}}
      * @response 422 {"error": {"code": "validation_failed", "message": "The given data was invalid.", "details": {"fields": {"title": ["The title field is required."]}}}}
      */
     public function store(StoreTaskRequest $request, TaskAccess $access, ManageTasks $tasks): JsonResponse
     {
         $project = $access->forCreate($request, (string) $request->validated('project_id'));
 
+        $parent = $request->parentId();
+        if ($parent !== null) {
+            $access->forParent($request, $parent);
+        }
+
         $assignee = $request->validated('assignee_id');
-        $task = $tasks->create($project, $request->fields(), is_string($assignee) ? $assignee : null, (string) $request->user()?->getAuthIdentifier());
+        $task = $tasks->create($project, $request->fields(), is_string($assignee) ? $assignee : null, (string) $request->user()?->getAuthIdentifier(), $parent, $request->labelIds());
 
         return (new TaskResource($task))->response()->setStatusCode(201);
     }
@@ -96,7 +108,7 @@ class TaskController
      *
      * @urlParam task string required The task id. Example: 0198a1c2-0000-7000-8000-000000000080
      *
-     * @response 200 {"data": {"id": "0198a1c2-0000-7000-8000-000000000080", "project_id": "0198a1c2-0000-7000-8000-000000000070", "parent_task_id": null, "number": 12, "code": "MOB-12", "title": "Sign in with a passkey", "description": null, "status": "TODO", "priority": "MEDIUM", "due_date": null, "assignee_id": null, "created_by": "0198a1c2-0000-7000-8000-000000000010", "created_at": "2026-12-23T00:00:00+00:00", "updated_at": "2026-12-23T00:00:00+00:00"}}
+     * @response 200 {"data": {"id": "0198a1c2-0000-7000-8000-000000000080", "project_id": "0198a1c2-0000-7000-8000-000000000070", "parent_task_id": null, "number": 12, "code": "MOB-12", "title": "Sign in with a passkey", "description": null, "status": "TODO", "priority": "MEDIUM", "due_date": null, "assignee_id": null, "labels": [{"id": "0198a1c2-0000-7000-8000-000000000090", "name": "bug", "color": "#D93F0B"}], "created_by": "0198a1c2-0000-7000-8000-000000000010", "created_at": "2026-12-23T00:00:00+00:00", "updated_at": "2026-12-23T00:00:00+00:00"}}
      * @response 401 {"error": {"code": "unauthenticated", "message": "Authentication is required."}}
      * @response 403 {"error": {"code": "forbidden", "message": "This action is not permitted."}}
      * @response 404 {"error": {"code": "not_found", "message": "The resource was not found."}}
@@ -112,19 +124,21 @@ class TaskController
     /**
      * Change a task
      *
-     * Only the fields sent; send `description`, `due_date` or `assignee_id` as null to clear it. The project, the code and
-     * the number never change, and the status has its own endpoint. The assignee must be an active `MANAGER` or `MEMBER`
+     * Only the fields sent; send `description`, `due_date` or `assignee_id` as null to clear it. `label_ids` is the whole set
+     * of labels the task is to have (an empty list takes them all off). The project, the parent, the code and the number
+     * never change, and the status has its own endpoint. The assignee must be an active `MANAGER` or `MEMBER`
      * of the project. Not in an archived project. Below `TENANT` scope the person must be the project's `MANAGER` or a
      * `MEMBER` of it, or an `OWNER` of its workspace.
      *
      * @urlParam task string required The task id. Example: 0198a1c2-0000-7000-8000-000000000080
      *
-     * @response 200 {"data": {"id": "0198a1c2-0000-7000-8000-000000000080", "project_id": "0198a1c2-0000-7000-8000-000000000070", "parent_task_id": null, "number": 12, "code": "MOB-12", "title": "Sign in with a passkey", "description": null, "status": "TODO", "priority": "URGENT", "due_date": "2027-01-20", "assignee_id": "0198a1c2-0000-7000-8000-000000000011", "created_by": "0198a1c2-0000-7000-8000-000000000010", "created_at": "2026-12-23T00:00:00+00:00", "updated_at": "2026-12-23T00:00:00+00:00"}}
+     * @response 200 {"data": {"id": "0198a1c2-0000-7000-8000-000000000080", "project_id": "0198a1c2-0000-7000-8000-000000000070", "parent_task_id": null, "number": 12, "code": "MOB-12", "title": "Sign in with a passkey", "description": null, "status": "TODO", "priority": "URGENT", "due_date": "2027-01-20", "assignee_id": "0198a1c2-0000-7000-8000-000000000011", "labels": [{"id": "0198a1c2-0000-7000-8000-000000000090", "name": "bug", "color": "#D93F0B"}], "created_by": "0198a1c2-0000-7000-8000-000000000010", "created_at": "2026-12-23T00:00:00+00:00", "updated_at": "2026-12-23T00:00:00+00:00"}}
      * @response 401 {"error": {"code": "unauthenticated", "message": "Authentication is required."}}
      * @response 403 {"error": {"code": "forbidden", "message": "This action is not permitted."}}
      * @response 404 {"error": {"code": "not_found", "message": "The resource was not found."}}
      * @response 409 {"error": {"code": "project_archived", "message": "This project is archived. Restore it first."}}
      * @response 422 {"error": {"code": "task_assignee_invalid", "message": "Tasks can only be given to an active manager or member of the project."}}
+     * @response 422 {"error": {"code": "task_label_invalid", "message": "A task only takes labels of its own project."}}
      * @response 422 {"error": {"code": "validation_failed", "message": "The given data was invalid.", "details": {"fields": {"status": ["The status field is prohibited."]}}}}
      */
     public function update(UpdateTaskRequest $request, string $task, TaskReader $reader, TaskAccess $access, ManageTasks $tasks): JsonResponse
@@ -143,7 +157,7 @@ class TaskController
      *
      * @urlParam task string required The task id. Example: 0198a1c2-0000-7000-8000-000000000080
      *
-     * @response 200 {"data": {"id": "0198a1c2-0000-7000-8000-000000000080", "project_id": "0198a1c2-0000-7000-8000-000000000070", "parent_task_id": null, "number": 12, "code": "MOB-12", "title": "Sign in with a passkey", "description": null, "status": "IN_PROGRESS", "priority": "MEDIUM", "due_date": null, "assignee_id": null, "created_by": "0198a1c2-0000-7000-8000-000000000010", "created_at": "2026-12-23T00:00:00+00:00", "updated_at": "2026-12-23T00:00:00+00:00"}}
+     * @response 200 {"data": {"id": "0198a1c2-0000-7000-8000-000000000080", "project_id": "0198a1c2-0000-7000-8000-000000000070", "parent_task_id": null, "number": 12, "code": "MOB-12", "title": "Sign in with a passkey", "description": null, "status": "IN_PROGRESS", "priority": "MEDIUM", "due_date": null, "assignee_id": null, "labels": [{"id": "0198a1c2-0000-7000-8000-000000000090", "name": "bug", "color": "#D93F0B"}], "created_by": "0198a1c2-0000-7000-8000-000000000010", "created_at": "2026-12-23T00:00:00+00:00", "updated_at": "2026-12-23T00:00:00+00:00"}}
      * @response 401 {"error": {"code": "unauthenticated", "message": "Authentication is required."}}
      * @response 403 {"error": {"code": "forbidden", "message": "This action is not permitted."}}
      * @response 404 {"error": {"code": "not_found", "message": "The resource was not found."}}

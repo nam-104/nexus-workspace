@@ -2,6 +2,7 @@
 
 namespace App\Modules\Project\Application\Projects;
 
+use App\Modules\Project\Application\Tasks\UnassignTasks;
 use App\Modules\Project\Domain\ProjectStatus;
 use App\Modules\Project\Infrastructure\Persistence\Models\Project;
 use App\Modules\Project\Infrastructure\Persistence\Models\ProjectMember;
@@ -38,6 +39,7 @@ final class ManageProjects
         private readonly AuditLogger $audit,
         private readonly WorkspaceRoster $workspaces,
         private readonly ProjectRoster $roster,
+        private readonly UnassignTasks $unassign,
     ) {}
 
     public function create(Workspace $workspace, string $code, string $name, ?string $description, string $creatorId): Project
@@ -211,7 +213,10 @@ final class ManageProjects
         });
     }
 
-    /** Takes a person out of the project. No last manager is kept: an owner of the workspace can always step in. */
+    /**
+     * Takes a person out of the project, and off the tasks of it they were given. No last manager is kept: an owner of the
+     * workspace can always step in.
+     */
     public function removeMember(Project $project, string $userId): void
     {
         DB::transaction(function () use ($project, $userId): void {
@@ -220,6 +225,7 @@ final class ManageProjects
 
             ProjectMember::query()->where('project_id', $project->id)->where('tenant_user_id', $member->tenant_user_id)->delete();
             $this->audit->record('project.member_removed', 'project', $project->id, ['user_id' => $userId, 'role' => $member->role]);
+            ($this->unassign)($project->id, $member->tenant_user_id, $userId, UnassignTasks::LEFT_PROJECT);
         });
     }
 

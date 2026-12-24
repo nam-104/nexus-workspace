@@ -2,6 +2,7 @@
 
 namespace App\Modules\Project\Application\Workspaces;
 
+use App\Modules\Project\Application\Tasks\UnassignTasks;
 use App\Modules\Project\Infrastructure\Persistence\Models\Project;
 use App\Modules\Project\Infrastructure\Persistence\Models\ProjectMember;
 use App\Modules\Project\Infrastructure\Persistence\Models\Workspace;
@@ -27,13 +28,15 @@ use Illuminate\Support\Facades\DB;
  *   the other and cannot both take out "another" owner, and a workspace being deleted gains no member meanwhile.
  * - Deleting is soft and keeps the members: a deleted workspace counts for nobody (WorkspaceMembership). A workspace
  *   that still holds a project, archived or not, is not deleted (409 workspace_has_projects).
- * - Someone taken out of a workspace is taken out of every project of it as well (a project member is a workspace member).
+ * - Someone taken out of a workspace is taken out of every project of it as well (a project member is a workspace
+ *   member), and off the tasks they were given there.
  */
 final class ManageWorkspaces
 {
     public function __construct(
         private readonly AuditLogger $audit,
         private readonly WorkspaceRoster $roster,
+        private readonly UnassignTasks $unassign,
     ) {}
 
     public function create(string $code, string $name, ?string $description, string $creatorId): Workspace
@@ -188,19 +191,28 @@ final class ManageWorkspaces
 
     /**
      * Someone who leaves a workspace leaves every project of it too, archived and soft-deleted ones included: a member of
-     * a project is a member of its workspace. One audit entry per project, saying why. Runs under the workspace lock that
-     * the project member use cases take first as well.
+     * a project is a member of its workspace. One audit entry per project, saying why, and one per task they are taken off.
+     * Runs under the workspace lock that the project member use cases take first as well; the projects are locked next, in
+     * the order of their ids, as giving someone a task locks only the project.
      */
     private function removeFromProjects(Workspace $workspace, string $tenantUserId, string $userId): void
     {
+        $projects = Project::withTrashed()
+            ->where('workspace_id', $workspace->id)
+            ->whereIn('id', ProjectMember::query()->where('tenant_user_id', $tenantUserId)->select('project_id'))
+            ->orderBy('id')
+            ->lockForUpdate()
+            ->pluck('id');
         $rows = ProjectMember::query()
             ->where('tenant_user_id', $tenantUserId)
-            ->whereIn('project_id', Project::withTrashed()->where('workspace_id', $workspace->id)->select('id'))
+            ->whereIn('project_id', $projects)
+            ->orderBy('project_id')
             ->get(['project_id', 'role']);
 
         foreach ($rows as $row) {
             ProjectMember::query()->where('project_id', $row->project_id)->where('tenant_user_id', $tenantUserId)->delete();
-            $this->audit->record('project.member_removed', 'project', $row->project_id, ['user_id' => $userId, 'role' => $row->role], ['reason' => 'removed_from_workspace']);
+            $this->audit->record('project.member_removed', 'project', $row->project_id, ['user_id' => $userId, 'role' => $row->role], ['reason' => UnassignTasks::LEFT_WORKSPACE]);
+            ($this->unassign)($row->project_id, $tenantUserId, $userId, UnassignTasks::LEFT_WORKSPACE);
         }
     }
 
