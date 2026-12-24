@@ -206,6 +206,8 @@ it('refuses bad input with validation_failed, creating nothing', function (array
     'control character' => [['title' => "a\tb"], 'title'],
     'unknown priority' => [['priority' => 'SOMEDAY'], 'priority'],
     'due date with a time' => [['due_date' => '2027-01-15T10:00:00Z'], 'due_date'],
+    'NUL in the description' => [['description' => "a\0b"], 'description'],
+    'due date in the year 0' => [['due_date' => '0000-01-01'], 'due_date'],
     'assignee not a uuid' => [['assignee_id' => 'bob'], 'assignee_id'],
     'project not a uuid' => [['project_id' => 'P'], 'project_id'],
 ])->group('auth');
@@ -401,6 +403,8 @@ it('never changes the project, the parent, the code or the status through PATCH,
     'status' => [['status' => 'DONE'], 'status'],
     'nothing' => [[], 'title'],
     'empty title' => [['title' => ''], 'title'],
+    'NUL in the description' => [['description' => "a\0b"], 'description'],
+    'due date in the year 0' => [['due_date' => '0000-01-01'], 'due_date'],
 ])->group('auth');
 
 it('lets the MANAGER, any MEMBER and the OWNER of the workspace change any task, and refuses a VIEWER and OWN beyond its tasks', function (string $who, string $task, int $status) {

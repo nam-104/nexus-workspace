@@ -18,7 +18,7 @@ class UpdateProjectRequest extends FormRequest
         // change, and the status has its own endpoints.
         return [
             'name' => ['sometimes', 'required', 'string', 'max:255', 'regex:/^[^\x00-\x1F\x7F]+$/'],
-            'description' => ['sometimes', 'nullable', 'string', 'max:5000'],
+            'description' => ['sometimes', 'nullable', 'string', 'max:5000', 'not_regex:/\x00/'],
             'code' => ['prohibited'],
             'workspace_id' => ['prohibited'],
             'status' => ['prohibited'],

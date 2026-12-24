@@ -176,7 +176,16 @@ it('refuses bad input with validation_failed, creating nothing', function (array
     'workspace not a uuid' => [['code' => 'X', 'name' => 'X', 'workspace_id' => 'nope'], 'workspace_id'],
     'no workspace' => [['code' => 'X', 'name' => 'X', 'workspace_id' => '__unset'], 'workspace_id'],
     'description too long' => [['code' => 'X', 'name' => 'X', 'description' => str_repeat('a', 5001)], 'description'],
+    'NUL in the description' => [['code' => 'X', 'name' => 'X', 'description' => "a\0b"], 'description'],
 ])->group('auth');
+
+it('refuses a NUL in the description on a change too, which the database could not hold', function () {
+    $tenant = Fx::tenant();
+    $project = Fx::project($tenant, Fx::workspace($tenant), 'X', 'ACTIVE');
+
+    prjCall(prjPerson($tenant, 'TENANT')['token'], $tenant, 'PATCH', PRJ_URI.'/'.$project, ['description' => "a\0b"])
+        ->assertUnprocessable()->assertJsonPath('error.code', 'validation_failed')->assertJsonStructure(['error' => ['details' => ['fields' => ['description']]]]);
+})->group('auth');
 
 // --- List and show ----------------------------------------------------------------------------------------------
 

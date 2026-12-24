@@ -15,7 +15,7 @@ class StoreProjectRequest extends FormRequest
             'workspace_id' => ['required', 'uuid'],
             'code' => ['required', 'string', 'regex:/^[A-Z0-9][A-Z0-9_-]{0,49}$/'],
             'name' => ['required', 'string', 'max:255', 'regex:/^[^\x00-\x1F\x7F]+$/'],
-            'description' => ['nullable', 'string', 'max:5000'],
+            'description' => ['nullable', 'string', 'max:5000', 'not_regex:/\x00/'],
         ];
     }
 

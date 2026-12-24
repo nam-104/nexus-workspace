@@ -143,7 +143,15 @@ it('refuses bad input with validation_failed, creating nothing', function (array
     'no name' => [['code' => 'X'], 'name'],
     'control character in name' => [['code' => 'X', 'name' => "a\x07b"], 'name'],
     'description too long' => [['code' => 'X', 'name' => 'X', 'description' => str_repeat('a', 5001)], 'description'],
+    'NUL in the description' => [['code' => 'X', 'name' => 'X', 'description' => "a\0b"], 'description'],
 ])->group('auth');
+
+it('refuses a NUL in the description on a change too, which the database could not hold', function () {
+    $tenant = Fx::tenant();
+
+    pwCall(pwPerson($tenant, PW_ADMIN)['token'], $tenant, 'PATCH', PW_URI.'/'.Fx::workspace($tenant), ['description' => "a\0b"])
+        ->assertUnprocessable()->assertJsonPath('error.code', 'validation_failed')->assertJsonStructure(['error' => ['details' => ['fields' => ['description']]]]);
+})->group('auth');
 
 // --- List and show ----------------------------------------------------------------------------------------------
 

@@ -20,9 +20,9 @@ class UpdateTaskRequest extends FormRequest
         // project, the parent, the code and the number never change, and the status has its own endpoint.
         return [
             'title' => ['sometimes', 'required', 'string', 'max:255', 'regex:/^[^\x00-\x1F\x7F]+$/'],
-            'description' => ['sometimes', 'nullable', 'string', 'max:10000'],
+            'description' => ['sometimes', 'nullable', 'string', 'max:10000', 'not_regex:/\x00/'],
             'priority' => ['sometimes', 'required', 'string', Rule::in(Task::PRIORITIES)],
-            'due_date' => ['sometimes', 'nullable', 'date_format:Y-m-d'],
+            'due_date' => ['sometimes', 'nullable', 'date_format:Y-m-d', 'after_or_equal:0001-01-01'],
             'assignee_id' => ['sometimes', 'nullable', 'uuid'],
             'label_ids' => ['sometimes', 'array', 'list', 'max:'.Task::MAX_LABELS],
             'label_ids.*' => ['required', 'uuid', 'distinct:ignore_case'],

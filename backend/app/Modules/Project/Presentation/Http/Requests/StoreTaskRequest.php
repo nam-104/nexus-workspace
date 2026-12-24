@@ -16,9 +16,9 @@ class StoreTaskRequest extends FormRequest
         return [
             'project_id' => ['required', 'uuid'],
             'title' => ['required', 'string', 'max:255', 'regex:/^[^\x00-\x1F\x7F]+$/'],
-            'description' => ['nullable', 'string', 'max:10000'],
+            'description' => ['nullable', 'string', 'max:10000', 'not_regex:/\x00/'],
             'priority' => ['sometimes', 'required', 'string', Rule::in(Task::PRIORITIES)],
-            'due_date' => ['nullable', 'date_format:Y-m-d'],
+            'due_date' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:0001-01-01'],
             'assignee_id' => ['nullable', 'uuid'],
             'parent_task_id' => ['nullable', 'uuid'],
             'label_ids' => ['sometimes', 'array', 'list', 'max:'.Task::MAX_LABELS],

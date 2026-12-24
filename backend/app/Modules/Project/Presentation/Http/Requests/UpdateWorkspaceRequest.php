@@ -18,7 +18,7 @@ class UpdateWorkspaceRequest extends FormRequest
         return [
             'code' => ['sometimes', 'required', 'string', 'regex:/^[A-Z0-9][A-Z0-9_-]{0,49}$/'],
             'name' => ['sometimes', 'required', 'string', 'max:255', 'regex:/^[^\x00-\x1F\x7F]+$/'],
-            'description' => ['sometimes', 'nullable', 'string', 'max:5000'],
+            'description' => ['sometimes', 'nullable', 'string', 'max:5000', 'not_regex:/\x00/'],
         ];
     }
 
