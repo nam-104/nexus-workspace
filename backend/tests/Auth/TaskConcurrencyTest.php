@@ -1,6 +1,7 @@
 <?php
 
 use App\Modules\Identity\Infrastructure\Persistence\Models\User;
+use App\Modules\Project\Application\Columns\ManageColumns;
 use App\Modules\Project\Application\Labels\ManageLabels;
 use App\Modules\Project\Application\Projects\ManageProjects;
 use App\Modules\Project\Application\Tasks\ManageTasks;
@@ -36,6 +37,7 @@ function taskAnswersWhileProjectHeld(string $mode): array
     $tasks = array_map(fn () => Fx::task($tenant, $project), range(1, 3));
     Fx::db()->table('projects')->where('id', $project)->update(['next_task_number' => 10]);
     $label = Fx::projectLabel($tenant, $project);
+    $column = Fx::projectColumn($tenant, $project, 'spare');
     $task = fn (int $i) => Task::query()->findOrFail($tasks[$i]);
     $p = fn () => Project::query()->findOrFail($project);
 
@@ -45,6 +47,7 @@ function taskAnswersWhileProjectHeld(string $mode): array
         'move a task' => fn () => app(ManageTasks::class)->changeStatus($task(1), 'DONE'),
         'delete a task' => fn () => app(ManageTasks::class)->delete($task(2)),
         'delete a label' => fn () => app(ManageLabels::class)->delete($p(), $label),
+        'delete a column' => fn () => app(ManageColumns::class)->delete($p(), $column, null),
         'leave the project' => fn () => app(ManageProjects::class)->removeMember($p(), $leaver),
         'leave the workspace' => fn () => app(ManageWorkspaces::class)->removeMember(Workspace::query()->findOrFail($ws), $goner),
     ];
@@ -77,7 +80,7 @@ it('makes everything about the tasks of a project wait while the project is bein
     expect(array_unique(array_values(taskAnswersWhileProjectHeld('for update'))))->toBe(['waits']);
 })->group('auth', 'tenant');
 
-it('lets tasks of one project change side by side, while numbering, placing, labels and leaving wait for them', function () {
+it('lets tasks of one project change side by side, while numbering, placing, labels, columns and leaving wait for them', function () {
     // For share: what a change of another task of the project holds.
     expect(taskAnswersWhileProjectHeld('for share'))->toBe([
         'make a task' => 'waits',
@@ -85,6 +88,7 @@ it('lets tasks of one project change side by side, while numbering, placing, lab
         'move a task' => 'waits',
         'delete a task' => 'passes',
         'delete a label' => 'waits',
+        'delete a column' => 'waits',
         'leave the project' => 'waits',
         'leave the workspace' => 'waits',
     ]);

@@ -33,6 +33,9 @@ class ProjectColumn extends Model
         'CANCELLED' => 'Đã huỷ',
     ];
 
+    /** The most columns one project has. */
+    public const MAX_PER_PROJECT = 20;
+
     protected $table = 'project_columns';
 
     protected $fillable = ['project_id', 'name', 'status', 'position'];

@@ -1,5 +1,6 @@
 <?php
 
+use App\Modules\Project\Presentation\Http\Controllers\ProjectColumnController;
 use App\Modules\Project\Presentation\Http\Controllers\ProjectController;
 use App\Modules\Project\Presentation\Http\Controllers\ProjectLabelController;
 use App\Modules\Project\Presentation\Http\Controllers\TaskController;
@@ -24,7 +25,7 @@ Route::middleware(['auth:sanctum', 'human', 'tenant'])->prefix('project-workspac
 
 // Projects of the tenant named by X-Tenant-ID: people only; the project.* scope and the role in the project or its
 // workspace decide which ones. The status, archiving and restoring change the project, so they ask project.update; so
-// do its labels.
+// do its labels and the columns of its board.
 Route::middleware(['auth:sanctum', 'human', 'tenant'])->prefix('projects')->group(function () {
     Route::get('/', [ProjectController::class, 'index'])->middleware('permission:project.view');
     Route::post('/', [ProjectController::class, 'store'])->middleware('permission:project.create');
@@ -42,6 +43,11 @@ Route::middleware(['auth:sanctum', 'human', 'tenant'])->prefix('projects')->grou
     Route::post('{project}/labels', [ProjectLabelController::class, 'store'])->middleware('permission:project.update')->whereUuid('project');
     Route::patch('{project}/labels/{label}', [ProjectLabelController::class, 'update'])->middleware('permission:project.update')->whereUuid(['project', 'label']);
     Route::delete('{project}/labels/{label}', [ProjectLabelController::class, 'destroy'])->middleware('permission:project.update')->whereUuid(['project', 'label']);
+    Route::get('{project}/columns', [ProjectColumnController::class, 'index'])->middleware('permission:project.view')->whereUuid('project');
+    Route::post('{project}/columns', [ProjectColumnController::class, 'store'])->middleware('permission:project.update')->whereUuid('project');
+    Route::put('{project}/columns/order', [ProjectColumnController::class, 'reorder'])->middleware('permission:project.update')->whereUuid('project');
+    Route::patch('{project}/columns/{column}', [ProjectColumnController::class, 'update'])->middleware('permission:project.update')->whereUuid(['project', 'column']);
+    Route::delete('{project}/columns/{column}', [ProjectColumnController::class, 'destroy'])->middleware('permission:project.update')->whereUuid(['project', 'column']);
 });
 
 // Tasks of the tenant named by X-Tenant-ID, in one flat list whatever their project: people only; the task.* scope and

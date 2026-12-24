@@ -63,6 +63,7 @@ function sweepWorld(): array
             'project' => $otherProject,
             'task' => $otherTask,
             'label' => $otherLabel,
+            'column' => Fx::projectColumn($other, $otherProject, 'Sweep'),
         ],
     ];
 }
@@ -75,7 +76,7 @@ function sweepWorld(): array
  */
 function sweepPlaceholderIds(): array
 {
-    return array_fill_keys(['role', 'department', 'position', 'employee', 'team', 'invitation', 'import', 'user', 'integration-token', 'device-token', 'workspace', 'project', 'task', 'label'], 'x');
+    return array_fill_keys(['role', 'department', 'position', 'employee', 'team', 'invitation', 'import', 'user', 'integration-token', 'device-token', 'workspace', 'project', 'task', 'label', 'column'], 'x');
 }
 
 /**
@@ -138,6 +139,11 @@ function sweepCases(array $ids): array
         'POST api/v1/projects/{project}/labels' => ["/api/v1/projects/{$ids['project']}/labels", ['name' => 'New', 'color' => '#000000']],
         'PATCH api/v1/projects/{project}/labels/{label}' => ["/api/v1/projects/{$ids['project']}/labels/{$ids['label']}", ['name' => 'Renamed']],
         'DELETE api/v1/projects/{project}/labels/{label}' => ["/api/v1/projects/{$ids['project']}/labels/{$ids['label']}", []],
+        'GET api/v1/projects/{project}/columns' => ["/api/v1/projects/{$ids['project']}/columns", []],
+        'POST api/v1/projects/{project}/columns' => ["/api/v1/projects/{$ids['project']}/columns", ['name' => 'New', 'status' => 'TODO']],
+        'PUT api/v1/projects/{project}/columns/order' => ["/api/v1/projects/{$ids['project']}/columns/order", ['column_ids' => ['0198a1c2-0000-7000-8000-0000000000fe']]],
+        'PATCH api/v1/projects/{project}/columns/{column}' => ["/api/v1/projects/{$ids['project']}/columns/{$ids['column']}", ['name' => 'Renamed']],
+        'DELETE api/v1/projects/{project}/columns/{column}' => ["/api/v1/projects/{$ids['project']}/columns/{$ids['column']}", []],
         'GET api/v1/tasks/{task}' => ["/api/v1/tasks/{$ids['task']}", []],
         'PATCH api/v1/tasks/{task}' => ["/api/v1/tasks/{$ids['task']}", ['title' => 'Renamed']],
         'DELETE api/v1/tasks/{task}' => ["/api/v1/tasks/{$ids['task']}", []],
