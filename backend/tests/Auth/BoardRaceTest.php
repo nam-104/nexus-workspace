@@ -1,9 +1,12 @@
 <?php
 
 use App\Modules\Identity\Infrastructure\Persistence\Models\User;
+use App\Modules\Project\Application\Sprints\ManageSprints;
+use App\Modules\Project\Infrastructure\Persistence\Models\Project;
 use Illuminate\Support\Facades\DB;
 use Symfony\Component\Process\Process;
 use Tests\Support\SchemaFixtures as Fx;
+use Tests\Support\TenantRun;
 
 // Task P3-04, step 4.4: several real processes change one board at the same time (tests/Support/board-racer.php).
 // TaskConcurrencyTest shows who waits for whom; here nothing is held back, and what must be true is counted afterwards.
@@ -67,7 +70,7 @@ it('lets exactly one of several people who drag the same card at once have it, a
         ->and(Fx::db()->table('audit_logs')->where('action', 'task.moved')->count())->toBe(25);
 })->group('auth', 'tenant');
 
-it('loses no card, no move and no place when several people move, make and rename tasks at once', function () {
+it('loses no card, no move and no place when several people move, make, rename and plan tasks at once, nor a number of the burndown', function () {
     $tenant = Fx::tenant();
     $project = Fx::project($tenant, Fx::workspace($tenant), 'P', 'ACTIVE');
     // Next to each other in number, so that columns are numbered again all the time.
@@ -75,6 +78,9 @@ it('loses no card, no move and no place when several people move, make and renam
         Fx::task($tenant, $project, ['status' => $i % 2 === 0 ? 'TODO' : 'DONE', 'position' => $i]);
     }
     Fx::db()->table('projects')->where('id', $project)->update(['next_task_number' => 13]);
+    $sprint = Fx::sprint($tenant, $project);
+    Fx::db()->table('tasks')->where('project_id', $project)->where('number', '<=', 6)->update(['sprint_id' => $sprint]);
+    TenantRun::as($tenant, fn () => app(ManageSprints::class)->start(Project::query()->findOrFail($project), $sprint));
 
     $sum = boardRace('mixed', $tenant, $project, 40);
 
@@ -89,4 +95,11 @@ it('loses no card, no move and no place when several people move, make and renam
         ->and($rows->every(fn (stdClass $row) => $row->status === $row->column_status))->toBeTrue()
         ->and($rows->map(fn (stdClass $row) => "{$row->column_id} {$row->position}")->unique())->toHaveCount($rows->count())
         ->and(Fx::db()->table('project_columns')->where('project_id', $project)->orderBy('position')->pluck('position')->all())->toBe([1, 2, 3, 4, 5]);
+
+    // What the processes wrote about the sprint adds up to the tasks they left in it (P3-05).
+    $events = Fx::db()->table('sprint_task_events')->where('sprint_id', $sprint);
+    $left = Fx::db()->table('tasks')->where('sprint_id', $sprint);
+    expect((clone $events)->count())->toBeGreaterThan(6)
+        ->and((int) (clone $events)->sum('total_delta'))->toBe((clone $left)->count())
+        ->and((int) (clone $events)->sum('remaining_delta'))->toBe((clone $left)->whereNotIn('status', ['DONE', 'CANCELLED'])->count());
 })->group('auth', 'tenant');

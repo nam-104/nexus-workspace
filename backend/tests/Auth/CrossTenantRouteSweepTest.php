@@ -152,6 +152,7 @@ function sweepCases(array $ids): array
         'GET api/v1/projects/{project}/sprints/{sprint}' => ["/api/v1/projects/{$ids['project']}/sprints/{$ids['sprint']}", []],
         'PATCH api/v1/projects/{project}/sprints/{sprint}' => ["/api/v1/projects/{$ids['project']}/sprints/{$ids['sprint']}", ['name' => 'Renamed']],
         'DELETE api/v1/projects/{project}/sprints/{sprint}' => ["/api/v1/projects/{$ids['project']}/sprints/{$ids['sprint']}", []],
+        'GET api/v1/projects/{project}/sprints/{sprint}/burndown' => ["/api/v1/projects/{$ids['project']}/sprints/{$ids['sprint']}/burndown", []],
         'POST api/v1/projects/{project}/sprints/{sprint}/start' => ["/api/v1/projects/{$ids['project']}/sprints/{$ids['sprint']}/start", []],
         'POST api/v1/projects/{project}/sprints/{sprint}/complete' => ["/api/v1/projects/{$ids['project']}/sprints/{$ids['sprint']}/complete", ['target_sprint_id' => null]],
         'GET api/v1/tasks/{task}' => ["/api/v1/tasks/{$ids['task']}", []],

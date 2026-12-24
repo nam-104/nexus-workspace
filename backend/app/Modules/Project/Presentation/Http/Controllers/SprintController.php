@@ -4,11 +4,13 @@ namespace App\Modules\Project\Presentation\Http\Controllers;
 
 use App\Modules\Project\Application\Projects\ProjectAccess;
 use App\Modules\Project\Application\Sprints\ManageSprints;
+use App\Modules\Project\Application\Sprints\SprintBurndown;
 use App\Modules\Project\Infrastructure\Persistence\Models\Project;
 use App\Modules\Project\Infrastructure\Persistence\Models\Sprint;
 use App\Modules\Project\Presentation\Http\Requests\CompleteSprintRequest;
 use App\Modules\Project\Presentation\Http\Requests\StoreSprintRequest;
 use App\Modules\Project\Presentation\Http\Requests\UpdateSprintRequest;
+use App\Modules\Project\Presentation\Http\Resources\SprintBurndownResource;
 use App\Modules\Project\Presentation\Http\Resources\SprintResource;
 use App\Shared\Database\Query\ListQuery;
 use App\Shared\Database\Query\ListResponse;
@@ -100,7 +102,36 @@ class SprintController
     {
         $access->forView($request, $project);
 
-        return (new SprintResource(Sprint::query()->where('project_id', $project->id)->whereKey($sprint)->firstOrFail()))->response();
+        return (new SprintResource($this->find($project, $sprint)))->response();
+    }
+
+    /**
+     * Show the burndown of a sprint
+     *
+     * How many tasks the sprint had, and how many of them were still to do (not `DONE`, not `CANCELLED`), at the end of each
+     * of its days, next to an ideal line that ends at 0. The days are those of the time zone named. A day before the sprint
+     * started, after it was completed or still to come has null; a sprint that has not started has null everywhere. `total`
+     * and `remaining` beside the days are the numbers now, or when the sprint was completed, also after its last day. All the
+     * tasks of the sprint count, whichever of them the person sees.
+     *
+     * @urlParam project string required The project id. Example: 0198a1c2-0000-7000-8000-000000000070
+     * @urlParam sprint string required The sprint id. Example: 0198a1c2-0000-7000-8000-0000000000b0
+     *
+     * @queryParam timezone string The time zone whose midnight ends a day, by its IANA name; UTC when left out. Example: Asia/Ho_Chi_Minh
+     *
+     * @response 200 {"data": {"sprint_id": "0198a1c2-0000-7000-8000-0000000000b0", "timezone": "Asia/Ho_Chi_Minh", "total": 8, "remaining": 5, "days": [{"date": "2027-01-04", "total": 8, "remaining": 5, "ideal": 7.43}]}}
+     * @response 401 {"error": {"code": "unauthenticated", "message": "Authentication is required."}}
+     * @response 403 {"error": {"code": "forbidden", "message": "This action is not permitted."}}
+     * @response 404 {"error": {"code": "not_found", "message": "The resource was not found."}}
+     * @response 422 {"error": {"code": "validation_failed", "message": "The given data was invalid.", "details": {"fields": {"timezone": ["The timezone field must be a valid timezone."]}}}}
+     */
+    public function burndown(Request $request, Project $project, string $sprint, ProjectAccess $access, SprintBurndown $burndown): JsonResponse
+    {
+        $access->forView($request, $project);
+        // The old names too: a browser may still say Asia/Saigon.
+        $timezone = Validator::make($request->query(), ['timezone' => ['sometimes', 'required', 'string', 'timezone:all_with_bc']])->validate()['timezone'] ?? 'UTC';
+
+        return (new SprintBurndownResource($burndown->of($this->find($project, $sprint), $timezone)))->response();
     }
 
     /**
@@ -198,5 +229,11 @@ class SprintController
         $sprints->delete($project, $sprint);
 
         return response()->noContent();
+    }
+
+    /** The sprint of this project; one of another project is a 404 like one that does not exist. */
+    private function find(Project $project, string $sprint): Sprint
+    {
+        return Sprint::query()->where('project_id', $project->id)->whereKey($sprint)->firstOrFail();
     }
 }

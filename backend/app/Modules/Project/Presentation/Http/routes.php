@@ -54,6 +54,7 @@ Route::middleware(['auth:sanctum', 'human', 'tenant'])->prefix('projects')->grou
     Route::get('{project}/sprints/{sprint}', [SprintController::class, 'show'])->middleware('permission:project.view')->whereUuid(['project', 'sprint']);
     Route::patch('{project}/sprints/{sprint}', [SprintController::class, 'update'])->middleware('permission:project.update')->whereUuid(['project', 'sprint']);
     Route::delete('{project}/sprints/{sprint}', [SprintController::class, 'destroy'])->middleware('permission:project.update')->whereUuid(['project', 'sprint']);
+    Route::get('{project}/sprints/{sprint}/burndown', [SprintController::class, 'burndown'])->middleware('permission:project.view')->whereUuid(['project', 'sprint']);
     Route::post('{project}/sprints/{sprint}/start', [SprintController::class, 'start'])->middleware('permission:project.update')->whereUuid(['project', 'sprint']);
     Route::post('{project}/sprints/{sprint}/complete', [SprintController::class, 'complete'])->middleware('permission:project.update')->whereUuid(['project', 'sprint']);
 });

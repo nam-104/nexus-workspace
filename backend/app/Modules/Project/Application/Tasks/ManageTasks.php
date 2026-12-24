@@ -10,6 +10,7 @@ use App\Modules\Project\Infrastructure\Persistence\Models\Task;
 use App\Modules\Project\Infrastructure\Persistence\Models\TaskLabel;
 use App\Modules\Project\Infrastructure\Services\ProjectBoard;
 use App\Modules\Project\Infrastructure\Services\ProjectRoster;
+use App\Modules\Project\Infrastructure\Services\SprintLog;
 use App\Modules\Project\Infrastructure\Services\TaskReader;
 use App\Shared\Contracts\AuditLogger;
 use App\Shared\Exceptions\BusinessException;
@@ -38,6 +39,7 @@ use Illuminate\Support\Facades\DB;
  * - The sprint is one of the task's project (422 task_sprint_invalid otherwise) that is not completed (409
  *   sprint_completed), or none: the backlog. Checked under the project's lock, which starting, completing and deleting a
  *   sprint wait for. A task may leave a completed sprint. A subtask has a sprint of its own, whatever its parent's.
+ *   What changes the numbers of a running sprint goes to SprintLog.
  * - The status moves freely between the five; the same status writes nothing. The card goes to the end of the first
  *   column of the new status, and a new task to the end of the first TODO column. Deleting is soft, and refused while the
  *   task still has live subtasks (409 task_has_subtasks).
@@ -51,6 +53,7 @@ final class ManageTasks
         private readonly ProjectRoster $roster,
         private readonly TaskReader $reader,
         private readonly ProjectBoard $board,
+        private readonly SprintLog $sprints,
     ) {}
 
     /**
@@ -85,6 +88,7 @@ final class ManageTasks
                 'created_by' => $creatorId,
             ])->save();
             $this->writeLabels($task, [], $labels->modelKeys());
+            $this->sprints->change($task, null, SprintLog::stateOf($task));
 
             $this->audit->record('task.created', 'task', $task->id, newValues: [
                 'project_id' => $project->id, 'code' => $task->code, 'title' => $task->title, 'description' => $task->description,
@@ -147,8 +151,10 @@ final class ManageTasks
             if ($relabel) {
                 $this->writeLabels($task, $current->labels->modelKeys(), $labels->modelKeys());
             }
+            $was = SprintLog::stateOf($task);
             // Other labels change the task too: updated_at moves although no column of the task does.
             $write === [] ? $task->touch() : $task->forceFill($write)->save();
+            $this->sprints->change($task, $was, SprintLog::stateOf($task));
             $this->audit->record('task.updated', 'task', $task->id, $old, $new);
         });
 
@@ -164,9 +170,11 @@ final class ManageTasks
             if ($from === $status) {
                 return;
             }
+            $was = SprintLog::stateOf($task);
             $task->forceFill([
                 'status' => $status, ...$this->board->endOf($project->id, $status), 'board_version' => $task->board_version + 1,
             ])->save();
+            $this->sprints->change($task, $was, SprintLog::stateOf($task));
             $this->audit->record('task.status_changed', 'task', $task->id, ['status' => $from], ['status' => $status]);
         });
 
@@ -184,6 +192,7 @@ final class ManageTasks
             }
 
             $task->delete();
+            $this->sprints->change($task, SprintLog::stateOf($task), null);
             $this->audit->record('task.deleted', 'task', $task->id, [
                 'project_id' => $task->project_id, 'code' => $task->code, 'title' => $task->title, 'status' => $task->status,
             ]);

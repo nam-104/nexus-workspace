@@ -6,6 +6,7 @@ use App\Modules\Project\Domain\ProjectStatus;
 use App\Modules\Project\Infrastructure\Persistence\Models\Project;
 use App\Modules\Project\Infrastructure\Persistence\Models\Sprint;
 use App\Modules\Project\Infrastructure\Persistence\Models\Task;
+use App\Modules\Project\Infrastructure\Services\SprintLog;
 use App\Shared\Contracts\AuditLogger;
 use App\Shared\Exceptions\BusinessException;
 use Illuminate\Database\QueryException;
@@ -21,17 +22,18 @@ use Illuminate\Support\Facades\DB;
  * - A sprint lasts from its first to its last day, both included, at most Sprint::MAX_DAYS days (422 sprint_dates_invalid).
  *   The days of the sprints of a project that are not completed never overlap (409 sprint_dates_overlap).
  * - It goes PLANNED, ACTIVE, COMPLETED. Only a PLANNED one starts or is deleted (409 sprint_not_planned), and one of a
- *   project runs at a time (409 sprint_already_active). Starting is up to people: the days do not have to have come.
+ *   project runs at a time (409 sprint_already_active). Starting is up to people: the days do not have to have come. The
+ *   tasks in it are its first events (SprintLog); the ideal line of the burndown starts from them.
  * - The first day of a running sprint is settled (409 sprint_start_date_locked), a completed sprint is read-only (409
  *   sprint_completed).
  * - Completing the running sprint (409 sprint_not_active otherwise) moves its tasks still to do to a PLANNED sprint of the
  *   project (422 sprint_target_invalid otherwise) or to the backlog; those DONE or CANCELLED stay, and so do deleted ones.
- *   Neither the board nor the status of a task changes. One audit entry names the target and counts the tasks moved.
+ *   Neither the board nor the status of a task changes, and the burndown keeps what was left. One audit entry names the target and counts the tasks moved.
  * - Deleting a sprint puts its tasks back in the backlog, the deleted ones too (the foreign key clears sprint_id).
  */
 final class ManageSprints
 {
-    public function __construct(private readonly AuditLogger $audit) {}
+    public function __construct(private readonly AuditLogger $audit, private readonly SprintLog $log) {}
 
     /**
      * @param  array{name: string, goal?: string|null, start_date: string, end_date: string}  $data  days as YYYY-MM-DD
@@ -95,7 +97,10 @@ final class ManageSprints
                 throw new BusinessException('sprint_already_active', 'Another sprint of this project is running. Complete it first.', 409, ['sprint_id' => $running->id]);
             }
 
-            $sprint->forceFill(['status' => Sprint::ACTIVE, 'started_at' => now()])->save();
+            // Whole seconds, as the model writes started_at: the first events have the very same time.
+            $now = now()->startOfSecond();
+            $sprint->forceFill(['status' => Sprint::ACTIVE, 'started_at' => $now])->save();
+            $this->log->start($sprint, $now);
             $this->audit->record('sprint.started', 'sprint', $sprint->id, ['status' => Sprint::PLANNED], ['status' => Sprint::ACTIVE]);
 
             return $sprint->refresh();

@@ -11,6 +11,7 @@ use App\Modules\Project\Application\Tasks\ManageTasks;
 use App\Modules\Project\Application\Tasks\MoveTask;
 use App\Modules\Project\Infrastructure\Persistence\Models\Project;
 use App\Modules\Project\Infrastructure\Persistence\Models\ProjectColumn;
+use App\Modules\Project\Infrastructure\Persistence\Models\Sprint;
 use App\Modules\Project\Infrastructure\Persistence\Models\Task;
 use App\Shared\Exceptions\BusinessException;
 use App\Shared\MultiTenancy\TenantContext;
@@ -62,6 +63,8 @@ try {
             $move($card, $target, null, 1);
         }
     } else {
+        // Every other change takes the task out of the running sprint, the others put it in.
+        $sprint = raceAs($job['tenant'], fn () => Sprint::query()->where('project_id', $job['project'])->sole()->id);
         foreach (range(1, $job['rounds']) as $round) {
             // The board as a person would have it: read in one transaction, acted on in a later one.
             [$cards, $columns] = raceAs($job['tenant'], fn () => [
@@ -73,7 +76,7 @@ try {
                 raceAs($job['tenant'], fn () => app(ManageTasks::class)->create(Project::query()->findOrFail($job['project']), ['title' => "made by {$job['seed']}"], null, $job['user']));
                 $done['created']++;
             } elseif ($round % 7 === 0) {
-                raceAs($job['tenant'], fn () => app(ManageTasks::class)->update(Task::query()->findOrFail($card->id), ['title' => "renamed by {$job['seed']}, {$round}"]));
+                raceAs($job['tenant'], fn () => app(ManageTasks::class)->update(Task::query()->findOrFail($card->id), ['title' => "renamed by {$job['seed']}, {$round}", 'sprint_id' => $round % 2 === 0 ? null : $sprint]));
             } elseif ($round % 9 === 0) {
                 shuffle($columns);
                 raceAs($job['tenant'], fn () => app(ManageColumns::class)->reorder(Project::query()->findOrFail($job['project']), $columns));

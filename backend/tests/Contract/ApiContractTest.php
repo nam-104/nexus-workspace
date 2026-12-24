@@ -1473,6 +1473,15 @@ it('answers the sprint endpoints as documented', function () {
     }
     expectDocumented('PATCH', $one, Http::send('PATCH', "{$old}/{$missing}", $writer, ['name' => 'x']));
 
+    $burndown = $one.'/burndown';
+    $numbers = Http::send('GET', "{$uri}/{$id}/burndown?timezone=Asia/Saigon", $writer);
+    expectDocumented('GET', $burndown, $numbers);
+    expect($numbers->getStatusCode())->toBe(200)->and(itemFields($numbers->json('data')))->toBe(OpenApiSpec::dataFields('GET', $burndown, 200))
+        ->and(itemFields($numbers->json('data.days.0')))->toBe(['date', 'ideal', 'remaining', 'total']);
+    foreach ([["{$uri}/{$id}", '?timezone=Hanoi', $writer], ["{$uri}/{$missing}", '', $writer], ["{$uri}/{$id}", '', $anonymous], ["{$uri}/{$id}", '', $stranger]] as [$to, $query, $who]) {
+        expectDocumented('GET', $burndown, Http::send('GET', "{$to}/burndown{$query}", $who));
+    }
+
     $complete = $one.'/complete';
     foreach ([[$uri, $next, $writer, null], [$uri, $id, $writer, $missing], [$uri, $id, $writer, 'x'], [$uri, $missing, $writer, null], [$uri, $id, $anonymous, null], [$uri, $id, $stranger, null], [$old, $missing, $writer, null]] as [$to, $which, $who, $target]) {
         expectDocumented('POST', $complete, Http::send('POST', "{$to}/{$which}/complete", $who, ['target_sprint_id' => $target]));

@@ -7,6 +7,7 @@ use App\Modules\Project\Infrastructure\Persistence\Models\Project;
 use App\Modules\Project\Infrastructure\Persistence\Models\ProjectColumn;
 use App\Modules\Project\Infrastructure\Persistence\Models\Task;
 use App\Modules\Project\Infrastructure\Services\ProjectBoard;
+use App\Modules\Project\Infrastructure\Services\SprintLog;
 use App\Modules\Project\Infrastructure\Services\TaskReader;
 use App\Shared\Contracts\AuditLogger;
 use App\Shared\Exceptions\BusinessException;
@@ -31,6 +32,7 @@ final class MoveTask
         private readonly AuditLogger $audit,
         private readonly ProjectBoard $board,
         private readonly TaskReader $reader,
+        private readonly SprintLog $sprints,
     ) {}
 
     /** @param  string|null  $afterId  the card to put it after, null for the top of the column */
@@ -57,10 +59,12 @@ final class MoveTask
                 return;
             }
 
+            $was = SprintLog::stateOf($task);
             $from = ['column_id' => $task->column_id, 'status' => $task->status];
             $task->forceFill(['column_id' => $to->id, 'status' => $to->status, 'position' => $position, 'board_version' => $task->board_version + 1]);
             $task->timestamps = $from['column_id'] !== $to->id;
             $task->save();
+            $this->sprints->change($task, $was, SprintLog::stateOf($task));
 
             if ($from['column_id'] !== $to->id) {
                 // With the names, as a column can be renamed or deleted later.
