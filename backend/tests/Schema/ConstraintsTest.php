@@ -142,6 +142,37 @@ it('rejects a reference to another tenant on every composite foreign key', funct
             Fx::sprintTaskEvent($a, $project, Fx::sprint($a, $project), Fx::task($a, $project));
         },
     ],
+    'comments.project_id' => [
+        'comments.project_id',
+        fn (string $a, string $b) => Fx::comment($b, Fx::project($a, Fx::workspace($a))),
+        fn (string $a) => Fx::comment($a, Fx::project($a, Fx::workspace($a))),
+    ],
+    'comments.task_id' => [
+        'comments.task_id',
+        fn (string $a, string $b) => Fx::comment($b, Fx::project($b, Fx::workspace($b)), ['task_id' => Fx::task($a, Fx::project($a, Fx::workspace($a)))]),
+        function (string $a) {
+            $project = Fx::project($a, Fx::workspace($a));
+            Fx::comment($a, $project, ['task_id' => Fx::task($a, $project)]);
+        },
+    ],
+    'comments.parent_comment_id' => [
+        'comments.parent_comment_id',
+        fn (string $a, string $b) => Fx::comment($b, Fx::project($b, Fx::workspace($b)), ['parent_comment_id' => Fx::comment($a, Fx::project($a, Fx::workspace($a)))]),
+        function (string $a) {
+            $project = Fx::project($a, Fx::workspace($a));
+            Fx::comment($a, $project, ['parent_comment_id' => Fx::comment($a, $project)]);
+        },
+    ],
+    'comment_mentions.comment_id' => [
+        'comment_mentions.comment_id',
+        fn (string $a, string $b) => Fx::commentMention($b, Fx::comment($a, Fx::project($a, Fx::workspace($a))), Fx::membership($b, Fx::user())),
+        fn (string $a) => Fx::commentMention($a, Fx::comment($a, Fx::project($a, Fx::workspace($a))), Fx::membership($a, Fx::user())),
+    ],
+    'comment_mentions.tenant_user_id' => [
+        'comment_mentions.tenant_user_id',
+        fn (string $a, string $b) => Fx::commentMention($b, Fx::comment($b, Fx::project($b, Fx::workspace($b))), Fx::membership($a, Fx::user())),
+        fn (string $a) => Fx::commentMention($a, Fx::comment($a, Fx::project($a, Fx::workspace($a))), Fx::membership($a, Fx::user())),
+    ],
     'project_labels.project_id' => [
         'project_labels.project_id',
         fn (string $a, string $b) => Fx::projectLabel($b, Fx::project($a, Fx::workspace($a))),
@@ -577,10 +608,12 @@ it('removes a tenant together with everything it owns', function () {
     $task = Fx::task($tenant, $project, ['assignee_tenant_user_id' => $member]);
     Fx::task($tenant, $project, ['parent_task_id' => $task]);
     Fx::taskLabel($tenant, $project, $task, Fx::projectLabel($tenant, $project));
+    $comment = Fx::comment($tenant, $project, ['task_id' => $task]);
+    Fx::commentMention($tenant, Fx::comment($tenant, $project, ['task_id' => $task, 'parent_comment_id' => $comment]), $member);
 
     Fx::db()->table('tenants')->where('id', $tenant)->delete();
 
-    foreach (['departments', 'positions', 'employees', 'teams', 'team_members', 'roles', 'workspaces', 'workspace_members', 'projects', 'project_members', 'project_columns', 'sprints', 'tasks', 'sprint_task_events', 'project_labels', 'task_labels'] as $table) {
+    foreach (['departments', 'positions', 'employees', 'teams', 'team_members', 'roles', 'workspaces', 'workspace_members', 'projects', 'project_members', 'project_columns', 'sprints', 'tasks', 'sprint_task_events', 'project_labels', 'task_labels', 'comments', 'comment_mentions'] as $table) {
         expect(Fx::db()->table($table)->where('tenant_id', $tenant)->count())->toBe(0, $table);
     }
 })->group('db');

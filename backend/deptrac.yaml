@@ -80,6 +80,15 @@ deptrac:
         - type: classLike
           value: '^App\\Modules\\Project\\(Domain|Application|Infrastructure|Presentation)\\.*'
 
+    - name: Work.Public
+      collectors:
+        - type: classLike
+          value: '^App\\Modules\\Work\\(Contracts|Events)\\.*'
+    - name: Work.Internal
+      collectors:
+        - type: classLike
+          value: '^App\\Modules\\Work\\(Domain|Application|Infrastructure|Presentation)\\.*'
+
   ruleset:
     # Shared depends on nothing from the modules.
     Shared: ~
@@ -92,6 +101,7 @@ deptrac:
     HRM.Public: [Shared]
     Audit.Public: [Shared]
     Project.Public: [Shared]
+    Work.Public: [Shared]
 
     # Internals: Shared, own public surface, and other modules' public surfaces.
     # Dependency direction between modules (Identity, Tenant -> Authorization -> ...) is kept acyclic
@@ -103,3 +113,4 @@ deptrac:
     HRM.Internal: [Shared, HRM.Public, Identity.Public, Tenant.Public, Authorization.Public, Organization.Public, Audit.Public]
     Audit.Internal: [Shared, Audit.Public, Identity.Public, Tenant.Public, Authorization.Public, Organization.Public, HRM.Public]
     Project.Internal: [Shared, Project.Public, Identity.Public, Tenant.Public, Authorization.Public, Organization.Public, HRM.Public, Audit.Public]
+    Work.Internal: [Shared, Work.Public, Project.Public, Identity.Public, Tenant.Public, Authorization.Public, Organization.Public, HRM.Public, Audit.Public]

@@ -444,6 +444,44 @@ CREATE TABLE sprint_task_events (
 CREATE INDEX idx_sprint_task_events_sprint ON sprint_task_events (tenant_id, project_id, sprint_id, occurred_at);
 CREATE INDEX idx_sprint_task_events_task ON sprint_task_events (tenant_id, project_id, task_id);
 
+-- 9g. COMMENTS (P3-06) on a task, or on a project itself (task_id null). body is the Markdown as written; the HTML is made and
+-- cleaned when it is read. The keys to the task and to the parent are apart: a composite key with a null column checks nothing.
+CREATE TABLE comments (
+    id UUID PRIMARY KEY DEFAULT uuidv7(),
+    tenant_id UUID NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+    project_id UUID NOT NULL,
+    task_id UUID,
+    parent_comment_id UUID,
+    body TEXT NOT NULL,
+    created_by UUID REFERENCES users(id) ON DELETE SET NULL,
+    edited_at TIMESTAMP(6) WITH TIME ZONE,
+    created_at TIMESTAMP(6) WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP(6) WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    deleted_at TIMESTAMP(6) WITH TIME ZONE,
+    CONSTRAINT uq_comments_tenant_id_id UNIQUE (tenant_id, id),
+    CONSTRAINT uq_comments_tenant_project_id UNIQUE (tenant_id, project_id, id),
+    CONSTRAINT fk_comments_project FOREIGN KEY (tenant_id, project_id) REFERENCES projects(tenant_id, id) ON DELETE CASCADE,
+    CONSTRAINT fk_comments_task FOREIGN KEY (tenant_id, project_id, task_id) REFERENCES tasks(tenant_id, project_id, id) ON DELETE CASCADE,
+    CONSTRAINT fk_comments_parent FOREIGN KEY (tenant_id, project_id, parent_comment_id) REFERENCES comments(tenant_id, project_id, id),
+    CONSTRAINT chk_comments_body CHECK (char_length(body) BETWEEN 1 AND 10000),
+    CONSTRAINT chk_comments_not_own_parent CHECK (parent_comment_id IS NULL OR parent_comment_id <> id)
+);
+CREATE INDEX idx_comments_task ON comments (tenant_id, project_id, task_id, created_at);
+CREATE INDEX idx_comments_parent ON comments (tenant_id, project_id, parent_comment_id, created_at);
+CREATE INDEX idx_comments_created_by ON comments (created_by);
+
+-- Who is mentioned in a comment, by their tenant membership.
+CREATE TABLE comment_mentions (
+    tenant_id UUID NOT NULL,
+    comment_id UUID NOT NULL,
+    tenant_user_id UUID NOT NULL,
+    created_at TIMESTAMP(6) WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (tenant_id, comment_id, tenant_user_id),
+    CONSTRAINT fk_comment_mentions_comment FOREIGN KEY (tenant_id, comment_id) REFERENCES comments(tenant_id, id) ON DELETE CASCADE,
+    CONSTRAINT fk_comment_mentions_tenant_user FOREIGN KEY (tenant_id, tenant_user_id) REFERENCES tenant_users(tenant_id, id) ON DELETE CASCADE
+);
+CREATE INDEX idx_comment_mentions_tenant_user ON comment_mentions (tenant_id, tenant_user_id);
+
 -- 9b. INVITATIONS (P2-05): one per invited member, open until accepted or revoked; only the SHA-256 of the token is kept.
 -- The roles to give are written to user_roles when the invitation is accepted.
 CREATE TABLE invitations (
@@ -561,6 +599,12 @@ ALTER TABLE sprints FORCE ROW LEVEL SECURITY;
 ALTER TABLE sprint_task_events ENABLE ROW LEVEL SECURITY;
 ALTER TABLE sprint_task_events FORCE ROW LEVEL SECURITY;
 
+ALTER TABLE comments ENABLE ROW LEVEL SECURITY;
+ALTER TABLE comments FORCE ROW LEVEL SECURITY;
+
+ALTER TABLE comment_mentions ENABLE ROW LEVEL SECURITY;
+ALTER TABLE comment_mentions FORCE ROW LEVEL SECURITY;
+
 ALTER TABLE tenant_users ENABLE ROW LEVEL SECURITY;
 ALTER TABLE tenant_users FORCE ROW LEVEL SECURITY;
 
@@ -623,6 +667,12 @@ CREATE POLICY tenant_isolation_sprints ON sprints
     USING (tenant_id = NULLIF(current_setting('app.current_tenant_id', true), '')::uuid);
 
 CREATE POLICY tenant_isolation_sprint_task_events ON sprint_task_events
+    USING (tenant_id = NULLIF(current_setting('app.current_tenant_id', true), '')::uuid);
+
+CREATE POLICY tenant_isolation_comments ON comments
+    USING (tenant_id = NULLIF(current_setting('app.current_tenant_id', true), '')::uuid);
+
+CREATE POLICY tenant_isolation_comment_mentions ON comment_mentions
     USING (tenant_id = NULLIF(current_setting('app.current_tenant_id', true), '')::uuid);
 
 CREATE POLICY tenant_isolation_task_labels ON task_labels

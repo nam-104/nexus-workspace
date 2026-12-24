@@ -12,7 +12,7 @@ use Tests\Support\ScopeFixtures;
 // so a new route with a resource parameter fails here until it is given a case.
 
 /** Tables holding a workspace's data that these routes can touch. */
-const SWEEP_TABLES = ['roles', 'role_permissions', 'user_roles', 'tenant_users', 'personal_access_tokens', 'departments', 'positions', 'employees', 'teams', 'team_members', 'invitations', 'invitation_roles', 'import_jobs', 'workspaces', 'workspace_members', 'projects', 'project_members', 'project_columns', 'sprints', 'tasks', 'sprint_task_events', 'project_labels', 'task_labels'];
+const SWEEP_TABLES = ['roles', 'role_permissions', 'user_roles', 'tenant_users', 'personal_access_tokens', 'departments', 'positions', 'employees', 'teams', 'team_members', 'invitations', 'invitation_roles', 'import_jobs', 'workspaces', 'workspace_members', 'projects', 'project_members', 'project_columns', 'sprints', 'tasks', 'sprint_task_events', 'project_labels', 'task_labels', 'comments', 'comment_mentions'];
 
 /**
  * Two workspaces: the caller owns the first, and the second has one of everything a route can name.
@@ -44,6 +44,7 @@ function sweepWorld(): array
     Fx::sprintTaskEvent($other, $otherProject, $otherSprint, $otherTask);
     $otherLabel = Fx::projectLabel($other, $otherProject, 'sweep');
     Fx::taskLabel($other, $otherProject, $otherTask, $otherLabel);
+    Fx::commentMention($other, Fx::comment($other, $otherProject, ['task_id' => $otherTask, 'created_by' => (string) $member->id]), $otherTenantUser);
     $device = (string) Http::send('POST', '/api/v1/auth/tokens', [], ['email' => $member->email, 'password' => 'password', 'device_name' => 'phone'])->json('data.token');
 
     return [

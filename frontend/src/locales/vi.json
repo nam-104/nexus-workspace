@@ -675,6 +675,7 @@
     "project_workspace": "Không gian dự án",
     "project": "Dự án",
     "task": "Công việc",
+    "comment": "Bình luận",
     "employee": "Nhân viên",
     "audit": "Nhật ký hoạt động"
   },
@@ -718,6 +719,8 @@
     "task_view": "Xem công việc",
     "task_update": "Sửa công việc, đổi trạng thái, giao việc và gắn nhãn",
     "task_delete": "Xoá công việc",
+    "comment_create": "Bình luận trong công việc và dự án",
+    "comment_moderate": "Xoá bình luận của người khác",
     "employee_view": "Xem hồ sơ nhân viên",
     "employee_create": "Tạo hồ sơ nhân viên",
     "employee_update": "Sửa hồ sơ nhân viên",

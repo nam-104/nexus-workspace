@@ -161,6 +161,20 @@ final class SchemaFixtures
         ]);
     }
 
+    /** @param array<string, mixed> $columns task_id to put it on a task; by default it is on the project itself */
+    public static function comment(string $tenantId, string $projectId, array $columns = []): string
+    {
+        $id = (string) Str::uuid();
+        self::db()->table('comments')->insert(['id' => $id, 'tenant_id' => $tenantId, 'project_id' => $projectId, 'body' => 'A comment', ...$columns]);
+
+        return $id;
+    }
+
+    public static function commentMention(string $tenantId, string $commentId, string $tenantUserId): void
+    {
+        self::db()->table('comment_mentions')->insert(['tenant_id' => $tenantId, 'comment_id' => $commentId, 'tenant_user_id' => $tenantUserId]);
+    }
+
     public static function projectLabel(string $tenantId, string $projectId, string $name = 'bug', string $color = '#D93F0B'): string
     {
         $id = (string) Str::uuid();

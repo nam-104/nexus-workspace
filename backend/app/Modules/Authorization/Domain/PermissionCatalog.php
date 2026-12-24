@@ -88,6 +88,12 @@ final class PermissionCatalog
             self::data('task.update', 'Change tasks, their status, who they are given to and their labels', member: DataScope::Participant, scopes: PermissionDefinition::TASK_SCOPES),
             self::data('task.delete', 'Delete tasks', member: DataScope::Participant, scopes: PermissionDefinition::TASK_SCOPES),
 
+            // Comments (P3-06) on tasks and projects. On/off: which ones is decided by task.view and project.view, and by the
+            // role in the project (a VIEWER only reads). Seeing the task or the project is seeing its comments; people change
+            // and delete their own. Moderating is deleting those of others.
+            self::onOff('comment.create', 'Comment on tasks and projects', member: true),
+            self::onOff('comment.moderate', 'Delete the comments of others'),
+
             // Employees (Phase 2). Salary, contract and personal data are confidential: no built-in role but Owner holds
             // them (P2-03). A workspace gives them out by hand, in a role of its own, and only someone who holds them can.
             self::data('employee.view', 'View employee records', member: DataScope::Own, scopes: PermissionDefinition::EMPLOYEE_SCOPES),
