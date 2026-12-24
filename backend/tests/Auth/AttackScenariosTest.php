@@ -1190,6 +1190,8 @@ function attackTaskState(): array
         'project_columns' => Fx::db()->table('project_columns')->orderBy('id')->get()->toJson(),
         'project_labels' => Fx::db()->table('project_labels')->orderBy('id')->get()->toJson(),
         'task_labels' => Fx::db()->table('task_labels')->orderBy('task_id')->orderBy('label_id')->get()->toJson(),
+        'sprints' => Fx::db()->table('sprints')->orderBy('id')->get()->toJson(),
+        'sprint_task_events' => Fx::db()->table('sprint_task_events')->orderBy('id')->get()->toJson(),
         'numbers' => Fx::db()->table('projects')->orderBy('id')->get(['id', 'next_task_number'])->toJson(),
     ];
 }
@@ -1449,5 +1451,149 @@ it('treats SQL in the names, the ids and the filters of the board as plain text'
     foreach (['column_id' => $or, 'after_task_id' => $or, 'board_version' => '1 OR 1=1'] as $field => $value) {
         attack('POST', "/api/v1/tasks/{$task}/move", $world['headers'], [$field => $value] + ['column_id' => $column->json('data.id'), 'after_task_id' => null, 'board_version' => 1])->assertUnprocessable();
     }
+    expect(attackTaskState())->toBe($before);
+})->group('sec');
+
+// --- Sprints (task P3-05, step 5.5) -------------------------------------------------------------------------------
+
+it('does not let a forged tenant header reach a sprint of another tenant, for a read or a write', function () {
+    $world = attackWorld();
+    $project = Fx::project($world['b'], Fx::workspace($world['b'], 'THEIRS'), 'THEIRS', 'ACTIVE');
+    $sprint = Fx::sprint($world['b'], $project, status: 'ACTIVE');
+    $next = Fx::sprint($world['b'], $project);
+    Fx::db()->table('sprints')->update(['name' => ATTACK_SECRET]);
+    $task = Fx::task($world['b'], $project, ['sprint_id' => $sprint]);
+    Fx::sprintTaskEvent($world['b'], $project, $sprint, $task);
+    $forged = ['Authorization' => $world['headers']['Authorization'], 'X-Tenant-ID' => $world['b']];
+    $sprints = "/api/v1/projects/{$project}/sprints";
+    $before = attackTaskState();
+
+    foreach ([
+        ['GET', $sprints, []],
+        ['POST', $sprints, ['name' => 'planted', 'start_date' => '2028-01-01', 'end_date' => '2028-01-10']],
+        ['GET', "{$sprints}/{$sprint}", []],
+        ['PATCH', "{$sprints}/{$sprint}", ['name' => 'hijacked']],
+        ['DELETE', "{$sprints}/{$next}", []],
+        ['GET', "{$sprints}/{$sprint}/burndown", []],
+        ['POST', "{$sprints}/{$next}/start", []],
+        ['POST', "{$sprints}/{$sprint}/complete", ['target_sprint_id' => null]],
+        ['PATCH', "/api/v1/tasks/{$task}", ['sprint_id' => null]],
+    ] as [$method, $uri, $body]) {
+        $response = attack($method, $uri, $forged, $body)->assertForbidden()->assertJsonPath('error.code', 'not_a_member');
+        expect((string) json_encode($response->json()))->not->toContain(ATTACK_SECRET);
+    }
+
+    expect(attackTaskState())->toBe($before);
+})->group('sec', 'tenant');
+
+it('does not take a sprint of another tenant for a task, a filter or a completion, nor find one in a project of its own', function () {
+    $world = attackWorld();
+    $mine = Fx::project($world['a'], Fx::workspace($world['a'], 'MINE'), 'MINE', 'ACTIVE');
+    $running = Fx::sprint($world['a'], $mine, status: 'ACTIVE');
+    $task = Fx::task($world['a'], $mine, ['sprint_id' => $running]);
+    $theirs = Fx::project($world['b'], Fx::workspace($world['b'], 'THEIRS'), 'THEIRS', 'ACTIVE');
+    $theirSprint = Fx::sprint($world['b'], $theirs);
+    Fx::task($world['b'], $theirs, ['sprint_id' => $theirSprint]);
+    $sprints = "/api/v1/projects/{$mine}/sprints";
+    $before = attackTaskState();
+
+    attack('POST', '/api/v1/tasks', $world['headers'], ['project_id' => $mine, 'title' => 'x', 'sprint_id' => $theirSprint])->assertUnprocessable()->assertJsonPath('error.code', 'task_sprint_invalid');
+    attack('PATCH', "/api/v1/tasks/{$task}", $world['headers'], ['sprint_id' => $theirSprint])->assertUnprocessable()->assertJsonPath('error.code', 'task_sprint_invalid');
+    attack('POST', "{$sprints}/{$running}/complete", $world['headers'], ['target_sprint_id' => $theirSprint])->assertUnprocessable()->assertJsonPath('error.code', 'sprint_target_invalid');
+    attack('GET', "/api/v1/tasks?filter[sprint_id]={$theirSprint}", $world['headers'])->assertOk()->assertJsonPath('meta.total', 0);
+    // Under a project of one's own, and under theirs.
+    foreach ([$sprints, "/api/v1/projects/{$theirs}/sprints"] as $base) {
+        foreach ([['GET', '', []], ['PATCH', '', ['name' => 'x']], ['DELETE', '', []], ['GET', '/burndown', []], ['POST', '/start', []], ['POST', '/complete', ['target_sprint_id' => null]]] as [$method, $path, $body]) {
+            attack($method, "{$base}/{$theirSprint}{$path}", $world['headers'], $body)->assertNotFound();
+        }
+    }
+
+    expect(attackTaskState())->toBe($before);
+})->group('sec', 'tenant');
+
+it('does not let a client set the tenant, the project, the id, the status or the times of a sprint', function () {
+    $world = attackWorld();
+    $project = Fx::project($world['a'], Fx::workspace($world['a'], 'MINE'), 'MINE', 'ACTIVE');
+    $other = Fx::project($world['a'], Fx::workspace($world['a'], 'OTHER'), 'OTHER', 'ACTIVE');
+    $id = (string) Str::uuid();
+    $sprints = "/api/v1/projects/{$project}/sprints";
+    $smuggled = ['id' => $id, 'tenant_id' => $world['b'], 'project_id' => $other, 'started_at' => '2020-01-01T00:00:00Z', 'completed_at' => '2020-01-02T00:00:00Z'];
+    $row = fn (string $sprint) => Fx::db()->table('sprints')->where('id', $sprint)->sole();
+
+    $sprint = (string) attack('POST', $sprints, $world['headers'], ['name' => 'Sneaky', 'start_date' => '2027-01-04', 'end_date' => '2027-01-10'] + $smuggled)->assertCreated()->json('data.id');
+    attack('PATCH', "{$sprints}/{$sprint}", $world['headers'], ['name' => 'Renamed'] + $smuggled)->assertOk();
+    // The status is refused, not ignored: it has endpoints of its own.
+    attack('POST', $sprints, $world['headers'], ['name' => 'Sneaky', 'start_date' => '2027-02-01', 'end_date' => '2027-02-10', 'status' => 'ACTIVE'])->assertUnprocessable();
+    attack('PATCH', "{$sprints}/{$sprint}", $world['headers'], ['name' => 'Hijacked', 'status' => 'COMPLETED'])->assertUnprocessable();
+    $now = $row($sprint);
+    expect([$sprint !== $id, $now->tenant_id, $now->project_id, $now->name, $now->status, $now->started_at, $now->completed_at])->toBe([true, $world['a'], $project, 'Renamed', 'PLANNED', null, null]);
+
+    // Starting and completing take their time from the clock, and no change of the sprint along with them.
+    attack('POST', "{$sprints}/{$sprint}/start", $world['headers'], ['name' => 'Hijacked', 'status' => 'COMPLETED'] + $smuggled)->assertOk();
+    $now = $row($sprint);
+    expect([$now->tenant_id, $now->project_id, $now->name, $now->status, $now->completed_at])->toBe([$world['a'], $project, 'Renamed', 'ACTIVE', null])
+        ->and($now->started_at)->not->toStartWith('2020');
+    attack('POST', "{$sprints}/{$sprint}/complete", $world['headers'], ['target_sprint_id' => null, 'name' => 'Hijacked', 'status' => 'PLANNED'] + $smuggled)->assertOk();
+    $now = $row($sprint);
+    expect([$now->tenant_id, $now->project_id, $now->name, $now->status])->toBe([$world['a'], $project, 'Renamed', 'COMPLETED'])
+        ->and($now->completed_at)->not->toStartWith('2020');
+})->group('sec', 'tenant');
+
+it('does not let someone below their role change sprints, whatever scope of task.* below TENANT they hold', function (string $who, string $scope) {
+    $a = Fx::tenant();
+    $climber = ScopeFixtures::person($a, null, ['task.view' => $scope, 'task.update' => $scope, 'project.view' => 'PARTICIPANT', 'project.update' => 'PARTICIPANT']);
+    $headers = ['Authorization' => 'Bearer '.ScopeFixtures::token($climber), 'X-Tenant-ID' => $a];
+    $tu = attackTenantUser($a, (string) $climber->id);
+    $workspace = Fx::workspace($a, 'WS');
+    $project = Fx::project($a, $workspace, 'TARGET', 'ACTIVE');
+    if ($who === 'workspace MEMBER') {
+        Fx::workspaceMember($a, $workspace, $tu, 'MEMBER');
+    } elseif ($who !== 'outsider') {
+        Fx::projectMember($a, $project, $tu, $who === 'project VIEWER' ? 'VIEWER' : 'MEMBER');
+    }
+    $running = Fx::sprint($a, $project, status: 'ACTIVE');
+    $next = Fx::sprint($a, $project);
+    // Even a task made by them and given to them, from the time they had a role.
+    $task = Fx::task($a, $project, ['created_by' => (string) $climber->id, 'assignee_tenant_user_id' => $tu, 'sprint_id' => $running]);
+    $sprints = "/api/v1/projects/{$project}/sprints";
+    $before = attackTaskState();
+
+    attack('POST', $sprints, $headers, ['name' => 'x', 'start_date' => '2028-01-01', 'end_date' => '2028-01-10'])->assertForbidden();
+    attack('PATCH', "{$sprints}/{$running}", $headers, ['name' => 'x'])->assertForbidden();
+    attack('DELETE', "{$sprints}/{$next}", $headers)->assertForbidden();
+    attack('POST', "{$sprints}/{$next}/start", $headers)->assertForbidden();
+    attack('POST', "{$sprints}/{$running}/complete", $headers, ['target_sprint_id' => null])->assertForbidden();
+    // A MEMBER of the project may put tasks in a sprint, but not change the sprint.
+    if ($who !== 'project MEMBER') {
+        attack('PATCH', "/api/v1/tasks/{$task}", $headers, ['sprint_id' => $next])->assertForbidden();
+    }
+    // The numbers of a sprint are for those who see its project.
+    $seen = str_starts_with($who, 'project ');
+    attack('GET', "{$sprints}/{$running}/burndown", $headers)->assertStatus($seen ? 200 : 403);
+
+    expect(attackTaskState())->toBe($before);
+})->with(['project MEMBER', 'project VIEWER', 'workspace MEMBER', 'outsider'])->with(['OWN', 'PARTICIPANT'])->group('sec', 'scope');
+
+it('treats SQL in the fields, the filters, the time zone and the address of a sprint as plain text', function () {
+    $world = attackWorld();
+    $project = Fx::project($world['a'], Fx::workspace($world['a'], 'MINE'), 'MINE', 'ACTIVE');
+    $task = Fx::task($world['a'], $project);
+    $sprints = "/api/v1/projects/{$project}/sprints";
+    $sql = "x'); DROP TABLE sprints;--";
+    $or = "' OR '1'='1";
+    $days = ['start_date' => '2027-01-04', 'end_date' => '2027-01-10'];
+
+    $sprint = attack('POST', $sprints, $world['headers'], ['name' => $sql, 'goal' => $sql] + $days)->assertCreated()->assertJsonPath('data.name', $sql)->assertJsonPath('data.goal', $sql)->json('data.id');
+    $before = attackTaskState();
+
+    attack('POST', $sprints, $world['headers'], ['name' => 'x', 'start_date' => "2027-02-01'::date--", 'end_date' => '2027-02-10'])->assertUnprocessable();
+    attack('GET', "{$sprints}/".urlencode($or), $world['headers'])->assertNotFound();
+    attack('POST', "{$sprints}/{$sprint}/complete", $world['headers'], ['target_sprint_id' => $or])->assertUnprocessable();
+    attack('PATCH', "/api/v1/tasks/{$task}", $world['headers'], ['sprint_id' => $or])->assertUnprocessable();
+    foreach (["{$sprints}?filter[status]=".urlencode($or), "{$sprints}?sort=".urlencode('start_date; DROP TABLE sprints'), "{$sprints}/{$sprint}/burndown?timezone=".urlencode("UTC'}'::timestamptz[]);--"),
+        '/api/v1/tasks?filter[sprint_id]='.urlencode($or), '/api/v1/tasks?filter[sprint_id]='.urlencode("none' OR 1=1")] as $uri) {
+        attack('GET', $uri, $world['headers'])->assertUnprocessable();
+    }
+
     expect(attackTaskState())->toBe($before);
 })->group('sec');

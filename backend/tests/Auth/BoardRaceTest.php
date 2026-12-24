@@ -103,3 +103,39 @@ it('loses no card, no move and no place when several people move, make, rename a
         ->and((int) (clone $events)->sum('total_delta'))->toBe((clone $left)->count())
         ->and((int) (clone $events)->sum('remaining_delta'))->toBe((clone $left)->whereNotIn('status', ['DONE', 'CANCELLED'])->count());
 })->group('auth', 'tenant');
+
+it('counts every task of every sprint right when sprints start and complete while tasks go in, out and get done', function () {
+    $tenant = Fx::tenant();
+    $project = Fx::project($tenant, Fx::workspace($tenant), 'P', 'ACTIVE');
+    $sprints = array_map(fn () => Fx::sprint($tenant, $project), range(1, 60));
+    // Few tasks, so the processes keep meeting at the same one.
+    foreach (array_slice($sprints, 0, 5) as $sprint) {
+        Fx::task($tenant, $project, ['sprint_id' => $sprint]);
+    }
+
+    $sum = boardRace('sprints', $tenant, $project, 120);
+
+    $entries = fn (string $action) => Fx::db()->table('audit_logs')->where('action', $action)->get();
+    $states = Fx::db()->table('sprints')->where('project_id', $project)->pluck('status', 'id');
+    $events = Fx::db()->table('sprint_task_events')->where('project_id', $project)->groupBy('sprint_id')->selectRaw('sprint_id, sum(total_delta) as total, sum(remaining_delta) as remaining')->get()->keyBy('sprint_id');
+    expect($sum['errors'])->toBe([])
+        ->and($sum['written'] + $sum['conflicts'])->toBe(120 * RACERS)
+        ->and($states->filter(fn (string $status) => $status === 'ACTIVE')->count())->toBeLessThanOrEqual(1)
+        ->and($states->filter(fn (string $status) => $status === 'COMPLETED')->count())->toBeGreaterThan(10)
+        // Each started and completed once, whoever tried.
+        ->and($entries('sprint.started')->pluck('resource_id')->sort()->values()->all())->toBe($states->reject(fn (string $status) => $status === 'PLANNED')->keys()->sort()->values()->all())
+        ->and($entries('sprint.completed')->pluck('resource_id')->sort()->values()->all())->toBe($states->filter(fn (string $status) => $status === 'COMPLETED')->keys()->sort()->values()->all());
+
+    // The burndown of a completed sprint ends at the tasks it handed on, that of the running one at the tasks it has.
+    foreach ($entries('sprint.completed') as $entry) {
+        expect((int) ($events[$entry->resource_id]->remaining ?? 0))->toBe(json_decode($entry->new_values)->task_count);
+    }
+    foreach ($states as $id => $status) {
+        $tasks = Fx::db()->table('tasks')->where('sprint_id', $id);
+        match ($status) {
+            'PLANNED' => expect($events->has($id))->toBeFalse(),
+            'ACTIVE' => expect([(int) ($events[$id]->total ?? 0), (int) ($events[$id]->remaining ?? 0)])->toBe([(clone $tasks)->count(), (clone $tasks)->whereNotIn('status', ['DONE', 'CANCELLED'])->count()]),
+            default => null,
+        };
+    }
+})->group('auth', 'tenant');

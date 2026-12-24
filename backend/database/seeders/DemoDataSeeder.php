@@ -6,9 +6,12 @@ use App\Modules\Authorization\Infrastructure\Persistence\Models\Role;
 use App\Modules\HRM\Infrastructure\Persistence\Models\Employee;
 use App\Modules\Identity\Infrastructure\Persistence\Models\User;
 use App\Modules\Organization\Infrastructure\Persistence\Models\Department;
+use App\Modules\Project\Application\Sprints\ManageSprints;
+use App\Modules\Project\Application\Tasks\ManageTasks;
 use App\Modules\Project\Infrastructure\Persistence\Models\Project;
 use App\Modules\Project\Infrastructure\Persistence\Models\ProjectLabel;
 use App\Modules\Project\Infrastructure\Persistence\Models\ProjectMember;
+use App\Modules\Project\Infrastructure\Persistence\Models\Sprint;
 use App\Modules\Project\Infrastructure\Persistence\Models\Task;
 use App\Modules\Project\Infrastructure\Persistence\Models\TaskLabel;
 use App\Modules\Project\Infrastructure\Persistence\Models\Workspace;
@@ -20,13 +23,17 @@ use Illuminate\Database\Seeder;
 
 /**
  * Development and test data: several tenants, each with an owner, a three-level department tree, employees, roles,
- * two project workspaces and two projects with tasks and labels. Tenant-bound rows are created inside TenantContext::run(), which sets the
+ * two project workspaces and two projects with tasks, labels and sprints. Tenant-bound rows are created inside TenantContext::run(), which sets the
  * tenant for the container and for row-level security in one transaction, so the seeder also works when run outside any
  * transaction (db:seed).
  */
 class DemoDataSeeder extends Seeder
 {
-    public function __construct(private readonly TenantContext $context) {}
+    public function __construct(
+        private readonly TenantContext $context,
+        private readonly ManageSprints $sprints,
+        private readonly ManageTasks $tasks,
+    ) {}
 
     public function run(int $tenants = 3): void
     {
@@ -74,14 +81,20 @@ class DemoDataSeeder extends Seeder
                 // Tasks given only to the manager and the member of their project: one with a subtask, one of nobody.
                 $bug = ProjectLabel::factory()->create(['project_id' => $app->id, 'name' => 'Lỗi', 'color' => '#D93F0B']);
                 $feature = ProjectLabel::factory()->create(['project_id' => $app->id, 'name' => 'Tính năng', 'color' => '#0E8A16']);
-                $signIn = Task::factory()->createdBy($owner)->assignedTo($member->tenant_user_id)->create(['project_id' => $app->id, 'title' => 'Đăng nhập bằng passkey', 'status' => 'IN_PROGRESS', 'priority' => 'HIGH', 'due_date' => now()->addWeek()->toDateString()]);
-                Task::factory()->subtaskOf($signIn)->createdBy($owner)->assignedTo($member->tenant_user_id)->create(['title' => 'Thiết kế màn hình đăng nhập', 'status' => 'DONE']);
-                $crash = Task::factory()->createdBy($owner)->assignedTo($membership->id)->create(['project_id' => $app->id, 'title' => 'Ứng dụng thoát khi mất mạng', 'status' => 'IN_REVIEW', 'priority' => 'URGENT']);
+                // The sprint that runs from today and the one after it; the guide stays in the backlog.
+                $sprint = Sprint::factory()->create(['project_id' => $app->id, 'name' => 'Sprint 1', 'goal' => 'Đăng nhập không cần mật khẩu', 'start_date' => today(), 'end_date' => today()->addDays(13)]);
+                Sprint::factory()->create(['project_id' => $app->id, 'name' => 'Sprint 2', 'start_date' => today()->addDays(14), 'end_date' => today()->addDays(27)]);
+                $signIn = Task::factory()->createdBy($owner)->assignedTo($member->tenant_user_id)->create(['project_id' => $app->id, 'sprint_id' => $sprint->id, 'title' => 'Đăng nhập bằng passkey', 'status' => 'IN_PROGRESS', 'priority' => 'HIGH', 'due_date' => now()->addWeek()->toDateString()]);
+                $screen = Task::factory()->subtaskOf($signIn)->createdBy($owner)->assignedTo($member->tenant_user_id)->create(['sprint_id' => $sprint->id, 'title' => 'Thiết kế màn hình đăng nhập', 'status' => 'IN_REVIEW']);
+                $crash = Task::factory()->createdBy($owner)->assignedTo($membership->id)->create(['project_id' => $app->id, 'sprint_id' => $sprint->id, 'title' => 'Ứng dụng thoát khi mất mạng', 'status' => 'IN_REVIEW', 'priority' => 'URGENT']);
                 Task::factory()->createdBy($owner)->create(['project_id' => $app->id, 'title' => 'Viết hướng dẫn sử dụng']);
                 Task::factory()->createdBy($owner)->assignedTo($membership->id)->create(['project_id' => $site->id, 'title' => 'Đưa trang lên máy chủ', 'status' => 'DONE']);
                 foreach ([[$signIn, $feature], [$crash, $bug]] as [$task, $label]) {
                     TaskLabel::query()->create(['project_id' => $task->project_id, 'task_id' => $task->id, 'label_id' => $label->id]);
                 }
+                // Through the use cases, which write what the burndown adds up: three tasks to do, then one of them done.
+                $this->sprints->start($app, $sprint->id);
+                $this->tasks->changeStatus($screen, 'DONE');
             });
         }
     }

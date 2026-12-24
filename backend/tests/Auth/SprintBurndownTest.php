@@ -279,6 +279,23 @@ it('adds up to the live tasks whatever happens to them, in any order', function 
     expect(count(burnEvents($world['sprint'])))->toBeGreaterThan(20);
 })->group('auth');
 
+it('counts from the task as it is, not as whoever changes it had read it', function (string $what, array $last) {
+    $world = burnWorld();
+    $task = Fx::task($world['tenant'], $world['project'], ['sprint_id' => $world['sprint']]);
+    burnDo($world, 'start');
+    $read = TenantRun::as($world['tenant'], fn () => Task::query()->findOrFail($task));
+    burnDo($world, 'status', $task, 'DONE');
+
+    TenantRun::as($world['tenant'], fn () => match ($what) {
+        'cancel' => app(ManageTasks::class)->changeStatus($read, 'CANCELLED'),
+        'take out' => app(ManageTasks::class)->update($read, ['sprint_id' => null]),
+        default => app(ManageTasks::class)->delete($read),
+    });
+
+    expect(burnEvents($world['sprint']))->toBe([[1, 1], [0, -1], ...$last])
+        ->and(burnSum($world['sprint']))->toBe(burnLive($world['sprint']));
+})->with(['cancelled' => ['cancel', []], 'taken out' => ['take out', [[-1, 0]]], 'deleted' => ['delete', [[-1, 0]]]])->group('auth');
+
 it('shows the numbers of the whole sprint to who sees the project, whatever tasks they see', function () {
     $world = burnWorld();
     array_map(fn () => Fx::task($world['tenant'], $world['project'], ['sprint_id' => $world['sprint']]), range(1, 2));

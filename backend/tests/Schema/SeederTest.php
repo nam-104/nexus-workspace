@@ -39,6 +39,10 @@ it('seeds tenants with their tree, employees and roles, running outside a transa
             ->and($db->table('tasks')->where('tenant_id', $tenant)->whereNotNull('parent_task_id')->count())->toBe(1, 'subtasks')
             ->and($db->table('project_labels')->where('tenant_id', $tenant)->count())->toBe(2, 'labels')
             ->and($db->table('task_labels')->where('tenant_id', $tenant)->count())->toBe(2, 'labels on tasks')
+            ->and($db->table('sprints')->where('tenant_id', $tenant)->orderBy('start_date')->pluck('status')->all())->toBe(['ACTIVE', 'PLANNED'], 'sprints')
+            // The burndown of the running sprint: three tasks, one of them done since.
+            ->and($db->table('tasks as t')->join('sprints as s', 's.id', '=', 't.sprint_id')->where('t.tenant_id', $tenant)->where('s.status', 'ACTIVE')->orderBy('t.code')->pluck('t.status', 't.code')->all())->toBe(['APP-1' => 'IN_PROGRESS', 'APP-2' => 'DONE', 'APP-3' => 'IN_REVIEW'], 'tasks in the sprint')
+            ->and((array) $db->table('sprint_task_events')->where('tenant_id', $tenant)->selectRaw('count(*) as events, sum(total_delta) as total, sum(remaining_delta) as remaining')->first())->toEqual(['events' => 4, 'total' => 3, 'remaining' => 2], 'events of the sprint')
             // Who is given a task is a manager or a member of its project.
             ->and($db->table('tasks as t')->leftJoin('project_members as pm', fn ($j) => $j->on('pm.project_id', '=', 't.project_id')->on('pm.tenant_user_id', '=', 't.assignee_tenant_user_id')->where('pm.role', '!=', 'VIEWER'))
                 ->where('t.tenant_id', $tenant)->whereNotNull('t.assignee_tenant_user_id')->whereNull('pm.tenant_user_id')->count())->toBe(0, 'assignees outside the project');
