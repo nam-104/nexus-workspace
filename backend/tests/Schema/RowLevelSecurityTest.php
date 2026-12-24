@@ -8,7 +8,7 @@ use Tests\Support\SchemaFixtures as Fx;
 // Task P1-03: row-level security as seen by the application role. Rows are seeded by the BYPASSRLS connection;
 // nexus_app reads them back with and without a tenant context. Rules: docs/security/tenant-isolation.md.
 
-const TENANT_TABLES = ['departments', 'positions', 'employees', 'teams', 'team_members', 'workspaces', 'workspace_members', 'projects', 'project_members', 'tasks', 'project_labels', 'task_labels', 'invitations', 'invitation_roles', 'import_jobs', 'tenant_users', 'roles', 'role_permissions', 'user_roles', 'personal_access_tokens'];
+const TENANT_TABLES = ['departments', 'positions', 'employees', 'teams', 'team_members', 'workspaces', 'workspace_members', 'projects', 'project_members', 'project_columns', 'tasks', 'project_labels', 'task_labels', 'invitations', 'invitation_roles', 'import_jobs', 'tenant_users', 'roles', 'role_permissions', 'user_roles', 'personal_access_tokens'];
 
 /**
  * One row in every tenant table for $tenantId.
@@ -73,8 +73,10 @@ it('shows only the rows of the current tenant', function () {
 
     Fx::asTenant($a, function (ConnectionInterface $db) use ($a) {
         foreach (TENANT_TABLES as $table) {
-            expect($db->table($table)->count())->toBe(1, $table)
-                ->and($db->table($table)->pluck('tenant_id')->all())->toBe([$a], $table);
+            // A project comes with its five default columns.
+            $rows = $table === 'project_columns' ? 5 : 1;
+            expect($db->table($table)->count())->toBe($rows, $table)
+                ->and($db->table($table)->pluck('tenant_id')->unique()->values()->all())->toBe([$a], $table);
         }
     });
 })->group('db', 'rls', 'sec');

@@ -78,7 +78,7 @@ final class SchemaFixtures
         self::db()->table('workspace_members')->insert(['tenant_id' => $tenantId, 'workspace_id' => $workspaceId, 'tenant_user_id' => $tenantUserId, 'role' => $role]);
     }
 
-    /** A project of the workspace; archived ones need $statusBeforeArchive (chk_projects_status_before_archive). */
+    /** A project of the workspace, with the default columns of its board; archived ones need $statusBeforeArchive (chk_projects_status_before_archive). */
     public static function project(string $tenantId, string $workspaceId, string $code = 'PRJ-1', string $status = 'PLANNED', ?string $statusBeforeArchive = null, ?string $createdBy = null): string
     {
         $id = (string) Str::uuid();
@@ -86,8 +86,27 @@ final class SchemaFixtures
             'id' => $id, 'tenant_id' => $tenantId, 'workspace_id' => $workspaceId, 'code' => $code, 'name' => 'Project '.$code,
             'status' => $status, 'status_before_archive' => $statusBeforeArchive, 'created_by' => $createdBy,
         ]);
+        foreach (['TODO' => 'Cần làm', 'IN_PROGRESS' => 'Đang làm', 'IN_REVIEW' => 'Đang duyệt', 'DONE' => 'Hoàn thành', 'CANCELLED' => 'Đã huỷ'] as $columnStatus => $name) {
+            self::projectColumn($tenantId, $id, $name, $columnStatus);
+        }
 
         return $id;
+    }
+
+    /** A column of the board of the project, after the ones it has. */
+    public static function projectColumn(string $tenantId, string $projectId, string $name, string $status = 'TODO'): string
+    {
+        $id = (string) Str::uuid();
+        $position = (int) self::db()->table('project_columns')->where('project_id', $projectId)->max('position') + 1;
+        self::db()->table('project_columns')->insert(['id' => $id, 'tenant_id' => $tenantId, 'project_id' => $projectId, 'name' => $name, 'status' => $status, 'position' => $position]);
+
+        return $id;
+    }
+
+    /** The first column of the status on the board of the project, null when there is none. */
+    public static function columnOf(string $projectId, string $status): ?string
+    {
+        return self::db()->table('project_columns')->where('project_id', $projectId)->where('status', $status)->orderBy('position')->value('id');
     }
 
     public static function projectMember(string $tenantId, string $projectId, string $tenantUserId, string $role = 'MEMBER'): void
@@ -97,7 +116,8 @@ final class SchemaFixtures
 
     /**
      * A task of the project, numbered after the highest number of the project (the fixture does not touch
-     * projects.next_task_number, which the API keeps); code is "<project code>-<number>".
+     * projects.next_task_number, which the API keeps); code is "<project code>-<number>". The card goes to the end of the
+     * first column of its status, or of TODO when the status has none (so a wrong status fails for the status).
      *
      * @param  array<string, mixed>  $columns  status, priority, parent_task_id, assignee_tenant_user_id, created_by, ...
      */
@@ -106,9 +126,11 @@ final class SchemaFixtures
         $id = (string) Str::uuid();
         $number = $columns['number'] ?? ((int) self::db()->table('tasks')->where('tenant_id', $tenantId)->where('project_id', $projectId)->max('number')) + 1;
         $code = self::db()->table('projects')->where('id', $projectId)->value('code');
+        $column = $columns['column_id'] ?? self::columnOf($projectId, $columns['status'] ?? 'TODO') ?? self::columnOf($projectId, 'TODO');
         self::db()->table('tasks')->insert([
             'id' => $id, 'tenant_id' => $tenantId, 'project_id' => $projectId, 'number' => $number,
-            'code' => ($code ?? 'X').'-'.$number, 'title' => 'Task '.$number, ...$columns,
+            'code' => ($code ?? 'X').'-'.$number, 'title' => 'Task '.$number, 'column_id' => $column,
+            'position' => (int) self::db()->table('tasks')->where('column_id', $column)->max('position') + 1024, ...$columns,
         ]);
 
         return $id;

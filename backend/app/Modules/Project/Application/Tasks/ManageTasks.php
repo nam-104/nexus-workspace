@@ -7,6 +7,7 @@ use App\Modules\Project\Infrastructure\Persistence\Models\Project;
 use App\Modules\Project\Infrastructure\Persistence\Models\ProjectLabel;
 use App\Modules\Project\Infrastructure\Persistence\Models\Task;
 use App\Modules\Project\Infrastructure\Persistence\Models\TaskLabel;
+use App\Modules\Project\Infrastructure\Services\ProjectBoard;
 use App\Modules\Project\Infrastructure\Services\ProjectRoster;
 use App\Modules\Project\Infrastructure\Services\TaskReader;
 use App\Shared\Contracts\AuditLogger;
@@ -21,9 +22,10 @@ use Illuminate\Support\Facades\DB;
  *
  * - Locks go project first, then task (after workspaces, the order of the whole module). Making a task takes the
  *   project's row lock for update: it hands out the next number (projects.next_task_number) and checks that the project
- *   is live and not archived. Changing or deleting one takes the project's row lock for share, which archiving, deleting
- *   the project and changing its people (all for update) wait for, while other tasks of the project change alongside;
- *   then the task's own row lock, reading it again.
+ *   is live and not archived. So does moving one to another status, as both give the task a place on the board
+ *   (ProjectBoard). Changing or deleting one takes the project's row lock for share, which archiving, deleting the
+ *   project and changing its people (all for update) wait for, while other tasks of the project change alongside; then
+ *   the task's own row lock, reading it again.
  * - The tasks of an archived project are read-only (409 project_archived); those of a deleted project are gone (404).
  * - The assignee is named by user id and kept as the tenant membership; it must be an ACTIVE MANAGER or MEMBER of the
  *   project (422 task_assignee_invalid otherwise), checked under the project's lock, so nobody leaves meanwhile.
@@ -32,7 +34,8 @@ use Illuminate\Support\Facades\DB;
  *   there is one level and no cycle.
  * - The labels are given as a whole set, all of the task's project (422 task_label_invalid otherwise); deleting a label
  *   takes the project's lock for update, so none goes away meanwhile.
- * - The status moves freely between the five; the same status writes nothing. Deleting is soft, and refused while the
+ * - The status moves freely between the five; the same status writes nothing. The card goes to the end of the first
+ *   column of the new status, and a new task to the end of the first TODO column. Deleting is soft, and refused while the
  *   task still has live subtasks (409 task_has_subtasks).
  *
  * Every change writes one audit entry with what changed; nothing different, nothing written.
@@ -43,6 +46,7 @@ final class ManageTasks
         private readonly AuditLogger $audit,
         private readonly ProjectRoster $roster,
         private readonly TaskReader $reader,
+        private readonly ProjectBoard $board,
     ) {}
 
     /**
@@ -69,6 +73,7 @@ final class ManageTasks
                 'number' => $number,
                 'code' => "{$project->code}-{$number}",
                 'status' => 'TODO',
+                ...$this->board->endOf($project->id, 'TODO'),
                 'priority' => $fields['priority'] ?? 'MEDIUM',
                 'assignee_tenant_user_id' => $assignee,
                 'created_by' => $creatorId,
@@ -139,13 +144,15 @@ final class ManageTasks
     public function changeStatus(Task $task, string $status): Task
     {
         DB::transaction(function () use ($task, $status): void {
-            [, $task] = $this->lock($task);
+            [$project, $task] = $this->lock($task, placing: true);
 
             $from = $task->status;
             if ($from === $status) {
                 return;
             }
-            $task->forceFill(['status' => $status])->save();
+            $task->forceFill([
+                'status' => $status, ...$this->board->endOf($project->id, $status), 'board_version' => $task->board_version + 1,
+            ])->save();
             $this->audit->record('task.status_changed', 'task', $task->id, ['status' => $from], ['status' => $status]);
         });
 
@@ -170,14 +177,14 @@ final class ManageTasks
     }
 
     /**
-     * The project of the task locked for share (live, not archived), then the task locked for update and read again.
-     * Either gone meanwhile is a 404 like any other.
+     * The project of the task locked for share (live, not archived), or for update when the task gets another place on
+     * the board; then the task locked for update and read again. Either gone meanwhile is a 404 like any other.
      *
      * @return array{Project, Task}
      */
-    private function lock(Task $task): array
+    private function lock(Task $task, bool $placing = false): array
     {
-        $project = Project::query()->whereKey($task->project_id)->sharedLock()->first()
+        $project = Project::query()->whereKey($task->project_id)->lock($placing)->first()
             ?? throw (new ModelNotFoundException)->setModel(Task::class);
         self::refuseArchived($project);
 

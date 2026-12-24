@@ -364,6 +364,36 @@ CREATE TABLE task_labels (
 CREATE INDEX idx_task_labels_label ON task_labels (tenant_id, project_id, label_id);
 CREATE INDEX idx_task_labels_task ON task_labels (tenant_id, project_id, task_id);
 
+-- 9e. PROJECT_COLUMNS (P3-04): the Kanban board of a project. A column stands for one status, a status may have several
+-- columns; the foreign key from tasks names the status, so a task is always in a column of its own project and status.
+-- tasks.position orders the live cards of a column in steps of 1024; board_version moves on when the card changes its place.
+CREATE TABLE project_columns (
+    id UUID PRIMARY KEY DEFAULT uuidv7(),
+    tenant_id UUID NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+    project_id UUID NOT NULL,
+    name VARCHAR(50) NOT NULL,
+    status VARCHAR(20) NOT NULL,
+    position INTEGER NOT NULL,
+    created_at TIMESTAMP(6) WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP(6) WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT uq_project_columns_tenant_id_id UNIQUE (tenant_id, id),
+    CONSTRAINT uq_project_columns_status UNIQUE (tenant_id, project_id, id, status),
+    CONSTRAINT uq_project_columns_position UNIQUE (tenant_id, project_id, position) DEFERRABLE INITIALLY IMMEDIATE,
+    CONSTRAINT fk_project_columns_project FOREIGN KEY (tenant_id, project_id) REFERENCES projects(tenant_id, id) ON DELETE CASCADE,
+    CONSTRAINT chk_project_columns_status CHECK (status IN ('TODO', 'IN_PROGRESS', 'IN_REVIEW', 'DONE', 'CANCELLED')),
+    CONSTRAINT chk_project_columns_position CHECK (position > 0)
+);
+CREATE UNIQUE INDEX uq_project_columns_name ON project_columns (tenant_id, project_id, lower(name));
+
+ALTER TABLE tasks ADD COLUMN column_id UUID NOT NULL;
+ALTER TABLE tasks ADD COLUMN position BIGINT NOT NULL;
+ALTER TABLE tasks ADD COLUMN board_version INTEGER NOT NULL DEFAULT 1;
+ALTER TABLE tasks ADD CONSTRAINT chk_tasks_position CHECK (position > 0);
+ALTER TABLE tasks ADD CONSTRAINT chk_tasks_board_version CHECK (board_version > 0);
+ALTER TABLE tasks ADD CONSTRAINT fk_tasks_column FOREIGN KEY (tenant_id, project_id, column_id, status) REFERENCES project_columns(tenant_id, project_id, id, status);
+CREATE UNIQUE INDEX uq_tasks_board_position ON tasks (tenant_id, project_id, column_id, position) WHERE deleted_at IS NULL;
+CREATE INDEX idx_tasks_column ON tasks (tenant_id, project_id, column_id, status);
+
 -- 9b. INVITATIONS (P2-05): one per invited member, open until accepted or revoked; only the SHA-256 of the token is kept.
 -- The roles to give are written to user_roles when the invitation is accepted.
 CREATE TABLE invitations (
@@ -472,6 +502,9 @@ ALTER TABLE project_labels FORCE ROW LEVEL SECURITY;
 ALTER TABLE task_labels ENABLE ROW LEVEL SECURITY;
 ALTER TABLE task_labels FORCE ROW LEVEL SECURITY;
 
+ALTER TABLE project_columns ENABLE ROW LEVEL SECURITY;
+ALTER TABLE project_columns FORCE ROW LEVEL SECURITY;
+
 ALTER TABLE tenant_users ENABLE ROW LEVEL SECURITY;
 ALTER TABLE tenant_users FORCE ROW LEVEL SECURITY;
 
@@ -525,6 +558,9 @@ CREATE POLICY tenant_isolation_tasks ON tasks
     USING (tenant_id = NULLIF(current_setting('app.current_tenant_id', true), '')::uuid);
 
 CREATE POLICY tenant_isolation_project_labels ON project_labels
+    USING (tenant_id = NULLIF(current_setting('app.current_tenant_id', true), '')::uuid);
+
+CREATE POLICY tenant_isolation_project_columns ON project_columns
     USING (tenant_id = NULLIF(current_setting('app.current_tenant_id', true), '')::uuid);
 
 CREATE POLICY tenant_isolation_task_labels ON task_labels

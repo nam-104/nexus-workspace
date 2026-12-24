@@ -5,6 +5,7 @@ namespace Database\Factories;
 use App\Modules\Identity\Infrastructure\Persistence\Models\User;
 use App\Modules\Project\Infrastructure\Persistence\Models\Project;
 use App\Modules\Project\Infrastructure\Persistence\Models\Task;
+use App\Modules\Project\Infrastructure\Services\ProjectBoard;
 use Illuminate\Database\Eloquent\Factories\Factory;
 use Illuminate\Support\Facades\DB;
 
@@ -12,6 +13,7 @@ use Illuminate\Support\Facades\DB;
  * A task, TODO and MEDIUM. Create inside a tenant context (App\Shared\MultiTenancy\TenantContext::run); tenant_id is taken
  * from it. Without a project given, a new one is made in the same tenant. The number is taken from the project
  * (projects.next_task_number moves on, as with the API) and the code follows from it.
+ * The card goes to the end of the first column of its status.
  *
  * @extends Factory<Task>
  */
@@ -40,6 +42,10 @@ class TaskFactory extends Factory
                 $task->number = (int) $taken->number;
             }
             $task->code = Project::withTrashed()->whereKey($task->project_id)->value('code').'-'.$task->number;
+            // count() makes every task before it saves one, so each would read the same end: the number sets them apart.
+            $end = app(ProjectBoard::class)->endOf($task->project_id, $task->status ?? 'TODO');
+            $task->column_id = $end['column_id'];
+            $task->position = $end['position'] + $task->number * ProjectBoard::STEP;
         });
     }
 

@@ -315,7 +315,7 @@ it('searches the title and the code with filter[q], letter case ignored, % and _
 it('filters by project, status, priority, assignee and creator, only ever narrowing, and refuses bad values', function () {
     $world = tskWorld();
     $admin = $world['people']['admin']['token'];
-    Fx::db()->table('tasks')->where('id', $world['t']['P-2'])->update(['status' => 'DONE', 'priority' => 'URGENT']);
+    Fx::db()->table('tasks')->where('id', $world['t']['P-2'])->update(['status' => 'DONE', 'column_id' => Fx::columnOf($world['p']['P'], 'DONE'), 'priority' => 'URGENT']);
     $get = fn (string $query) => tskCodes(tskCall($admin, $world['tenant'], 'GET', TSK_URI.'?'.$query));
 
     expect($get('filter[project_id]='.$world['p']['A']))->toBe(['A-1'])
@@ -699,7 +699,7 @@ it('takes someone who leaves a workspace off the tasks of all its projects, arch
 
 // --- Locks, queries and plans -----------------------------------------------------------------------------------
 
-it('locks the project for update before it numbers a task, and for share before it locks and changes a task', function () {
+it('locks the project for update before it numbers a task, for update before it moves a task, and for share before it changes one', function () {
     $world = tskWorld();
     $admin = $world['people']['admin']['token'];
     $log = [];
@@ -718,6 +718,18 @@ it('locks the project for update before it numbers a task, and for share before 
 
     $log = [];
     tskCall($admin, $world['tenant'], 'POST', TSK_URI.'/'.$world['t']['P-1'].'/status', ['status' => 'DONE'])->assertOk();
+    $project = $first('from "projects"', 'for update');
+    $task = $first('from "tasks"', 'for update');
+    // Reading the end of the column comes after both locks, or two cards could be given the same place.
+    $end = $first('select max("position")');
+    $update = $first('update "tasks"');
+    expect($project)->not->toBeNull()->and($task)->not->toBeNull()->and($end)->not->toBeNull()->and($update)->not->toBeNull()
+        ->and((int) $project < (int) $task)->toBeTrue()
+        ->and((int) $task < (int) $end)->toBeTrue()
+        ->and((int) $end < (int) $update)->toBeTrue();
+
+    $log = [];
+    tskCall($admin, $world['tenant'], 'PATCH', TSK_URI.'/'.$world['t']['P-1'], ['title' => 'Other'])->assertOk();
     $project = $first('from "projects"', 'for share');
     $task = $first('from "tasks"', 'for update');
     $update = $first('update "tasks"');

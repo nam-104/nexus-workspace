@@ -94,6 +94,19 @@ it('rejects a reference to another tenant on every composite foreign key', funct
         fn (string $a, string $b) => Fx::task($b, Fx::project($b, Fx::workspace($b)), ['assignee_tenant_user_id' => Fx::membership($a, Fx::user())]),
         fn (string $a) => Fx::task($a, Fx::project($a, Fx::workspace($a)), ['assignee_tenant_user_id' => Fx::membership($a, Fx::user())]),
     ],
+    'project_columns.project_id' => [
+        'project_columns.project_id',
+        fn (string $a, string $b) => Fx::projectColumn($b, Fx::project($a, Fx::workspace($a)), 'Khác'),
+        fn (string $a) => Fx::projectColumn($a, Fx::project($a, Fx::workspace($a)), 'Khác'),
+    ],
+    'tasks.column_id' => [
+        'tasks.column_id',
+        fn (string $a, string $b) => Fx::task($b, Fx::project($b, Fx::workspace($b)), ['column_id' => Fx::columnOf(Fx::project($a, Fx::workspace($a)), 'TODO')]),
+        function (string $a) {
+            $project = Fx::project($a, Fx::workspace($a));
+            Fx::task($a, $project, ['column_id' => Fx::columnOf($project, 'TODO')]);
+        },
+    ],
     'project_labels.project_id' => [
         'project_labels.project_id',
         fn (string $a, string $b) => Fx::projectLabel($b, Fx::project($a, Fx::workspace($a))),
@@ -532,7 +545,7 @@ it('removes a tenant together with everything it owns', function () {
 
     Fx::db()->table('tenants')->where('id', $tenant)->delete();
 
-    foreach (['departments', 'positions', 'employees', 'teams', 'team_members', 'roles', 'workspaces', 'workspace_members', 'projects', 'project_members', 'tasks', 'project_labels', 'task_labels'] as $table) {
+    foreach (['departments', 'positions', 'employees', 'teams', 'team_members', 'roles', 'workspaces', 'workspace_members', 'projects', 'project_members', 'project_columns', 'tasks', 'project_labels', 'task_labels'] as $table) {
         expect(Fx::db()->table($table)->where('tenant_id', $tenant)->count())->toBe(0, $table);
     }
 })->group('db');

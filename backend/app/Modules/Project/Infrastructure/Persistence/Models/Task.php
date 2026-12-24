@@ -15,7 +15,8 @@ use Illuminate\Support\Carbon;
 
 /**
  * A task of one project. number is given by the project (next_task_number) and never again; code is
- * "<project code>-<number>". A subtask has a parent in the same project and no subtask of its own.
+ * "<project code>-<number>". A subtask has a parent in the same project and no subtask of its own. On the board the task
+ * is a card at position in a column of its status; board_version counts the times it changed its place.
  *
  * @property string $id
  * @property string $tenant_id
@@ -26,6 +27,9 @@ use Illuminate\Support\Carbon;
  * @property string $title
  * @property string|null $description
  * @property string $status
+ * @property string $column_id
+ * @property int $position
+ * @property int $board_version
  * @property string $priority
  * @property Carbon|null $due_date
  * @property string|null $assignee_tenant_user_id
@@ -50,10 +54,10 @@ class Task extends Model implements ScopedRecord
 
     protected $table = 'tasks';
 
-    /** The number, the code, the assignee and the creator are set by the use cases, never from input. */
+    /** The number, the code, the place on the board, the assignee and the creator are set by the use cases, never from input. */
     protected $fillable = ['project_id', 'parent_task_id', 'title', 'description', 'status', 'priority', 'due_date'];
 
-    protected $casts = ['due_date' => 'date', 'number' => 'integer'];
+    protected $casts = ['due_date' => 'date', 'number' => 'integer', 'position' => 'integer', 'board_version' => 'integer'];
 
     /**
      * The labels of the task, by name. For reading only: ManageTasks writes them, with the project in the row.

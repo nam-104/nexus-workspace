@@ -7,6 +7,7 @@ use App\Modules\Project\Domain\ProjectStatus;
 use App\Modules\Project\Infrastructure\Persistence\Models\Project;
 use App\Modules\Project\Infrastructure\Persistence\Models\ProjectMember;
 use App\Modules\Project\Infrastructure\Persistence\Models\Workspace;
+use App\Modules\Project\Infrastructure\Services\ProjectBoard;
 use App\Modules\Project\Infrastructure\Services\ProjectRoster;
 use App\Modules\Project\Infrastructure\Services\WorkspaceRoster;
 use App\Shared\Contracts\AuditLogger;
@@ -24,6 +25,7 @@ use Illuminate\Support\Facades\DB;
  * - Making one takes the row lock of its workspace, the lock a workspace being deleted takes, so a project is never made
  *   in a workspace that is going away. The creator becomes its MANAGER when they are an active member of the workspace;
  *   someone who reaches the workspace by the TENANT scope alone is not put in (a project member is a workspace member).
+ *   The board starts with one column for each status of a task (ProjectColumn::DEFAULTS).
  * - Every change of a project takes its row lock first and reads it again, so two changes run one after the other.
  * - The status moves as ProjectStatus says. Archiving keeps the status it leaves in status_before_archive, restoring goes
  *   back to it; an archived project cannot be changed, moved or archived again (409 project_archived), only restored or
@@ -40,6 +42,7 @@ final class ManageProjects
         private readonly WorkspaceRoster $workspaces,
         private readonly ProjectRoster $roster,
         private readonly UnassignTasks $unassign,
+        private readonly ProjectBoard $board,
     ) {}
 
     public function create(Workspace $workspace, string $code, string $name, ?string $description, string $creatorId): Project
@@ -61,6 +64,8 @@ final class ManageProjects
                 // The unique index on live codes, should a writer outside this use case have raced us.
                 throw $e->getCode() === '23505' ? self::codeTakenError($code) : $e;
             }
+
+            $this->board->addDefaultColumns($project->id);
 
             $manager = null;
             $member = $this->workspaces->member($workspace->id, $creatorId);

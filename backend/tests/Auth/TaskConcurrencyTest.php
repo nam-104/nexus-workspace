@@ -77,12 +77,12 @@ it('makes everything about the tasks of a project wait while the project is bein
     expect(array_unique(array_values(taskAnswersWhileProjectHeld('for update'))))->toBe(['waits']);
 })->group('auth', 'tenant');
 
-it('lets tasks of one project change side by side, while numbering, labels and leaving wait for them', function () {
+it('lets tasks of one project change side by side, while numbering, placing, labels and leaving wait for them', function () {
     // For share: what a change of another task of the project holds.
     expect(taskAnswersWhileProjectHeld('for share'))->toBe([
         'make a task' => 'waits',
         'give a task' => 'passes',
-        'move a task' => 'passes',
+        'move a task' => 'waits',
         'delete a task' => 'passes',
         'delete a label' => 'waits',
         'leave the project' => 'waits',
