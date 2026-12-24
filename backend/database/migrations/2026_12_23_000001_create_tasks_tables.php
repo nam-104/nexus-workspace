@@ -61,9 +61,8 @@ return new class extends Migration
         DB::statement("ALTER TABLE tasks ADD CONSTRAINT chk_tasks_priority CHECK (priority IN ('LOW', 'MEDIUM', 'HIGH', 'URGENT'))");
         DB::statement('ALTER TABLE tasks ADD CONSTRAINT chk_tasks_number CHECK (number > 0)');
         DB::statement('ALTER TABLE tasks ADD CONSTRAINT chk_tasks_not_own_parent CHECK (parent_task_id IS NULL OR parent_task_id <> id)');
-        // Search by title and code (filter[q], ILIKE), P3-03 point 10.
-        DB::statement('CREATE INDEX idx_tasks_title_trgm ON tasks USING gin (title gin_trgm_ops)');
-        DB::statement('CREATE INDEX idx_tasks_code_trgm ON tasks USING gin (code gin_trgm_ops)');
+        // No trigram index for the search by title and code (filter[q], ILIKE): ILIKE is not LEAKPROOF, so under RLS the
+        // planner checks the tenant policy first and never uses such an index (measured in P3-03 step 3.3, backlog).
 
         Schema::create('project_labels', function (Blueprint $table) {
             $table->uuid('id')->primary()->default(DB::raw('uuidv7()'));

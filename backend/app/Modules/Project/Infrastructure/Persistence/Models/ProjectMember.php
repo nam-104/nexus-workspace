@@ -27,6 +27,8 @@ class ProjectMember extends Model
 
     public const MANAGER = 'MANAGER';
 
+    public const MEMBER = 'MEMBER';
+
     public const ROLES = ['MANAGER', 'MEMBER', 'VIEWER'];
 
     protected $table = 'project_members';

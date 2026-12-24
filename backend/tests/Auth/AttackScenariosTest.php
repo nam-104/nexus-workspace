@@ -72,7 +72,7 @@ it('refuses a tenant header of a workspace the caller is not a member of, on eve
 
     $response->assertForbidden()->assertJsonPath('error.code', 'not_a_member');
     expect(json_encode($response->json()))->not->toContain(ATTACK_SECRET);
-})->with(['/api/v1/members', '/api/v1/roles', '/api/v1/audit-logs', '/api/v1/integration-tokens', '/api/v1/me/permissions', '/api/v1/departments', '/api/v1/teams', '/api/v1/invitations', '/api/v1/employees', '/api/v1/project-workspaces', '/api/v1/projects'])->group('sec', 'tenant');
+})->with(['/api/v1/members', '/api/v1/roles', '/api/v1/audit-logs', '/api/v1/integration-tokens', '/api/v1/me/permissions', '/api/v1/departments', '/api/v1/teams', '/api/v1/invitations', '/api/v1/employees', '/api/v1/project-workspaces', '/api/v1/projects', '/api/v1/tasks'])->group('sec', 'tenant');
 
 it('refuses a forged tenant header for a write too, and writes nothing', function () {
     $world = attackWorld();

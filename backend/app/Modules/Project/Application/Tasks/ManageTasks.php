@@ -1,0 +1,186 @@
+<?php
+
+namespace App\Modules\Project\Application\Tasks;
+
+use App\Modules\Project\Domain\ProjectStatus;
+use App\Modules\Project\Infrastructure\Persistence\Models\Project;
+use App\Modules\Project\Infrastructure\Persistence\Models\Task;
+use App\Modules\Project\Infrastructure\Services\ProjectRoster;
+use App\Modules\Project\Infrastructure\Services\TaskReader;
+use App\Shared\Contracts\AuditLogger;
+use App\Shared\Exceptions\BusinessException;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
+use Illuminate\Support\Facades\DB;
+
+/**
+ * Tasks of the current tenant. Runs inside the tenant context; the route checks the task.* permission, TaskAccess the
+ * scope and the role.
+ *
+ * - Locks go project first, then task (after workspaces, the order of the whole module). Making a task takes the
+ *   project's row lock for update: it hands out the next number (projects.next_task_number) and checks that the project
+ *   is live and not archived. Changing or deleting one takes the project's row lock for share, which archiving, deleting
+ *   the project and changing its people (all for update) wait for, while other tasks of the project change alongside;
+ *   then the task's own row lock, reading it again.
+ * - The tasks of an archived project are read-only (409 project_archived); those of a deleted project are gone (404).
+ * - The assignee is named by user id and kept as the tenant membership; it must be an ACTIVE MANAGER or MEMBER of the
+ *   project (422 task_assignee_invalid otherwise), checked under the project's lock, so nobody leaves meanwhile.
+ * - The status moves freely between the five; the same status writes nothing. Deleting is soft, and refused while the
+ *   task still has live subtasks (409 task_has_subtasks).
+ *
+ * Every change writes one audit entry with what changed; nothing different, nothing written.
+ */
+final class ManageTasks
+{
+    public function __construct(
+        private readonly AuditLogger $audit,
+        private readonly ProjectRoster $roster,
+        private readonly TaskReader $reader,
+    ) {}
+
+    /**
+     * @param  array{title: string, description?: string|null, priority?: string, due_date?: string|null}  $fields
+     */
+    public function create(Project $project, array $fields, ?string $assigneeUserId, string $creatorId): Task
+    {
+        $id = DB::transaction(function () use ($project, $fields, $assigneeUserId, $creatorId): string {
+            // Read again under the lock: the project may have been deleted or archived while this request waited.
+            $project = Project::query()->whereKey($project->id)->lockForUpdate()->first()
+                ?? throw new BusinessException('project_not_found', 'The project does not exist.', 422);
+            self::refuseArchived($project);
+            $assignee = $this->assigneeMembership($project, $assigneeUserId);
+
+            $number = $project->next_task_number;
+            // On the base query: taking a number is no change of the project, so its updated_at stays.
+            Project::query()->whereKey($project->id)->toBase()->increment('next_task_number');
+
+            $task = new Task(['project_id' => $project->id, ...$fields]);
+            $task->forceFill([
+                'number' => $number,
+                'code' => "{$project->code}-{$number}",
+                'status' => 'TODO',
+                'priority' => $fields['priority'] ?? 'MEDIUM',
+                'assignee_tenant_user_id' => $assignee,
+                'created_by' => $creatorId,
+            ])->save();
+
+            $this->audit->record('task.created', 'task', $task->id, newValues: [
+                'project_id' => $project->id, 'code' => $task->code, 'title' => $task->title, 'description' => $task->description,
+                'priority' => $task->priority, 'due_date' => $fields['due_date'] ?? null, 'assignee_id' => $assigneeUserId,
+            ]);
+
+            return $task->id;
+        });
+
+        return $this->read($id);
+    }
+
+    /**
+     * Changes the fields given (title, description, priority, due_date, assignee_id); the others stay.
+     *
+     * @param  array{title?: string, description?: string|null, priority?: string, due_date?: string|null, assignee_id?: string|null}  $changes
+     */
+    public function update(Task $task, array $changes): Task
+    {
+        DB::transaction(function () use ($task, $changes): void {
+            [$project, $task] = $this->lock($task);
+            $current = $this->read($task->id);
+
+            $old = [];
+            $new = [];
+            foreach (['title', 'description', 'priority', 'due_date', 'assignee_id'] as $field) {
+                if (! array_key_exists($field, $changes)) {
+                    continue;
+                }
+                $before = $field === 'due_date' ? $current->due_date?->toDateString() : $current->getAttribute($field);
+                if ($before !== $changes[$field]) {
+                    $old[$field] = $before;
+                    $new[$field] = $changes[$field];
+                }
+            }
+            if ($new === []) {
+                return;
+            }
+
+            $write = array_diff_key($new, ['assignee_id' => true]);
+            if (array_key_exists('assignee_id', $new)) {
+                $write['assignee_tenant_user_id'] = $this->assigneeMembership($project, $new['assignee_id']);
+            }
+            $task->forceFill($write)->save();
+            $this->audit->record('task.updated', 'task', $task->id, $old, $new);
+        });
+
+        return $this->read($task->id);
+    }
+
+    public function changeStatus(Task $task, string $status): Task
+    {
+        DB::transaction(function () use ($task, $status): void {
+            [, $task] = $this->lock($task);
+
+            $from = $task->status;
+            if ($from === $status) {
+                return;
+            }
+            $task->forceFill(['status' => $status])->save();
+            $this->audit->record('task.status_changed', 'task', $task->id, ['status' => $from], ['status' => $status]);
+        });
+
+        return $this->read($task->id);
+    }
+
+    /** Soft-deletes the task, unless it still has live subtasks. */
+    public function delete(Task $task): void
+    {
+        DB::transaction(function () use ($task): void {
+            [, $task] = $this->lock($task);
+
+            if (Task::query()->where('project_id', $task->project_id)->where('parent_task_id', $task->id)->exists()) {
+                throw new BusinessException('task_has_subtasks', 'This task still has subtasks. Delete them first.', 409);
+            }
+
+            $task->delete();
+            $this->audit->record('task.deleted', 'task', $task->id, [
+                'project_id' => $task->project_id, 'code' => $task->code, 'title' => $task->title, 'status' => $task->status,
+            ]);
+        });
+    }
+
+    /**
+     * The project of the task locked for share (live, not archived), then the task locked for update and read again.
+     * Either gone meanwhile is a 404 like any other.
+     *
+     * @return array{Project, Task}
+     */
+    private function lock(Task $task): array
+    {
+        $project = Project::query()->whereKey($task->project_id)->sharedLock()->first()
+            ?? throw (new ModelNotFoundException)->setModel(Task::class);
+        self::refuseArchived($project);
+
+        return [$project, Task::query()->whereKey($task->id)->lockForUpdate()->firstOrFail()];
+    }
+
+    /** The membership to give the task to (null: nobody), when the user may be given tasks of the project. */
+    private function assigneeMembership(Project $project, ?string $userId): ?string
+    {
+        if ($userId === null) {
+            return null;
+        }
+
+        return $this->roster->assignableMembershipId($project->id, $userId)
+            ?? throw new BusinessException('task_assignee_invalid', 'Tasks can only be given to an active manager or member of the project.', 422);
+    }
+
+    /** The task as the API shows it, read back after a write (the database sets times, the reader the assignee). */
+    private function read(string $id): Task
+    {
+        return $this->reader->find($id) ?? throw (new ModelNotFoundException)->setModel(Task::class);
+    }
+
+    private static function refuseArchived(Project $project): void
+    {
+        if ($project->status === ProjectStatus::ARCHIVED) {
+            throw new BusinessException('project_archived', 'This project is archived. Restore it first.', 409);
+        }
+    }
+}

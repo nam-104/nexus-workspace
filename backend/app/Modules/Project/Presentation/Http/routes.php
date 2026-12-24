@@ -1,6 +1,7 @@
 <?php
 
 use App\Modules\Project\Presentation\Http\Controllers\ProjectController;
+use App\Modules\Project\Presentation\Http\Controllers\TaskController;
 use App\Modules\Project\Presentation\Http\Controllers\WorkspaceController;
 use Illuminate\Support\Facades\Route;
 
@@ -35,4 +36,15 @@ Route::middleware(['auth:sanctum', 'human', 'tenant'])->prefix('projects')->grou
     Route::post('{project}/members', [ProjectController::class, 'addMember'])->middleware('permission:project.manage_members')->whereUuid('project');
     Route::patch('{project}/members/{user}', [ProjectController::class, 'updateMember'])->middleware('permission:project.manage_members')->whereUuid(['project', 'user']);
     Route::delete('{project}/members/{user}', [ProjectController::class, 'removeMember'])->middleware('permission:project.manage_members')->whereUuid(['project', 'user']);
+});
+
+// Tasks of the tenant named by X-Tenant-ID, in one flat list whatever their project: people only; the task.* scope and
+// the role in the project decide which ones. The status and the assignee change the task, so they ask task.update.
+Route::middleware(['auth:sanctum', 'human', 'tenant'])->prefix('tasks')->group(function () {
+    Route::get('/', [TaskController::class, 'index'])->middleware('permission:task.view');
+    Route::post('/', [TaskController::class, 'store'])->middleware('permission:task.create');
+    Route::get('{task}', [TaskController::class, 'show'])->middleware('permission:task.view')->whereUuid('task');
+    Route::patch('{task}', [TaskController::class, 'update'])->middleware('permission:task.update')->whereUuid('task');
+    Route::delete('{task}', [TaskController::class, 'destroy'])->middleware('permission:task.delete')->whereUuid('task');
+    Route::post('{task}/status', [TaskController::class, 'changeStatus'])->middleware('permission:task.update')->whereUuid('task');
 });

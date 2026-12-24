@@ -28,6 +28,7 @@ use Illuminate\Support\Carbon;
  * @property Carbon|null $due_date
  * @property string|null $assignee_tenant_user_id
  * @property string|null $created_by
+ * @property string|null $assignee_id the user id of the assignee, only on a task read by TaskReader (no column)
  * @property Carbon $created_at
  * @property Carbon $updated_at
  * @property Carbon|null $deleted_at

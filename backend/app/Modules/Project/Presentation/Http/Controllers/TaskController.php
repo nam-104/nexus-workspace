@@ -1,0 +1,189 @@
+<?php
+
+namespace App\Modules\Project\Presentation\Http\Controllers;
+
+use App\Modules\Project\Application\Tasks\ManageTasks;
+use App\Modules\Project\Application\Tasks\TaskAccess;
+use App\Modules\Project\Application\Tasks\TaskSearch;
+use App\Modules\Project\Infrastructure\Persistence\Models\Task;
+use App\Modules\Project\Infrastructure\Services\TaskReader;
+use App\Modules\Project\Presentation\Http\Requests\ChangeTaskStatusRequest;
+use App\Modules\Project\Presentation\Http\Requests\StoreTaskRequest;
+use App\Modules\Project\Presentation\Http\Requests\UpdateTaskRequest;
+use App\Modules\Project\Presentation\Http\Resources\TaskResource;
+use App\Shared\Contracts\DataScopeFilter;
+use App\Shared\Contracts\ScopeColumns;
+use App\Shared\Database\Query\ListResponse;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Http\Response;
+
+/**
+ * @group Tasks
+ *
+ * Tasks of the tenant named by `X-Tenant-ID`, each in one project, with a code made of the project's code and a number
+ * (`MOB-12`). Every endpoint needs a signed-in person with the matching `task.*` permission; which tasks the person
+ * reaches depends on the scope of that permission: `TENANT` all of them, `PARTICIPANT` the tasks of the projects they
+ * reach (as for `project.*`), `OWN` the tasks among those that they made or are given. Below `TENANT` the role counts as
+ * well: a project's `VIEWER` only looks; a `MEMBER` creates tasks and changes any task of the project but deletes only
+ * the ones they made; the `MANAGER` and an `OWNER` of the workspace may do everything. The tasks of an archived project
+ * are read-only; those of a deleted project are gone.
+ */
+class TaskController
+{
+    /**
+     * List the tasks
+     *
+     * Only the tasks the person's `task.view` scope reaches. Filter with `filter[project_id]`, `filter[status]`,
+     * `filter[priority]`, `filter[assignee_id]` or `filter[created_by]` (exact match), and search the title and the code
+     * with `filter[q]` (any part, letter case ignored); a filter only narrows, it never reaches beyond the scope. Sort with
+     * `sort` (`number`, `title`, `status`, `due_date`, `created_at`, `updated_at`, `-` in front for descending; default
+     * `-created_at`), page with `page` and `per_page` (20 by default, at most 100).
+     *
+     * @queryParam filter[project_id] string Only the tasks of this project (a UUID). Example: 0198a1c2-0000-7000-8000-000000000070
+     * @queryParam filter[status] string Only the tasks in this status: TODO, IN_PROGRESS, IN_REVIEW, DONE or CANCELLED. Example: IN_PROGRESS
+     * @queryParam filter[priority] string Only the tasks of this priority: LOW, MEDIUM, HIGH or URGENT. Example: HIGH
+     * @queryParam filter[assignee_id] string Only the tasks given to this user (a UUID). Example: 0198a1c2-0000-7000-8000-000000000011
+     * @queryParam filter[created_by] string Only the tasks made by this user (a UUID). Example: 0198a1c2-0000-7000-8000-000000000010
+     * @queryParam filter[q] string Text to find in the title or the code, at most 100 characters. Example: passkey
+     * @queryParam sort string Fields to sort by. Example: -due_date
+     * @queryParam page integer Page number. Example: 1
+     * @queryParam per_page integer Tasks per page, at most 100. Example: 20
+     *
+     * @response 200 {"data": [{"id": "0198a1c2-0000-7000-8000-000000000080", "project_id": "0198a1c2-0000-7000-8000-000000000070", "parent_task_id": null, "number": 12, "code": "MOB-12", "title": "Sign in with a passkey", "description": null, "status": "IN_PROGRESS", "priority": "HIGH", "due_date": "2027-01-15", "assignee_id": "0198a1c2-0000-7000-8000-000000000011", "created_by": "0198a1c2-0000-7000-8000-000000000010", "created_at": "2026-12-23T00:00:00+00:00", "updated_at": "2026-12-23T00:00:00+00:00"}], "meta": {"current_page": 1, "per_page": 20, "total": 1}}
+     * @response 401 {"error": {"code": "unauthenticated", "message": "Authentication is required."}}
+     * @response 403 {"error": {"code": "forbidden", "message": "This action is not permitted."}}
+     * @response 422 {"error": {"code": "validation_failed", "message": "The given data was invalid.", "details": {"fields": {"filter.status": ["The selected filter.status is invalid."]}}}}
+     */
+    public function index(Request $request, DataScopeFilter $scope, TaskReader $reader, TaskSearch $search): JsonResponse
+    {
+        $query = $reader->query();
+        $input = $search->apply($query, $request);
+        $scope->apply($query, $request, 'task.view', ScopeColumns::tasks());
+
+        return response()->json(ListResponse::of(TaskSearch::listing()->paginate($query, $input), TaskResource::class));
+    }
+
+    /**
+     * Create a task
+     *
+     * The task starts `TODO` with the next number of its project. Not in an archived project. Below `TENANT` scope the
+     * person must be the project's `MANAGER` or a `MEMBER` of it, or an `OWNER` of its workspace.
+     *
+     * @response 201 {"data": {"id": "0198a1c2-0000-7000-8000-000000000080", "project_id": "0198a1c2-0000-7000-8000-000000000070", "parent_task_id": null, "number": 12, "code": "MOB-12", "title": "Sign in with a passkey", "description": null, "status": "TODO", "priority": "MEDIUM", "due_date": null, "assignee_id": null, "created_by": "0198a1c2-0000-7000-8000-000000000010", "created_at": "2026-12-23T00:00:00+00:00", "updated_at": "2026-12-23T00:00:00+00:00"}}
+     * @response 401 {"error": {"code": "unauthenticated", "message": "Authentication is required."}}
+     * @response 403 {"error": {"code": "forbidden", "message": "This action is not permitted."}}
+     * @response 409 {"error": {"code": "project_archived", "message": "This project is archived. Restore it first."}}
+     * @response 422 {"error": {"code": "project_not_found", "message": "The project does not exist."}}
+     * @response 422 {"error": {"code": "task_assignee_invalid", "message": "Tasks can only be given to an active manager or member of the project."}}
+     * @response 422 {"error": {"code": "validation_failed", "message": "The given data was invalid.", "details": {"fields": {"title": ["The title field is required."]}}}}
+     */
+    public function store(StoreTaskRequest $request, TaskAccess $access, ManageTasks $tasks): JsonResponse
+    {
+        $project = $access->forCreate($request, (string) $request->validated('project_id'));
+
+        $assignee = $request->validated('assignee_id');
+        $task = $tasks->create($project, $request->fields(), is_string($assignee) ? $assignee : null, (string) $request->user()?->getAuthIdentifier());
+
+        return (new TaskResource($task))->response()->setStatusCode(201);
+    }
+
+    /**
+     * Show a task
+     *
+     * The task must lie in the scope of the person's `task.view`.
+     *
+     * @urlParam task string required The task id. Example: 0198a1c2-0000-7000-8000-000000000080
+     *
+     * @response 200 {"data": {"id": "0198a1c2-0000-7000-8000-000000000080", "project_id": "0198a1c2-0000-7000-8000-000000000070", "parent_task_id": null, "number": 12, "code": "MOB-12", "title": "Sign in with a passkey", "description": null, "status": "TODO", "priority": "MEDIUM", "due_date": null, "assignee_id": null, "created_by": "0198a1c2-0000-7000-8000-000000000010", "created_at": "2026-12-23T00:00:00+00:00", "updated_at": "2026-12-23T00:00:00+00:00"}}
+     * @response 401 {"error": {"code": "unauthenticated", "message": "Authentication is required."}}
+     * @response 403 {"error": {"code": "forbidden", "message": "This action is not permitted."}}
+     * @response 404 {"error": {"code": "not_found", "message": "The resource was not found."}}
+     */
+    public function show(Request $request, string $task, TaskReader $reader, TaskAccess $access): JsonResponse
+    {
+        $found = $this->find($reader, $task);
+        $access->forView($request, $found);
+
+        return (new TaskResource($found))->response();
+    }
+
+    /**
+     * Change a task
+     *
+     * Only the fields sent; send `description`, `due_date` or `assignee_id` as null to clear it. The project, the code and
+     * the number never change, and the status has its own endpoint. The assignee must be an active `MANAGER` or `MEMBER`
+     * of the project. Not in an archived project. Below `TENANT` scope the person must be the project's `MANAGER` or a
+     * `MEMBER` of it, or an `OWNER` of its workspace.
+     *
+     * @urlParam task string required The task id. Example: 0198a1c2-0000-7000-8000-000000000080
+     *
+     * @response 200 {"data": {"id": "0198a1c2-0000-7000-8000-000000000080", "project_id": "0198a1c2-0000-7000-8000-000000000070", "parent_task_id": null, "number": 12, "code": "MOB-12", "title": "Sign in with a passkey", "description": null, "status": "TODO", "priority": "URGENT", "due_date": "2027-01-20", "assignee_id": "0198a1c2-0000-7000-8000-000000000011", "created_by": "0198a1c2-0000-7000-8000-000000000010", "created_at": "2026-12-23T00:00:00+00:00", "updated_at": "2026-12-23T00:00:00+00:00"}}
+     * @response 401 {"error": {"code": "unauthenticated", "message": "Authentication is required."}}
+     * @response 403 {"error": {"code": "forbidden", "message": "This action is not permitted."}}
+     * @response 404 {"error": {"code": "not_found", "message": "The resource was not found."}}
+     * @response 409 {"error": {"code": "project_archived", "message": "This project is archived. Restore it first."}}
+     * @response 422 {"error": {"code": "task_assignee_invalid", "message": "Tasks can only be given to an active manager or member of the project."}}
+     * @response 422 {"error": {"code": "validation_failed", "message": "The given data was invalid.", "details": {"fields": {"status": ["The status field is prohibited."]}}}}
+     */
+    public function update(UpdateTaskRequest $request, string $task, TaskReader $reader, TaskAccess $access, ManageTasks $tasks): JsonResponse
+    {
+        $found = $this->find($reader, $task);
+        $access->forUpdate($request, $found);
+
+        return (new TaskResource($tasks->update($found, $request->changes())))->response();
+    }
+
+    /**
+     * Move a task to another status
+     *
+     * Any of `TODO`, `IN_PROGRESS`, `IN_REVIEW`, `DONE` and `CANCELLED`, from any other; the same status changes nothing.
+     * Needs `task.update`, with the same reach as changing the task.
+     *
+     * @urlParam task string required The task id. Example: 0198a1c2-0000-7000-8000-000000000080
+     *
+     * @response 200 {"data": {"id": "0198a1c2-0000-7000-8000-000000000080", "project_id": "0198a1c2-0000-7000-8000-000000000070", "parent_task_id": null, "number": 12, "code": "MOB-12", "title": "Sign in with a passkey", "description": null, "status": "IN_PROGRESS", "priority": "MEDIUM", "due_date": null, "assignee_id": null, "created_by": "0198a1c2-0000-7000-8000-000000000010", "created_at": "2026-12-23T00:00:00+00:00", "updated_at": "2026-12-23T00:00:00+00:00"}}
+     * @response 401 {"error": {"code": "unauthenticated", "message": "Authentication is required."}}
+     * @response 403 {"error": {"code": "forbidden", "message": "This action is not permitted."}}
+     * @response 404 {"error": {"code": "not_found", "message": "The resource was not found."}}
+     * @response 409 {"error": {"code": "project_archived", "message": "This project is archived. Restore it first."}}
+     * @response 422 {"error": {"code": "validation_failed", "message": "The given data was invalid.", "details": {"fields": {"status": ["The selected status is invalid."]}}}}
+     */
+    public function changeStatus(ChangeTaskStatusRequest $request, string $task, TaskReader $reader, TaskAccess $access, ManageTasks $tasks): JsonResponse
+    {
+        $found = $this->find($reader, $task);
+        $access->forUpdate($request, $found);
+
+        return (new TaskResource($tasks->changeStatus($found, (string) $request->validated('status'))))->response();
+    }
+
+    /**
+     * Delete a task
+     *
+     * Soft delete; its number is never given again. Not while it has subtasks, and not in an archived project. Below
+     * `TENANT` scope the person must be the project's `MANAGER` or an `OWNER` of its workspace, or a `MEMBER` who made it.
+     *
+     * @urlParam task string required The task id. Example: 0198a1c2-0000-7000-8000-000000000080
+     *
+     * @response 204 scenario="Deleted"
+     * @response 401 {"error": {"code": "unauthenticated", "message": "Authentication is required."}}
+     * @response 403 {"error": {"code": "forbidden", "message": "This action is not permitted."}}
+     * @response 404 {"error": {"code": "not_found", "message": "The resource was not found."}}
+     * @response 409 {"error": {"code": "project_archived", "message": "This project is archived. Restore it first."}}
+     * @response 409 {"error": {"code": "task_has_subtasks", "message": "This task still has subtasks. Delete them first."}}
+     */
+    public function destroy(Request $request, string $task, TaskReader $reader, TaskAccess $access, ManageTasks $tasks): Response
+    {
+        $found = $this->find($reader, $task);
+        $access->forDelete($request, $found);
+        $tasks->delete($found);
+
+        return response()->noContent();
+    }
+
+    private function find(TaskReader $reader, string $id): Task
+    {
+        return $reader->find($id) ?? throw (new ModelNotFoundException)->setModel(Task::class);
+    }
+}

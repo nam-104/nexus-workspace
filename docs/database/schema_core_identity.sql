@@ -334,8 +334,7 @@ CREATE INDEX idx_tasks_tenant_project_status ON tasks (tenant_id, project_id, st
 CREATE INDEX idx_tasks_parent ON tasks (tenant_id, project_id, parent_task_id);
 CREATE INDEX idx_tasks_tenant_assignee ON tasks (tenant_id, assignee_tenant_user_id);
 CREATE INDEX idx_tasks_created_by ON tasks (created_by);
-CREATE INDEX idx_tasks_title_trgm ON tasks USING gin (title gin_trgm_ops);
-CREATE INDEX idx_tasks_code_trgm ON tasks USING gin (code gin_trgm_ops);
+-- No trigram index for filter[q] (ILIKE on title and code): ILIKE is not LEAKPROOF, so under RLS it is never used (P3-03, backlog).
 
 CREATE TABLE project_labels (
     id UUID PRIMARY KEY DEFAULT uuidv7(),

@@ -1,0 +1,41 @@
+<?php
+
+namespace App\Modules\Project\Presentation\Http\Resources;
+
+use App\Modules\Project\Infrastructure\Persistence\Models\Task;
+use Illuminate\Http\Request;
+use Illuminate\Http\Resources\Json\JsonResource;
+
+/**
+ * A task, as TaskReader reads it. The assignee is named by user id (assignee_id), like the people of a project; due_date
+ * is a day (YYYY-MM-DD), not a time.
+ *
+ * @property Task $resource
+ */
+class TaskResource extends JsonResource
+{
+    /**
+     * @return array<string, mixed>
+     */
+    public function toArray(Request $request): array
+    {
+        $task = $this->resource;
+
+        return [
+            'id' => $task->id,
+            'project_id' => $task->project_id,
+            'parent_task_id' => $task->parent_task_id,
+            'number' => $task->number,
+            'code' => $task->code,
+            'title' => $task->title,
+            'description' => $task->description,
+            'status' => $task->status,
+            'priority' => $task->priority,
+            'due_date' => $task->due_date?->toDateString(),
+            'assignee_id' => $task->assignee_id,
+            'created_by' => $task->created_by,
+            'created_at' => $task->created_at->toIso8601String(),
+            'updated_at' => $task->updated_at->toIso8601String(),
+        ];
+    }
+}

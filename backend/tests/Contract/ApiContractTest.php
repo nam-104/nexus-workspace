@@ -1196,6 +1196,94 @@ it('answers the project endpoints as documented', function () {
     expectDocumented('DELETE', $one, Http::send('DELETE', "{$base}/{$id}", $writer));
 })->group('contract');
 
+it('answers the task endpoints as documented', function () {
+    $tenant = Fx::tenant();
+    $headers = fn ($user) => ['Authorization' => 'Bearer '.ScopeFixtures::token($user), 'X-Tenant-ID' => $tenant];
+    $codes = ['task.create', 'task.view', 'task.update', 'task.delete'];
+    $writerUser = ScopeFixtures::person($tenant, null, array_fill_keys($codes, 'TENANT'));
+    $writer = $headers($writerUser);
+    $viewerUser = ScopeFixtures::person($tenant, null, array_fill_keys($codes, 'PARTICIPANT'));
+    $viewer = $headers($viewerUser);
+    $stranger = $headers(ScopeFixtures::person($tenant, null, []));
+    $anonymous = ['X-Tenant-ID' => $tenant];
+    $missing = '0198a1c2-0000-7000-8000-0000000000ff';
+    $base = '/api/v1/tasks';
+    $one = '/api/v1/tasks/{task}';
+    $status = '/api/v1/tasks/{task}/status';
+    $tenantUser = fn ($user) => (string) Fx::db()->table('tenant_users')->where('tenant_id', $tenant)->where('user_id', $user->id)->value('id');
+    $workspace = Fx::workspace($tenant, 'WS');
+    $project = Fx::project($tenant, $workspace, 'MOB', 'ACTIVE');
+    $archived = Fx::project($tenant, $workspace, 'OLD', 'ARCHIVED', 'COMPLETED');
+    Fx::projectMember($tenant, $project, $tenantUser($viewerUser), 'VIEWER');
+    $assignee = (string) User::factory()->create()->id;
+    Fx::projectMember($tenant, $project, Fx::membership($tenant, $assignee), 'MEMBER');
+
+    // POST /tasks
+    $body = ['project_id' => $project, 'title' => 'Sign in with a passkey', 'assignee_id' => $assignee];
+    $created = Http::send('POST', $base, $writer, $body);
+    expectDocumented('POST', $base, $created);
+    expect(itemFields($created->json('data')))->toBe(OpenApiSpec::dataFields('POST', $base, 201));
+    expectDocumented('POST', $base, Http::send('POST', $base, $anonymous, $body));
+    expectDocumented('POST', $base, Http::send('POST', $base, $viewer, ['project_id' => $project, 'title' => 'X'])); // a VIEWER
+    expectDocumented('POST', $base, Http::send('POST', $base, $writer, ['project_id' => $archived, 'title' => 'X']));
+    expectDocumented('POST', $base, Http::send('POST', $base, $writer, ['project_id' => $missing, 'title' => 'X']));
+    expectDocumented('POST', $base, Http::send('POST', $base, $writer, ['project_id' => $project, 'title' => 'X', 'assignee_id' => $missing]));
+    expectDocumented('POST', $base, Http::send('POST', $base, $writer, ['project_id' => $project]));
+    $id = (string) $created->json('data.id');
+
+    // GET /tasks
+    $listed = Http::send('GET', $base.'?filter[q]=passkey', $writer);
+    expectDocumented('GET', $base, $listed);
+    // expectDocumented does not look inside a list, so the fields of a row are compared here
+    expect($listed->json('data'))->not->toBeEmpty()
+        ->and(itemFields($listed->json('data.0')))->toBe(OpenApiSpec::dataFields('GET', $base, 200));
+    expectDocumented('GET', $base, Http::send('GET', $base.'?filter[status]=OPEN', $writer));
+    expectDocumented('GET', $base, Http::send('GET', $base, $stranger));
+    expectDocumented('GET', $base, Http::send('GET', $base, $anonymous));
+
+    // GET /tasks/{task}
+    $shown = Http::send('GET', "{$base}/{$id}", $viewer);
+    expectDocumented('GET', $one, $shown);
+    expect(itemFields($shown->json('data')))->toBe(OpenApiSpec::dataFields('GET', $one, 200));
+    expectDocumented('GET', $one, Http::send('GET', "{$base}/{$id}", $anonymous));
+    expectDocumented('GET', $one, Http::send('GET', "{$base}/{$id}", $stranger));
+    expectDocumented('GET', $one, Http::send('GET', "{$base}/{$missing}", $writer));
+
+    // PATCH /tasks/{task}
+    $changed = Http::send('PATCH', "{$base}/{$id}", $writer, ['priority' => 'URGENT', 'due_date' => '2027-01-20']);
+    expectDocumented('PATCH', $one, $changed);
+    expect(itemFields($changed->json('data')))->toBe(OpenApiSpec::dataFields('PATCH', $one, 200));
+    expectDocumented('PATCH', $one, Http::send('PATCH', "{$base}/{$id}", $anonymous, ['title' => 'X']));
+    expectDocumented('PATCH', $one, Http::send('PATCH', "{$base}/{$id}", $viewer, ['title' => 'X'])); // a VIEWER only looks
+    expectDocumented('PATCH', $one, Http::send('PATCH', "{$base}/{$missing}", $writer, ['title' => 'X']));
+    expectDocumented('PATCH', $one, Http::send('PATCH', "{$base}/{$id}", $writer, ['assignee_id' => $missing]));
+    expectDocumented('PATCH', $one, Http::send('PATCH', "{$base}/{$id}", $writer, ['status' => 'DONE']));
+
+    // POST /tasks/{task}/status
+    $moved = Http::send('POST', "{$base}/{$id}/status", $writer, ['status' => 'IN_PROGRESS']);
+    expectDocumented('POST', $status, $moved);
+    expect(itemFields($moved->json('data')))->toBe(OpenApiSpec::dataFields('POST', $status, 200));
+    expectDocumented('POST', $status, Http::send('POST', "{$base}/{$id}/status", $anonymous, ['status' => 'DONE']));
+    expectDocumented('POST', $status, Http::send('POST', "{$base}/{$id}/status", $viewer, ['status' => 'DONE']));
+    expectDocumented('POST', $status, Http::send('POST', "{$base}/{$missing}/status", $writer, ['status' => 'DONE']));
+    expectDocumented('POST', $status, Http::send('POST', "{$base}/{$id}/status", $writer, ['status' => 'OPEN']));
+
+    // A task of an archived project, and a task with a subtask
+    $old = Fx::task($tenant, $archived);
+    expectDocumented('PATCH', $one, Http::send('PATCH', "{$base}/{$old}", $writer, ['title' => 'X']));
+    expectDocumented('POST', $status, Http::send('POST', "{$base}/{$old}/status", $writer, ['status' => 'DONE']));
+    expectDocumented('DELETE', $one, Http::send('DELETE', "{$base}/{$old}", $writer));
+    $child = Fx::task($tenant, $project, ['parent_task_id' => $id]);
+    expectDocumented('DELETE', $one, Http::send('DELETE', "{$base}/{$id}", $writer));
+    Fx::db()->table('tasks')->where('id', $child)->update(['deleted_at' => now()]);
+
+    // DELETE /tasks/{task}
+    expectDocumented('DELETE', $one, Http::send('DELETE', "{$base}/{$id}", $anonymous));
+    expectDocumented('DELETE', $one, Http::send('DELETE', "{$base}/{$id}", $viewer));
+    expectDocumented('DELETE', $one, Http::send('DELETE', "{$base}/{$missing}", $writer));
+    expectDocumented('DELETE', $one, Http::send('DELETE', "{$base}/{$id}", $writer));
+})->group('contract');
+
 it('documents the project workspace that still holds a project as a conflict', function () {
     $tenant = Fx::tenant();
     $owner = ScopeFixtures::person($tenant, null, ['project_workspace.delete' => 'TENANT']);

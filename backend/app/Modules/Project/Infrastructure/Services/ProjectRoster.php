@@ -38,6 +38,21 @@ final class ProjectRoster
     }
 
     /**
+     * The tenant membership of a user who can be given tasks of the project (an ACTIVE MANAGER or MEMBER of it), or null:
+     * a VIEWER, someone outside the project and someone whose membership is not ACTIVE get none.
+     */
+    public function assignableMembershipId(string $projectId, string $userId): ?string
+    {
+        $id = $this->members($projectId)
+            ->where('tenant_users.user_id', $userId)
+            ->where('tenant_users.status', 'ACTIVE')
+            ->whereIn('project_members.role', [ProjectMember::MANAGER, ProjectMember::MEMBER])
+            ->value('project_members.tenant_user_id');
+
+        return $id === null ? null : (string) $id;
+    }
+
+    /**
      * The members of a project with user_id and status of their live tenant membership, one statement.
      *
      * @return Builder<ProjectMember>
