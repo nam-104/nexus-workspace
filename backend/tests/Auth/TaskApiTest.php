@@ -129,7 +129,7 @@ it('creates a TODO task with the next number and code of its project, the creato
     ])->assertCreated();
     $id = (string) $response->json('data.id');
 
-    expect(array_keys($response->json('data')))->toBe(['id', 'project_id', 'parent_task_id', 'number', 'code', 'title', 'description', 'status', 'priority', 'due_date', 'assignee_id', 'labels', 'created_by', 'created_at', 'updated_at'])
+    expect(array_keys($response->json('data')))->toBe(['id', 'project_id', 'parent_task_id', 'number', 'code', 'title', 'description', 'status', 'column_id', 'position', 'board_version', 'priority', 'due_date', 'assignee_id', 'labels', 'created_by', 'created_at', 'updated_at'])
         ->and($response->json('data.number'))->toBe(5)
         ->and($response->json('data.code'))->toBe('P-5')
         ->and($response->json('data.status'))->toBe('TODO')

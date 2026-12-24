@@ -1271,6 +1271,17 @@ it('answers the task endpoints as documented', function () {
     expectDocumented('POST', $status, Http::send('POST', "{$base}/{$missing}/status", $writer, ['status' => 'DONE']));
     expectDocumented('POST', $status, Http::send('POST', "{$base}/{$id}/status", $writer, ['status' => 'OPEN']));
 
+    // POST /tasks/{task}/move
+    $move = '/api/v1/tasks/{task}/move';
+    $place = ['column_id' => Fx::columnOf($project, 'IN_REVIEW'), 'after_task_id' => null, 'board_version' => $moved->json('data.board_version')];
+    $dragged = Http::send('POST', "{$base}/{$id}/move", $writer, $place);
+    expectDocumented('POST', $move, $dragged);
+    expect($dragged->getStatusCode())->toBe(200)->and(itemFields($dragged->json('data')))->toBe(OpenApiSpec::dataFields('POST', $move, 200));
+    $place['board_version']++;
+    foreach ([[$id, $writer, ['board_version' => 1]], [$id, $writer, ['column_id' => $missing]], [$id, $writer, ['after_task_id' => $missing]], [$id, $writer, ['column_id' => null]], [$id, $anonymous, []], [$id, $viewer, []], [$missing, $writer, []], [Fx::task($tenant, $archived), $writer, ['board_version' => 1]]] as [$which, $who, $change]) {
+        expectDocumented('POST', $move, Http::send('POST', "{$base}/{$which}/move", $who, $change + $place));
+    }
+
     // A task of an archived project, and a task with a subtask
     $old = Fx::task($tenant, $archived);
     expectDocumented('PATCH', $one, Http::send('PATCH', "{$base}/{$old}", $writer, ['title' => 'X']));

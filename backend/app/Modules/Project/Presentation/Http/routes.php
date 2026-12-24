@@ -51,7 +51,7 @@ Route::middleware(['auth:sanctum', 'human', 'tenant'])->prefix('projects')->grou
 });
 
 // Tasks of the tenant named by X-Tenant-ID, in one flat list whatever their project: people only; the task.* scope and
-// the role in the project decide which ones. The status, the assignee and the labels change the task: task.update.
+// the role in the project decide which ones. The status, the place on the board, the assignee and the labels change the task: task.update.
 Route::middleware(['auth:sanctum', 'human', 'tenant'])->prefix('tasks')->group(function () {
     Route::get('/', [TaskController::class, 'index'])->middleware('permission:task.view');
     Route::post('/', [TaskController::class, 'store'])->middleware('permission:task.create');
@@ -59,4 +59,5 @@ Route::middleware(['auth:sanctum', 'human', 'tenant'])->prefix('tasks')->group(f
     Route::patch('{task}', [TaskController::class, 'update'])->middleware('permission:task.update')->whereUuid('task');
     Route::delete('{task}', [TaskController::class, 'destroy'])->middleware('permission:task.delete')->whereUuid('task');
     Route::post('{task}/status', [TaskController::class, 'changeStatus'])->middleware('permission:task.update')->whereUuid('task');
+    Route::post('{task}/move', [TaskController::class, 'move'])->middleware('permission:task.update')->whereUuid('task');
 });

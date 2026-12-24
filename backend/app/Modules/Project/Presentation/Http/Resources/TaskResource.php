@@ -9,7 +9,8 @@ use Illuminate\Http\Resources\Json\JsonResource;
 
 /**
  * A task, as TaskReader reads it. The assignee is named by user id (assignee_id), like the people of a project; due_date
- * is a day (YYYY-MM-DD), not a time.
+ * is a day (YYYY-MM-DD), not a time. column_id, position and board_version are its place on the board: position only orders
+ * the cards of one column, board_version goes back with a move.
  *
  * @property Task $resource
  */
@@ -31,6 +32,9 @@ class TaskResource extends JsonResource
             'title' => $task->title,
             'description' => $task->description,
             'status' => $task->status,
+            'column_id' => $task->column_id,
+            'position' => $task->position,
+            'board_version' => $task->board_version,
             'priority' => $task->priority,
             'due_date' => $task->due_date?->toDateString(),
             'assignee_id' => $task->assignee_id,

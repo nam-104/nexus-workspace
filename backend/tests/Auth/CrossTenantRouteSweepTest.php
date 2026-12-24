@@ -148,6 +148,7 @@ function sweepCases(array $ids): array
         'PATCH api/v1/tasks/{task}' => ["/api/v1/tasks/{$ids['task']}", ['title' => 'Renamed']],
         'DELETE api/v1/tasks/{task}' => ["/api/v1/tasks/{$ids['task']}", []],
         'POST api/v1/tasks/{task}/status' => ["/api/v1/tasks/{$ids['task']}/status", ['status' => 'DONE']],
+        'POST api/v1/tasks/{task}/move' => ["/api/v1/tasks/{$ids['task']}/move", ['column_id' => '0198a1c2-0000-7000-8000-0000000000fe', 'after_task_id' => null, 'board_version' => 1]],
     ];
 }
 

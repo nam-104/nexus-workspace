@@ -3,11 +3,13 @@
 namespace App\Modules\Project\Presentation\Http\Controllers;
 
 use App\Modules\Project\Application\Tasks\ManageTasks;
+use App\Modules\Project\Application\Tasks\MoveTask;
 use App\Modules\Project\Application\Tasks\TaskAccess;
 use App\Modules\Project\Application\Tasks\TaskSearch;
 use App\Modules\Project\Infrastructure\Persistence\Models\Task;
 use App\Modules\Project\Infrastructure\Services\TaskReader;
 use App\Modules\Project\Presentation\Http\Requests\ChangeTaskStatusRequest;
+use App\Modules\Project\Presentation\Http\Requests\MoveTaskRequest;
 use App\Modules\Project\Presentation\Http\Requests\StoreTaskRequest;
 use App\Modules\Project\Presentation\Http\Requests\UpdateTaskRequest;
 use App\Modules\Project\Presentation\Http\Resources\TaskResource;
@@ -37,12 +39,14 @@ class TaskController
      *
      * Only the tasks the person's `task.view` scope reaches. Filter with `filter[project_id]`, `filter[status]`,
      * `filter[priority]`, `filter[assignee_id]`, `filter[created_by]`, `filter[parent_task_id]` (the subtasks of a task) or
-     * `filter[label_id]` (the tasks that carry a label), exact match all, and search the title and the code
+     * `filter[label_id]` (the tasks that carry a label) or `filter[column_id]` (the cards of a column of the board: send
+     * `filter[project_id]` with it, and `sort=position` for their order), exact match all, and search the title and the code
      * with `filter[q]` (any part, letter case ignored); a filter only narrows, it never reaches beyond the scope. Sort with
-     * `sort` (`number`, `title`, `status`, `due_date`, `created_at`, `updated_at`, `-` in front for descending; default
+     * `sort` (`position`, `number`, `title`, `status`, `due_date`, `created_at`, `updated_at`, `-` in front for descending; default
      * `-created_at`), page with `page` and `per_page` (20 by default, at most 100).
      *
      * @queryParam filter[project_id] string Only the tasks of this project (a UUID). Example: 0198a1c2-0000-7000-8000-000000000070
+     * @queryParam filter[column_id] string Only the tasks in this column of the board (a UUID). Example: 0198a1c2-0000-7000-8000-0000000000a0
      * @queryParam filter[status] string Only the tasks in this status: TODO, IN_PROGRESS, IN_REVIEW, DONE or CANCELLED. Example: IN_PROGRESS
      * @queryParam filter[priority] string Only the tasks of this priority: LOW, MEDIUM, HIGH or URGENT. Example: HIGH
      * @queryParam filter[assignee_id] string Only the tasks given to this user (a UUID). Example: 0198a1c2-0000-7000-8000-000000000011
@@ -54,7 +58,7 @@ class TaskController
      * @queryParam page integer Page number. Example: 1
      * @queryParam per_page integer Tasks per page, at most 100. Example: 20
      *
-     * @response 200 {"data": [{"id": "0198a1c2-0000-7000-8000-000000000080", "project_id": "0198a1c2-0000-7000-8000-000000000070", "parent_task_id": null, "number": 12, "code": "MOB-12", "title": "Sign in with a passkey", "description": null, "status": "IN_PROGRESS", "priority": "HIGH", "due_date": "2027-01-15", "assignee_id": "0198a1c2-0000-7000-8000-000000000011", "labels": [{"id": "0198a1c2-0000-7000-8000-000000000090", "name": "bug", "color": "#D93F0B"}], "created_by": "0198a1c2-0000-7000-8000-000000000010", "created_at": "2026-12-23T00:00:00+00:00", "updated_at": "2026-12-23T00:00:00+00:00"}], "meta": {"current_page": 1, "per_page": 20, "total": 1}}
+     * @response 200 {"data": [{"id": "0198a1c2-0000-7000-8000-000000000080", "project_id": "0198a1c2-0000-7000-8000-000000000070", "parent_task_id": null, "number": 12, "code": "MOB-12", "title": "Sign in with a passkey", "description": null, "status": "IN_PROGRESS", "column_id": "0198a1c2-0000-7000-8000-0000000000a0", "position": 1024, "board_version": 1, "priority": "HIGH", "due_date": "2027-01-15", "assignee_id": "0198a1c2-0000-7000-8000-000000000011", "labels": [{"id": "0198a1c2-0000-7000-8000-000000000090", "name": "bug", "color": "#D93F0B"}], "created_by": "0198a1c2-0000-7000-8000-000000000010", "created_at": "2026-12-23T00:00:00+00:00", "updated_at": "2026-12-23T00:00:00+00:00"}], "meta": {"current_page": 1, "per_page": 20, "total": 1}}
      * @response 401 {"error": {"code": "unauthenticated", "message": "Authentication is required."}}
      * @response 403 {"error": {"code": "forbidden", "message": "This action is not permitted."}}
      * @response 422 {"error": {"code": "validation_failed", "message": "The given data was invalid.", "details": {"fields": {"filter.status": ["The selected filter.status is invalid."]}}}}
@@ -76,7 +80,7 @@ class TaskController
      * a subtask, for good: the parent must be a task of the same project that the person sees and that is no subtask
      * itself. The labels must be labels of the project.
      *
-     * @response 201 {"data": {"id": "0198a1c2-0000-7000-8000-000000000080", "project_id": "0198a1c2-0000-7000-8000-000000000070", "parent_task_id": null, "number": 12, "code": "MOB-12", "title": "Sign in with a passkey", "description": null, "status": "TODO", "priority": "MEDIUM", "due_date": null, "assignee_id": null, "labels": [{"id": "0198a1c2-0000-7000-8000-000000000090", "name": "bug", "color": "#D93F0B"}], "created_by": "0198a1c2-0000-7000-8000-000000000010", "created_at": "2026-12-23T00:00:00+00:00", "updated_at": "2026-12-23T00:00:00+00:00"}}
+     * @response 201 {"data": {"id": "0198a1c2-0000-7000-8000-000000000080", "project_id": "0198a1c2-0000-7000-8000-000000000070", "parent_task_id": null, "number": 12, "code": "MOB-12", "title": "Sign in with a passkey", "description": null, "status": "TODO", "column_id": "0198a1c2-0000-7000-8000-0000000000a0", "position": 1024, "board_version": 1, "priority": "MEDIUM", "due_date": null, "assignee_id": null, "labels": [{"id": "0198a1c2-0000-7000-8000-000000000090", "name": "bug", "color": "#D93F0B"}], "created_by": "0198a1c2-0000-7000-8000-000000000010", "created_at": "2026-12-23T00:00:00+00:00", "updated_at": "2026-12-23T00:00:00+00:00"}}
      * @response 401 {"error": {"code": "unauthenticated", "message": "Authentication is required."}}
      * @response 403 {"error": {"code": "forbidden", "message": "This action is not permitted."}}
      * @response 409 {"error": {"code": "project_archived", "message": "This project is archived. Restore it first."}}
@@ -108,7 +112,7 @@ class TaskController
      *
      * @urlParam task string required The task id. Example: 0198a1c2-0000-7000-8000-000000000080
      *
-     * @response 200 {"data": {"id": "0198a1c2-0000-7000-8000-000000000080", "project_id": "0198a1c2-0000-7000-8000-000000000070", "parent_task_id": null, "number": 12, "code": "MOB-12", "title": "Sign in with a passkey", "description": null, "status": "TODO", "priority": "MEDIUM", "due_date": null, "assignee_id": null, "labels": [{"id": "0198a1c2-0000-7000-8000-000000000090", "name": "bug", "color": "#D93F0B"}], "created_by": "0198a1c2-0000-7000-8000-000000000010", "created_at": "2026-12-23T00:00:00+00:00", "updated_at": "2026-12-23T00:00:00+00:00"}}
+     * @response 200 {"data": {"id": "0198a1c2-0000-7000-8000-000000000080", "project_id": "0198a1c2-0000-7000-8000-000000000070", "parent_task_id": null, "number": 12, "code": "MOB-12", "title": "Sign in with a passkey", "description": null, "status": "TODO", "column_id": "0198a1c2-0000-7000-8000-0000000000a0", "position": 1024, "board_version": 1, "priority": "MEDIUM", "due_date": null, "assignee_id": null, "labels": [{"id": "0198a1c2-0000-7000-8000-000000000090", "name": "bug", "color": "#D93F0B"}], "created_by": "0198a1c2-0000-7000-8000-000000000010", "created_at": "2026-12-23T00:00:00+00:00", "updated_at": "2026-12-23T00:00:00+00:00"}}
      * @response 401 {"error": {"code": "unauthenticated", "message": "Authentication is required."}}
      * @response 403 {"error": {"code": "forbidden", "message": "This action is not permitted."}}
      * @response 404 {"error": {"code": "not_found", "message": "The resource was not found."}}
@@ -132,7 +136,7 @@ class TaskController
      *
      * @urlParam task string required The task id. Example: 0198a1c2-0000-7000-8000-000000000080
      *
-     * @response 200 {"data": {"id": "0198a1c2-0000-7000-8000-000000000080", "project_id": "0198a1c2-0000-7000-8000-000000000070", "parent_task_id": null, "number": 12, "code": "MOB-12", "title": "Sign in with a passkey", "description": null, "status": "TODO", "priority": "URGENT", "due_date": "2027-01-20", "assignee_id": "0198a1c2-0000-7000-8000-000000000011", "labels": [{"id": "0198a1c2-0000-7000-8000-000000000090", "name": "bug", "color": "#D93F0B"}], "created_by": "0198a1c2-0000-7000-8000-000000000010", "created_at": "2026-12-23T00:00:00+00:00", "updated_at": "2026-12-23T00:00:00+00:00"}}
+     * @response 200 {"data": {"id": "0198a1c2-0000-7000-8000-000000000080", "project_id": "0198a1c2-0000-7000-8000-000000000070", "parent_task_id": null, "number": 12, "code": "MOB-12", "title": "Sign in with a passkey", "description": null, "status": "TODO", "column_id": "0198a1c2-0000-7000-8000-0000000000a0", "position": 1024, "board_version": 1, "priority": "URGENT", "due_date": "2027-01-20", "assignee_id": "0198a1c2-0000-7000-8000-000000000011", "labels": [{"id": "0198a1c2-0000-7000-8000-000000000090", "name": "bug", "color": "#D93F0B"}], "created_by": "0198a1c2-0000-7000-8000-000000000010", "created_at": "2026-12-23T00:00:00+00:00", "updated_at": "2026-12-23T00:00:00+00:00"}}
      * @response 401 {"error": {"code": "unauthenticated", "message": "Authentication is required."}}
      * @response 403 {"error": {"code": "forbidden", "message": "This action is not permitted."}}
      * @response 404 {"error": {"code": "not_found", "message": "The resource was not found."}}
@@ -153,11 +157,12 @@ class TaskController
      * Move a task to another status
      *
      * Any of `TODO`, `IN_PROGRESS`, `IN_REVIEW`, `DONE` and `CANCELLED`, from any other; the same status changes nothing.
+     * On the board the task goes to the end of the first column of the status.
      * Needs `task.update`, with the same reach as changing the task.
      *
      * @urlParam task string required The task id. Example: 0198a1c2-0000-7000-8000-000000000080
      *
-     * @response 200 {"data": {"id": "0198a1c2-0000-7000-8000-000000000080", "project_id": "0198a1c2-0000-7000-8000-000000000070", "parent_task_id": null, "number": 12, "code": "MOB-12", "title": "Sign in with a passkey", "description": null, "status": "IN_PROGRESS", "priority": "MEDIUM", "due_date": null, "assignee_id": null, "labels": [{"id": "0198a1c2-0000-7000-8000-000000000090", "name": "bug", "color": "#D93F0B"}], "created_by": "0198a1c2-0000-7000-8000-000000000010", "created_at": "2026-12-23T00:00:00+00:00", "updated_at": "2026-12-23T00:00:00+00:00"}}
+     * @response 200 {"data": {"id": "0198a1c2-0000-7000-8000-000000000080", "project_id": "0198a1c2-0000-7000-8000-000000000070", "parent_task_id": null, "number": 12, "code": "MOB-12", "title": "Sign in with a passkey", "description": null, "status": "IN_PROGRESS", "column_id": "0198a1c2-0000-7000-8000-0000000000a0", "position": 1024, "board_version": 1, "priority": "MEDIUM", "due_date": null, "assignee_id": null, "labels": [{"id": "0198a1c2-0000-7000-8000-000000000090", "name": "bug", "color": "#D93F0B"}], "created_by": "0198a1c2-0000-7000-8000-000000000010", "created_at": "2026-12-23T00:00:00+00:00", "updated_at": "2026-12-23T00:00:00+00:00"}}
      * @response 401 {"error": {"code": "unauthenticated", "message": "Authentication is required."}}
      * @response 403 {"error": {"code": "forbidden", "message": "This action is not permitted."}}
      * @response 404 {"error": {"code": "not_found", "message": "The resource was not found."}}
@@ -170,6 +175,40 @@ class TaskController
         $access->forUpdate($request, $found);
 
         return (new TaskResource($tasks->changeStatus($found, (string) $request->validated('status'))))->response();
+    }
+
+    /**
+     * Move a task on the board
+     *
+     * Puts the task in a column of its project, right after `after_task_id` or on top, and gives it the status of the column.
+     * Send the `board_version` the task had when the board was loaded: when the task has been moved since, or the other task
+     * is not in that column any more, the answer is `task_move_conflict` and the board has to be loaded again. The other task
+     * must be one the person sees. The `position` of other tasks of the column may change with a move, their order does not.
+     * Needs `task.update`, with the same reach as changing the task.
+     *
+     * @urlParam task string required The task id. Example: 0198a1c2-0000-7000-8000-000000000080
+     *
+     * @response 200 {"data": {"id": "0198a1c2-0000-7000-8000-000000000080", "project_id": "0198a1c2-0000-7000-8000-000000000070", "parent_task_id": null, "number": 12, "code": "MOB-12", "title": "Sign in with a passkey", "description": null, "status": "IN_PROGRESS", "column_id": "0198a1c2-0000-7000-8000-0000000000a0", "position": 1024, "board_version": 2, "priority": "MEDIUM", "due_date": null, "assignee_id": null, "labels": [{"id": "0198a1c2-0000-7000-8000-000000000090", "name": "bug", "color": "#D93F0B"}], "created_by": "0198a1c2-0000-7000-8000-000000000010", "created_at": "2026-12-23T00:00:00+00:00", "updated_at": "2026-12-23T00:00:00+00:00"}}
+     * @response 401 {"error": {"code": "unauthenticated", "message": "Authentication is required."}}
+     * @response 403 {"error": {"code": "forbidden", "message": "This action is not permitted."}}
+     * @response 404 {"error": {"code": "not_found", "message": "The resource was not found."}}
+     * @response 409 {"error": {"code": "project_archived", "message": "This project is archived. Restore it first."}}
+     * @response 409 {"error": {"code": "task_move_conflict", "message": "The board has changed since it was loaded. Load it again."}}
+     * @response 422 {"error": {"code": "task_column_invalid", "message": "A task can only be moved to a column of its own project."}}
+     * @response 422 {"error": {"code": "task_anchor_invalid", "message": "The task to put it after does not exist."}}
+     * @response 422 {"error": {"code": "validation_failed", "message": "The given data was invalid.", "details": {"fields": {"column_id": ["The column id field is required."]}}}}
+     */
+    public function move(MoveTaskRequest $request, string $task, TaskReader $reader, TaskAccess $access, MoveTask $move): JsonResponse
+    {
+        $found = $this->find($reader, $task);
+        $access->forUpdate($request, $found);
+
+        $after = $request->afterId();
+        if ($after !== null) {
+            $access->forAnchor($request, $after);
+        }
+
+        return (new TaskResource($move->move($found, (string) $request->validated('column_id'), $after, $request->integer('board_version'))))->response();
     }
 
     /**

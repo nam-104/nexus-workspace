@@ -36,6 +36,32 @@ final class ProjectBoard
         return ['column_id' => $column->id, 'position' => $this->lastPosition($column) + self::STEP];
     }
 
+    /**
+     * The position that puts $task right after $after (null: on top) in the column, or null when it is there already. All
+     * the live cards of the column count, also those the caller does not see. When no number is free between the two
+     * cards, the column is numbered again first; that changes nobody's place, so no board_version moves.
+     */
+    public function placeAfter(ProjectColumn $column, ?Task $after, Task $task): ?int
+    {
+        if ($after?->id === $task->id) {
+            return null;
+        }
+        $low = $after->position ?? 0;
+        $next = $this->nextPosition($column, $low, $task);
+        if ($task->column_id === $column->id && $task->position > $low && ($next === null || $task->position < $next)) {
+            return null;
+        }
+        if ($next !== null && $next - $low < 2) {
+            $this->renumber($column);
+            // Read again: with the number of before, a new one that happens to equal it would not be saved.
+            $task->refresh();
+            $low = $after === null ? 0 : $after->refresh()->position;
+            $next = $this->nextPosition($column, $low, $task);
+        }
+
+        return $next === null ? $low + self::STEP : $low + intdiv($next - $low, 2);
+    }
+
     /** @return Collection<int, ProjectColumn> the columns of the project in the order of the board */
     public function columns(string $projectId): Collection
     {
@@ -78,6 +104,26 @@ final class ProjectBoard
         Task::onlyTrashed()->where('project_id', $column->project_id)->where('column_id', $column->id)->toBase()->update(['column_id' => $target->id]);
 
         return $moved;
+    }
+
+    /** The position of the first live card of the column behind $position, $task left out; null when there is none. */
+    private function nextPosition(ProjectColumn $column, int $position, Task $task): ?int
+    {
+        $next = Task::query()->where('project_id', $column->project_id)->where('column_id', $column->id)
+            ->where('position', '>', $position)->whereKeyNot($task->id)->min('position');
+
+        return is_numeric($next) ? (int) $next : null;
+    }
+
+    /** Spreads the live cards of the column again, in their order, behind the last one: no number is taken on the way. */
+    private function renumber(ProjectColumn $column): void
+    {
+        DB::update(<<<'SQL'
+            UPDATE tasks t
+            SET position = ?::bigint + n.place * ?::bigint
+            FROM (SELECT id, row_number() OVER (ORDER BY position) AS place FROM tasks WHERE project_id = ? AND column_id = ? AND deleted_at IS NULL) n
+            WHERE n.id = t.id
+            SQL, [$this->lastPosition($column), self::STEP, $column->project_id, $column->id]);
     }
 
     /** The position of the last live card of the column, 0 when it has none. */

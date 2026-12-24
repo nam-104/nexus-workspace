@@ -5,6 +5,7 @@ use App\Modules\Project\Application\Columns\ManageColumns;
 use App\Modules\Project\Application\Labels\ManageLabels;
 use App\Modules\Project\Application\Projects\ManageProjects;
 use App\Modules\Project\Application\Tasks\ManageTasks;
+use App\Modules\Project\Application\Tasks\MoveTask;
 use App\Modules\Project\Application\Workspaces\ManageWorkspaces;
 use App\Modules\Project\Infrastructure\Persistence\Models\Project;
 use App\Modules\Project\Infrastructure\Persistence\Models\Task;
@@ -45,6 +46,7 @@ function taskAnswersWhileProjectHeld(string $mode): array
         'make a task' => fn () => app(ManageTasks::class)->create($p(), ['title' => 'New'], null, $creator),
         'give a task' => fn () => app(ManageTasks::class)->update($task(0), ['assignee_id' => $leaver]),
         'move a task' => fn () => app(ManageTasks::class)->changeStatus($task(1), 'DONE'),
+        'drag a task' => fn () => app(MoveTask::class)->move($task(0), $column, null, 1),
         'delete a task' => fn () => app(ManageTasks::class)->delete($task(2)),
         'delete a label' => fn () => app(ManageLabels::class)->delete($p(), $label),
         'delete a column' => fn () => app(ManageColumns::class)->delete($p(), $column, null),
@@ -86,6 +88,7 @@ it('lets tasks of one project change side by side, while numbering, placing, lab
         'make a task' => 'waits',
         'give a task' => 'passes',
         'move a task' => 'waits',
+        'drag a task' => 'waits',
         'delete a task' => 'passes',
         'delete a label' => 'waits',
         'delete a column' => 'waits',

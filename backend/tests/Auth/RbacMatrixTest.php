@@ -353,10 +353,10 @@ it('lets each kind of person through the routes of the projects by the permissio
 ])->group('auth', 'rbac', 'sec');
 
 /**
- * The six real routes of the tasks, the four of the labels (P3-03) and the five of the columns of a project (P3-04), on a
+ * The seven real routes of the tasks, the four of the labels (P3-03) and the five of the columns of a project (P3-04), on a
  * project the caller is the MANAGER of: below TENANT only the permission decides. The labels and the columns ask for
  * project.view and project.update, not task.*. What each answer is, by hand, in the order: list, create, show, change,
- * status, delete; labels, add, change, delete; columns, add, order, change, delete.
+ * status, delete; labels, add, change, delete; columns, add, order, change, delete; move a task.
  */
 it('lets each kind of person through the routes of the tasks, the labels and the columns by the permission each asks for', function (string $who, array $expected) {
     $tenant = matrixWorkspace();
@@ -375,6 +375,7 @@ it('lets each kind of person through the routes of the tasks, the labels and the
     $project = Fx::project($tenant, Fx::workspace($tenant, 'RBAC-WS'), 'RBAC', 'ACTIVE');
     Fx::projectMember($tenant, $project, $self, 'MANAGER');
     $task = Fx::task($tenant, $project, ['number' => 100]);
+    $card = Fx::task($tenant, $project, ['number' => 101]);
     $label = Fx::projectLabel($tenant, $project);
     $labels = "/api/v1/projects/{$project}/labels";
     $column = Fx::projectColumn($tenant, $project, 'spare');
@@ -396,19 +397,20 @@ it('lets each kind of person through the routes of the tasks, the labels and the
         ['PUT', "{$columns}/order", ['column_ids' => fn () => Fx::db()->table('project_columns')->where('project_id', $project)->pluck('id')->all()]],
         ['PATCH', "{$columns}/{$column}", ['name' => 'renamed']],
         ['DELETE', "{$columns}/{$column}"],
+        ['POST', "/api/v1/tasks/{$card}/move", ['column_id' => Fx::columnOf($project, 'DONE'), 'after_task_id' => null, 'board_version' => 1]],
     ]);
 
     expect($answers)->toBe($expected);
 })->with([
-    'owner' => ['owner', [200, 201, 200, 200, 200, 204, 200, 201, 200, 204, 200, 201, 200, 200, 204]],
-    'admin' => ['admin', [200, 201, 200, 200, 200, 204, 200, 201, 200, 204, 200, 201, 200, 200, 204]],
-    'member' => ['member', [200, 201, 200, 200, 200, 204, 200, 201, 200, 204, 200, 201, 200, 200, 204]],
-    'task.view only' => ['task.view only', [200, 403, 200, 403, 403, 403, 403, 403, 403, 403, 403, 403, 403, 403, 403]],
-    'task.create only' => ['task.create only', [403, 201, 403, 403, 403, 403, 403, 403, 403, 403, 403, 403, 403, 403, 403]],
-    'task.update only' => ['task.update only', [403, 403, 403, 200, 200, 403, 403, 403, 403, 403, 403, 403, 403, 403, 403]],
-    'task.delete only' => ['task.delete only', [403, 403, 403, 403, 403, 204, 403, 403, 403, 403, 403, 403, 403, 403, 403]],
-    'project.update only' => ['project.update only', [403, 403, 403, 403, 403, 403, 403, 201, 200, 204, 403, 201, 200, 200, 204]],
-    'no role' => ['no role', [403, 403, 403, 403, 403, 403, 403, 403, 403, 403, 403, 403, 403, 403, 403]],
+    'owner' => ['owner', [200, 201, 200, 200, 200, 204, 200, 201, 200, 204, 200, 201, 200, 200, 204, 200]],
+    'admin' => ['admin', [200, 201, 200, 200, 200, 204, 200, 201, 200, 204, 200, 201, 200, 200, 204, 200]],
+    'member' => ['member', [200, 201, 200, 200, 200, 204, 200, 201, 200, 204, 200, 201, 200, 200, 204, 200]],
+    'task.view only' => ['task.view only', [200, 403, 200, 403, 403, 403, 403, 403, 403, 403, 403, 403, 403, 403, 403, 403]],
+    'task.create only' => ['task.create only', [403, 201, 403, 403, 403, 403, 403, 403, 403, 403, 403, 403, 403, 403, 403, 403]],
+    'task.update only' => ['task.update only', [403, 403, 403, 200, 200, 403, 403, 403, 403, 403, 403, 403, 403, 403, 403, 200]],
+    'task.delete only' => ['task.delete only', [403, 403, 403, 403, 403, 204, 403, 403, 403, 403, 403, 403, 403, 403, 403, 403]],
+    'project.update only' => ['project.update only', [403, 403, 403, 403, 403, 403, 403, 201, 200, 204, 403, 201, 200, 200, 204, 403]],
+    'no role' => ['no role', [403, 403, 403, 403, 403, 403, 403, 403, 403, 403, 403, 403, 403, 403, 403, 403]],
 ])->group('auth', 'rbac', 'sec');
 
 it('counts the matrix: 52 for the owner, 46 for an admin, 19 for a member, 5 for the custom role', function () {

@@ -11,7 +11,7 @@ use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
 
 /**
- * The filters of the task list. The plain ones (project, parent, status, priority, assignee, creator) go to
+ * The filters of the task list. The plain ones (project, column, parent, status, priority, assignee, creator) go to
  * ListQuery; filter[label_id] asks for the tasks that carry a label; filter[q] is a search in the title and the code (ILIKE). Every filter only narrows the query, which the scope of task.view has
  * already narrowed: a search never reaches a task outside it. ILIKE is not LEAKPROOF, so under RLS no index serves it:
  * with PARTICIPANT and OWN the project index narrows first, with TENANT it reads the tenant's tasks (backlog).
@@ -24,8 +24,8 @@ final class TaskSearch
     {
         // Columns with their table: TaskReader joins tenant_users, which has columns of the same names.
         return new ListQuery(
-            sortable: ['number' => 'tasks.number', 'title' => 'tasks.title', 'status' => 'tasks.status', 'due_date' => 'tasks.due_date', 'created_at' => 'tasks.created_at', 'updated_at' => 'tasks.updated_at'],
-            filterable: ['project_id' => 'tasks.project_id', 'parent_task_id' => 'tasks.parent_task_id', 'status' => 'tasks.status', 'priority' => 'tasks.priority', 'assignee_id' => 'tenant_users.user_id', 'created_by' => 'tasks.created_by'],
+            sortable: ['position' => 'tasks.position', 'number' => 'tasks.number', 'title' => 'tasks.title', 'status' => 'tasks.status', 'due_date' => 'tasks.due_date', 'created_at' => 'tasks.created_at', 'updated_at' => 'tasks.updated_at'],
+            filterable: ['project_id' => 'tasks.project_id', 'column_id' => 'tasks.column_id', 'parent_task_id' => 'tasks.parent_task_id', 'status' => 'tasks.status', 'priority' => 'tasks.priority', 'assignee_id' => 'tenant_users.user_id', 'created_by' => 'tasks.created_by'],
             defaultSort: '-created_at',
             tieBreaker: 'tasks.id',
         );
@@ -42,6 +42,7 @@ final class TaskSearch
         Validator::make($request->query(), [
             'filter.q' => ['string', 'max:'.self::MAX_QUERY],
             'filter.project_id' => ['uuid'],
+            'filter.column_id' => ['uuid'],
             'filter.parent_task_id' => ['uuid'],
             'filter.label_id' => ['uuid'],
             'filter.assignee_id' => ['uuid'],

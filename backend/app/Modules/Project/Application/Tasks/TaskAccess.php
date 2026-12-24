@@ -67,13 +67,25 @@ final class TaskAccess
         }
     }
 
+    /**
+     * A card can only be put after one the caller sees (task.view). One they do not see gets the answer of one that does
+     * not exist; whether it is in the column is MoveTask's question, asked under its lock.
+     */
+    public function forAnchor(Request $request, string $afterId): void
+    {
+        $after = $this->reader->find($afterId);
+        if ($after === null || ! $this->scope->covers($request, 'task.view', $after)) {
+            throw new BusinessException('task_anchor_invalid', 'The task to put it after does not exist.', 422);
+        }
+    }
+
     /** May the caller look at this task (task.view)? */
     public function forView(Request $request, Task $task): void
     {
         $this->require($this->scope->covers($request, 'task.view', $task));
     }
 
-    /** May the caller change this task: its fields, its status or who it is given to (task.update)? */
+    /** May the caller change this task: its fields, its status, its place on the board or who it is given to (task.update)? */
     public function forUpdate(Request $request, Task $task): void
     {
         $this->require($this->scope->covers($request, 'task.update', $task));
