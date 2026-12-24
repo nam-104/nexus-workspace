@@ -37,6 +37,11 @@ class Sprint extends Model
 
     public const COMPLETED = 'COMPLETED';
 
+    public const STATUSES = [self::PLANNED, self::ACTIVE, self::COMPLETED];
+
+    /** How long a sprint may be, first and last day included. */
+    public const MAX_DAYS = 90;
+
     protected $table = 'sprints';
 
     /** The status and its times are set by the use cases, never from input. */

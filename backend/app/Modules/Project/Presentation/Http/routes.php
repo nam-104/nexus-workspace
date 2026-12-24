@@ -3,6 +3,7 @@
 use App\Modules\Project\Presentation\Http\Controllers\ProjectColumnController;
 use App\Modules\Project\Presentation\Http\Controllers\ProjectController;
 use App\Modules\Project\Presentation\Http\Controllers\ProjectLabelController;
+use App\Modules\Project\Presentation\Http\Controllers\SprintController;
 use App\Modules\Project\Presentation\Http\Controllers\TaskController;
 use App\Modules\Project\Presentation\Http\Controllers\WorkspaceController;
 use Illuminate\Support\Facades\Route;
@@ -25,7 +26,7 @@ Route::middleware(['auth:sanctum', 'human', 'tenant'])->prefix('project-workspac
 
 // Projects of the tenant named by X-Tenant-ID: people only; the project.* scope and the role in the project or its
 // workspace decide which ones. The status, archiving and restoring change the project, so they ask project.update; so
-// do its labels and the columns of its board.
+// do its labels, the columns of its board and its sprints.
 Route::middleware(['auth:sanctum', 'human', 'tenant'])->prefix('projects')->group(function () {
     Route::get('/', [ProjectController::class, 'index'])->middleware('permission:project.view');
     Route::post('/', [ProjectController::class, 'store'])->middleware('permission:project.create');
@@ -48,6 +49,12 @@ Route::middleware(['auth:sanctum', 'human', 'tenant'])->prefix('projects')->grou
     Route::put('{project}/columns/order', [ProjectColumnController::class, 'reorder'])->middleware('permission:project.update')->whereUuid('project');
     Route::patch('{project}/columns/{column}', [ProjectColumnController::class, 'update'])->middleware('permission:project.update')->whereUuid(['project', 'column']);
     Route::delete('{project}/columns/{column}', [ProjectColumnController::class, 'destroy'])->middleware('permission:project.update')->whereUuid(['project', 'column']);
+    Route::get('{project}/sprints', [SprintController::class, 'index'])->middleware('permission:project.view')->whereUuid('project');
+    Route::post('{project}/sprints', [SprintController::class, 'store'])->middleware('permission:project.update')->whereUuid('project');
+    Route::get('{project}/sprints/{sprint}', [SprintController::class, 'show'])->middleware('permission:project.view')->whereUuid(['project', 'sprint']);
+    Route::patch('{project}/sprints/{sprint}', [SprintController::class, 'update'])->middleware('permission:project.update')->whereUuid(['project', 'sprint']);
+    Route::delete('{project}/sprints/{sprint}', [SprintController::class, 'destroy'])->middleware('permission:project.update')->whereUuid(['project', 'sprint']);
+    Route::post('{project}/sprints/{sprint}/start', [SprintController::class, 'start'])->middleware('permission:project.update')->whereUuid(['project', 'sprint']);
 });
 
 // Tasks of the tenant named by X-Tenant-ID, in one flat list whatever their project: people only; the task.* scope and

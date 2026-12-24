@@ -1410,6 +1410,72 @@ it('answers the project column endpoints as documented', function () {
     expectDocumented('DELETE', $one, $deleted);
 })->group('contract');
 
+it('answers the sprint endpoints as documented', function () {
+    $tenant = Fx::tenant();
+    $headers = fn (array $grants) => ['Authorization' => 'Bearer '.ScopeFixtures::token(ScopeFixtures::person($tenant, null, $grants)), 'X-Tenant-ID' => $tenant];
+    $writer = $headers(['project.view' => 'TENANT', 'project.update' => 'TENANT']);
+    $stranger = $headers([]);
+    $anonymous = ['X-Tenant-ID' => $tenant];
+    $missing = '0198a1c2-0000-7000-8000-0000000000ff';
+    $base = '/api/v1/projects/{project_id}/sprints';
+    $one = $base.'/{sprint}';
+    $start = $one.'/start';
+    $workspace = Fx::workspace($tenant, 'WS');
+    $project = Fx::project($tenant, $workspace, 'MOB', 'ACTIVE');
+    $archived = Fx::project($tenant, $workspace, 'OLD', 'ARCHIVED', 'COMPLETED');
+    $uri = "/api/v1/projects/{$project}/sprints";
+    $old = "/api/v1/projects/{$archived}/sprints";
+    $gone = "/api/v1/projects/{$missing}/sprints";
+    $body = ['name' => 'Sprint 1', 'goal' => 'Sign in', 'start_date' => '2027-01-04', 'end_date' => '2027-01-17'];
+    $completed = Fx::sprint($tenant, $project, '2026-01-01', '2026-01-14', 'COMPLETED');
+
+    $created = Http::send('POST', $uri, $writer, $body);
+    expectDocumented('POST', $base, $created);
+    expect(itemFields($created->json('data')))->toBe(OpenApiSpec::dataFields('POST', $base, 201));
+    $id = (string) $created->json('data.id');
+    foreach ([[$uri, $writer, $body], [$uri, $writer, [...$body, 'end_date' => null]], [$uri, $writer, [...$body, 'end_date' => '2028-01-01']], [$uri, $anonymous, $body], [$uri, $stranger, $body], [$gone, $writer, $body], [$old, $writer, $body]] as [$to, $who, $send]) {
+        expectDocumented('POST', $base, Http::send('POST', $to, $who, $send));
+    }
+    $next = (string) Http::send('POST', $uri, $writer, [...$body, 'start_date' => '2027-01-18', 'end_date' => '2027-01-31'])->assertCreated()->json('data.id');
+
+    $listed = Http::send('GET', $uri, $writer);
+    expectDocumented('GET', $base, $listed);
+    expect(itemFields($listed->json('data.0')))->toBe(OpenApiSpec::dataFields('GET', $base, 200));
+    foreach ([[$uri.'?filter[status]=OPEN', $writer], [$uri, $anonymous], [$uri, $stranger], [$gone, $writer]] as [$to, $who]) {
+        expectDocumented('GET', $base, Http::send('GET', $to, $who));
+    }
+
+    $shown = Http::send('GET', "{$uri}/{$id}", $writer);
+    expectDocumented('GET', $one, $shown);
+    expect(itemFields($shown->json('data')))->toBe(OpenApiSpec::dataFields('GET', $one, 200));
+    foreach ([["{$uri}/{$missing}", $writer], ["{$uri}/{$id}", $anonymous], ["{$uri}/{$id}", $stranger]] as [$to, $who]) {
+        expectDocumented('GET', $one, Http::send('GET', $to, $who));
+    }
+
+    $changed = Http::send('PATCH', "{$uri}/{$id}", $writer, ['name' => 'Sprint 1a']);
+    expectDocumented('PATCH', $one, $changed);
+    expect(itemFields($changed->json('data')))->toBe(OpenApiSpec::dataFields('PATCH', $one, 200));
+
+    $started = Http::send('POST', "{$uri}/{$id}/start", $writer);
+    expectDocumented('POST', $start, $started);
+    expect($started->getStatusCode())->toBe(200)->and(itemFields($started->json('data')))->toBe(OpenApiSpec::dataFields('POST', $start, 200));
+    foreach ([["{$uri}/{$next}", $writer], ["{$uri}/{$completed}", $writer], ["{$uri}/{$missing}", $writer], ["{$uri}/{$next}", $anonymous], ["{$uri}/{$next}", $stranger], ["{$old}/{$missing}", $writer]] as [$to, $who]) {
+        expectDocumented('POST', $start, Http::send('POST', "{$to}/start", $who));
+    }
+
+    foreach ([[$completed, $writer, ['name' => 'x']], [$id, $writer, ['start_date' => '2027-01-05']], [$id, $writer, ['end_date' => '2027-01-20']], [$id, $writer, ['end_date' => '2027-01-01']], [$id, $writer, []], [$id, $anonymous, ['name' => 'x']], [$id, $stranger, ['name' => 'x']], [$missing, $writer, ['name' => 'x']]] as [$to, $who, $send]) {
+        expectDocumented('PATCH', $one, Http::send('PATCH', "{$uri}/{$to}", $who, $send));
+    }
+    expectDocumented('PATCH', $one, Http::send('PATCH', "{$old}/{$missing}", $writer, ['name' => 'x']));
+
+    foreach ([["{$uri}/{$id}", $writer], ["{$uri}/{$next}", $anonymous], ["{$uri}/{$next}", $stranger], ["{$uri}/{$missing}", $writer], ["{$old}/{$missing}", $writer]] as [$to, $who]) {
+        expectDocumented('DELETE', $one, Http::send('DELETE', $to, $who));
+    }
+    $deleted = Http::send('DELETE', "{$uri}/{$next}", $writer);
+    expect($deleted->getStatusCode())->toBe(204);
+    expectDocumented('DELETE', $one, $deleted);
+})->group('contract');
+
 it('documents the project workspace that still holds a project as a conflict', function () {
     $tenant = Fx::tenant();
     $owner = ScopeFixtures::person($tenant, null, ['project_workspace.delete' => 'TENANT']);

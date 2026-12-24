@@ -66,6 +66,7 @@ function sweepWorld(): array
             'task' => $otherTask,
             'label' => $otherLabel,
             'column' => Fx::projectColumn($other, $otherProject, 'Sweep'),
+            'sprint' => $otherSprint,
         ],
     ];
 }
@@ -78,7 +79,7 @@ function sweepWorld(): array
  */
 function sweepPlaceholderIds(): array
 {
-    return array_fill_keys(['role', 'department', 'position', 'employee', 'team', 'invitation', 'import', 'user', 'integration-token', 'device-token', 'workspace', 'project', 'task', 'label', 'column'], 'x');
+    return array_fill_keys(['role', 'department', 'position', 'employee', 'team', 'invitation', 'import', 'user', 'integration-token', 'device-token', 'workspace', 'project', 'task', 'label', 'column', 'sprint'], 'x');
 }
 
 /**
@@ -146,6 +147,12 @@ function sweepCases(array $ids): array
         'PUT api/v1/projects/{project}/columns/order' => ["/api/v1/projects/{$ids['project']}/columns/order", ['column_ids' => ['0198a1c2-0000-7000-8000-0000000000fe']]],
         'PATCH api/v1/projects/{project}/columns/{column}' => ["/api/v1/projects/{$ids['project']}/columns/{$ids['column']}", ['name' => 'Renamed']],
         'DELETE api/v1/projects/{project}/columns/{column}' => ["/api/v1/projects/{$ids['project']}/columns/{$ids['column']}", []],
+        'GET api/v1/projects/{project}/sprints' => ["/api/v1/projects/{$ids['project']}/sprints", []],
+        'POST api/v1/projects/{project}/sprints' => ["/api/v1/projects/{$ids['project']}/sprints", ['name' => 'New', 'start_date' => '2099-01-01', 'end_date' => '2099-01-14']],
+        'GET api/v1/projects/{project}/sprints/{sprint}' => ["/api/v1/projects/{$ids['project']}/sprints/{$ids['sprint']}", []],
+        'PATCH api/v1/projects/{project}/sprints/{sprint}' => ["/api/v1/projects/{$ids['project']}/sprints/{$ids['sprint']}", ['name' => 'Renamed']],
+        'DELETE api/v1/projects/{project}/sprints/{sprint}' => ["/api/v1/projects/{$ids['project']}/sprints/{$ids['sprint']}", []],
+        'POST api/v1/projects/{project}/sprints/{sprint}/start' => ["/api/v1/projects/{$ids['project']}/sprints/{$ids['sprint']}/start", []],
         'GET api/v1/tasks/{task}' => ["/api/v1/tasks/{$ids['task']}", []],
         'PATCH api/v1/tasks/{task}' => ["/api/v1/tasks/{$ids['task']}", ['title' => 'Renamed']],
         'DELETE api/v1/tasks/{task}' => ["/api/v1/tasks/{$ids['task']}", []],
