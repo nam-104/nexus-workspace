@@ -1187,6 +1187,7 @@ function attackTaskState(): array
 {
     return [
         'tasks' => Fx::db()->table('tasks')->orderBy('id')->get()->toJson(),
+        'project_columns' => Fx::db()->table('project_columns')->orderBy('id')->get()->toJson(),
         'project_labels' => Fx::db()->table('project_labels')->orderBy('id')->get()->toJson(),
         'task_labels' => Fx::db()->table('task_labels')->orderBy('task_id')->orderBy('label_id')->get()->toJson(),
         'numbers' => Fx::db()->table('projects')->orderBy('id')->get(['id', 'next_task_number'])->toJson(),
@@ -1320,4 +1321,133 @@ it('treats SQL in the fields, the filters and the address of a task and a label 
         attack('POST', '/api/v1/tasks', $world['headers'], $body + ['project_id' => $project, 'title' => 'X'])->assertUnprocessable();
     }
     expect(Fx::db()->table('tasks')->count())->toBe(1);
+})->group('sec');
+
+// --- The Kanban board (task P3-04, step 4.4) ----------------------------------------------------------------------
+
+it('does not let a forged tenant header reach a column or a card of another tenant, for a read or a write', function () {
+    $world = attackWorld();
+    $project = Fx::project($world['b'], Fx::workspace($world['b'], 'THEIRS'), 'THEIRS', 'ACTIVE');
+    $task = Fx::task($world['b'], $project, ['title' => ATTACK_SECRET]);
+    $column = Fx::projectColumn($world['b'], $project, ATTACK_SECRET);
+    $forged = ['Authorization' => $world['headers']['Authorization'], 'X-Tenant-ID' => $world['b']];
+    $before = attackTaskState();
+
+    foreach ([
+        ['GET', "/api/v1/projects/{$project}/columns", []],
+        ['POST', "/api/v1/projects/{$project}/columns", ['name' => 'planted', 'status' => 'TODO']],
+        ['PUT', "/api/v1/projects/{$project}/columns/order", ['column_ids' => [$column]]],
+        ['PATCH', "/api/v1/projects/{$project}/columns/{$column}", ['name' => 'hijacked']],
+        ['DELETE', "/api/v1/projects/{$project}/columns/{$column}", []],
+        ['POST', "/api/v1/tasks/{$task}/move", ['column_id' => $column, 'after_task_id' => null, 'board_version' => 1]],
+    ] as [$method, $uri, $body]) {
+        $response = attack($method, $uri, $forged, $body)->assertForbidden()->assertJsonPath('error.code', 'not_a_member');
+        expect((string) json_encode($response->json()))->not->toContain(ATTACK_SECRET);
+    }
+
+    expect(attackTaskState())->toBe($before);
+})->group('sec', 'tenant');
+
+it('does not take a column or a card of another tenant for a move, an order or a deletion', function () {
+    $world = attackWorld();
+    $mine = Fx::project($world['a'], Fx::workspace($world['a'], 'MINE'), 'MINE', 'ACTIVE');
+    $task = Fx::task($world['a'], $mine);
+    $spare = Fx::projectColumn($world['a'], $mine, 'spare');
+    $theirs = Fx::project($world['b'], Fx::workspace($world['b'], 'THEIRS'), 'THEIRS', 'ACTIVE');
+    $theirTask = Fx::task($world['b'], $theirs);
+    $theirColumn = (string) Fx::columnOf($theirs, 'TODO');
+    $ids = Fx::db()->table('project_columns')->where('project_id', $mine)->orderBy('position')->pluck('id')->all();
+    $before = attackTaskState();
+    $move = fn (array $body) => attack('POST', "/api/v1/tasks/{$task}/move", $world['headers'], $body + ['column_id' => $spare, 'after_task_id' => null, 'board_version' => 1]);
+
+    $move(['column_id' => $theirColumn])->assertUnprocessable()->assertJsonPath('error.code', 'task_column_invalid');
+    $move(['after_task_id' => $theirTask])->assertUnprocessable()->assertJsonPath('error.code', 'task_anchor_invalid');
+    attack('PUT', "/api/v1/projects/{$mine}/columns/order", $world['headers'], ['column_ids' => [$theirColumn, ...array_slice($ids, 1)]])->assertConflict()->assertJsonPath('error.code', 'project_columns_changed');
+    attack('DELETE', "/api/v1/projects/{$mine}/columns/{$spare}?target_column_id={$theirColumn}", $world['headers'])->assertUnprocessable()->assertJsonPath('error.code', 'project_column_target_invalid');
+    attack('PATCH', "/api/v1/projects/{$mine}/columns/{$theirColumn}", $world['headers'], ['name' => 'x'])->assertNotFound();
+    attack('GET', "/api/v1/tasks?filter[column_id]={$theirColumn}", $world['headers'])->assertOk()->assertJsonPath('meta.total', 0);
+
+    expect(attackTaskState())->toBe($before);
+})->group('sec', 'tenant');
+
+it('does not let a client set the tenant, the project, the id or the place of a column or a task by hand', function () {
+    $world = attackWorld();
+    $project = Fx::project($world['a'], Fx::workspace($world['a'], 'MINE'), 'MINE', 'ACTIVE');
+    $other = Fx::project($world['a'], Fx::workspace($world['a'], 'OTHER'), 'OTHER', 'ACTIVE');
+    $id = (string) Str::uuid();
+    $todo = Fx::columnOf($project, 'TODO');
+    $smuggled = ['id' => $id, 'tenant_id' => $world['b'], 'project_id' => $other];
+
+    $column = (string) attack('POST', "/api/v1/projects/{$project}/columns", $world['headers'], ['name' => 'Released', 'status' => 'DONE', 'position' => 1] + $smuggled)->assertCreated()->json('data.id');
+    attack('PATCH', "/api/v1/projects/{$project}/columns/{$column}", $world['headers'], ['name' => 'Shipped'] + $smuggled)->assertOk();
+    $row = Fx::db()->table('project_columns')->where('id', $column)->sole();
+    expect([$column !== $id, $row->tenant_id, $row->project_id, $row->name, $row->position])->toBe([true, $world['a'], $project, 'Shipped', 6]);
+
+    $place = ['column_id' => $column, 'position' => 7, 'board_version' => 50];
+    $task = (string) attack('POST', '/api/v1/tasks', $world['headers'], ['project_id' => $project, 'title' => 'Sneaky'] + $place)->assertCreated()->json('data.id');
+    attack('PATCH', "/api/v1/tasks/{$task}", $world['headers'], ['title' => 'Renamed'] + $place)->assertOk();
+    $row = Fx::db()->table('tasks')->where('id', $task)->sole();
+    expect([$row->column_id, $row->status, $row->position, $row->board_version, $row->title])->toBe([$todo, 'TODO', 1024, 1, 'Renamed']);
+
+    // A move takes the place it is told and nothing else.
+    attack('POST', "/api/v1/tasks/{$task}/move", $world['headers'], ['column_id' => $column, 'after_task_id' => null, 'board_version' => 1, 'position' => 7, 'status' => 'CANCELLED', 'title' => 'Hijacked'] + $smuggled)->assertOk();
+    $row = Fx::db()->table('tasks')->where('id', $task)->sole();
+    expect([$row->tenant_id, $row->project_id, $row->column_id, $row->status, $row->position, $row->title])->toBe([$world['a'], $project, $column, 'DONE', 1024, 'Renamed']);
+})->group('sec', 'tenant');
+
+it('does not let someone below their role change columns or move cards, whatever scope of task.* below TENANT they hold', function (string $who, string $scope) {
+    $a = Fx::tenant();
+    $climber = ScopeFixtures::person($a, null, ['task.view' => $scope, 'task.update' => $scope, 'project.view' => 'PARTICIPANT', 'project.update' => 'PARTICIPANT']);
+    $headers = ['Authorization' => 'Bearer '.ScopeFixtures::token($climber), 'X-Tenant-ID' => $a];
+    $tu = attackTenantUser($a, (string) $climber->id);
+    $workspace = Fx::workspace($a, 'WS');
+    $project = Fx::project($a, $workspace, 'TARGET', 'ACTIVE');
+    if ($who !== 'outsider' && $who !== 'workspace MEMBER') {
+        Fx::projectMember($a, $project, $tu, $who === 'project VIEWER' ? 'VIEWER' : 'MEMBER');
+    }
+    if ($who === 'workspace MEMBER') {
+        Fx::workspaceMember($a, $workspace, $tu, 'MEMBER');
+    }
+    // Even a task made by them and given to them, from the time they had a role.
+    $task = Fx::task($a, $project, ['created_by' => (string) $climber->id, 'assignee_tenant_user_id' => $tu]);
+    $spare = Fx::projectColumn($a, $project, 'spare');
+    $columns = "/api/v1/projects/{$project}/columns";
+    $before = attackTaskState();
+
+    attack('POST', $columns, $headers, ['name' => 'x', 'status' => 'TODO'])->assertForbidden();
+    attack('PUT', "{$columns}/order", $headers, ['column_ids' => Fx::db()->table('project_columns')->where('project_id', $project)->pluck('id')->all()])->assertForbidden();
+    attack('PATCH', "{$columns}/{$spare}", $headers, ['name' => 'x'])->assertForbidden();
+    attack('DELETE', "{$columns}/{$spare}", $headers)->assertForbidden();
+    // A MEMBER of the project may move cards, but not change the board.
+    if ($who !== 'project MEMBER') {
+        attack('POST', "/api/v1/tasks/{$task}/move", $headers, ['column_id' => $spare, 'after_task_id' => null, 'board_version' => 1])->assertForbidden();
+    }
+
+    expect(attackTaskState())->toBe($before);
+})->with(['project MEMBER', 'project VIEWER', 'workspace MEMBER', 'outsider'])->with(['OWN', 'PARTICIPANT'])->group('sec', 'scope');
+
+it('treats SQL in the names, the ids and the filters of the board as plain text', function () {
+    $world = attackWorld();
+    $project = Fx::project($world['a'], Fx::workspace($world['a'], 'MINE'), 'MINE', 'ACTIVE');
+    $task = Fx::task($world['a'], $project);
+    $columns = "/api/v1/projects/{$project}/columns";
+    $sql = "x'); DROP TABLE tasks;--";
+    $or = "' OR '1'='1";
+
+    $column = attack('POST', $columns, $world['headers'], ['name' => $sql, 'status' => 'DONE'])->assertCreated();
+    expect($column->json('data.name'))->toBe($sql);
+    $before = attackTaskState();
+
+    // The ids of an order reach the database as one array literal: nothing but ids may get that far.
+    foreach (['{'.$or.'}', "0198a1c2-0000-7000-8000-000000000001,{$or}", '}'] as $id) {
+        attack('PUT', "{$columns}/order", $world['headers'], ['column_ids' => [$id]])->assertUnprocessable();
+    }
+    attack('PATCH', "{$columns}/".urlencode($or), $world['headers'], ['name' => 'x'])->assertNotFound();
+    attack('DELETE', "{$columns}/{$column->json('data.id')}?target_column_id=".urlencode($or), $world['headers'])->assertUnprocessable();
+    attack('GET', "{$columns}?sort=".urlencode('position; DROP TABLE tasks'), $world['headers'])->assertUnprocessable();
+    attack('GET', '/api/v1/tasks?filter[column_id]='.urlencode($or), $world['headers'])->assertUnprocessable();
+    foreach (['column_id' => $or, 'after_task_id' => $or, 'board_version' => '1 OR 1=1'] as $field => $value) {
+        attack('POST', "/api/v1/tasks/{$task}/move", $world['headers'], [$field => $value] + ['column_id' => $column->json('data.id'), 'after_task_id' => null, 'board_version' => 1])->assertUnprocessable();
+    }
+    expect(attackTaskState())->toBe($before);
 })->group('sec');

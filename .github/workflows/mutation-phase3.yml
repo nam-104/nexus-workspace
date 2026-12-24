@@ -1,8 +1,8 @@
 name: Mutation tests (Phase 3)
 
 # Infection on the new code of Phase 3, one suite per run:
-#   tasks         tasks and labels: the use cases, the scope and role checks, the filters, the readers
-#                 (infection.tasks.json5, P3-03)
+#   tasks         tasks, labels and the Kanban board: the use cases, the scope and role checks, the filters, the readers
+#                 (infection.tasks.json5, P3-03 and P3-04)
 # The authorization layer stays with mutation.yml and app/Shared with mutation-shared.yml; Phase 2 is in
 # mutation-phase2.yml. Like them this job is slow, so it runs by hand only (there is no push trigger, so editing this file
 # never starts it). MIN_MSI is the floor of the mutation score: 70 (docs/plan/00-nguyen-tac-va-kiem-thu.md); the score of

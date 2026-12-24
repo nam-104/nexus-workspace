@@ -1,7 +1,7 @@
 {
     "$schema": "vendor/infection/infection/resources/schema.json",
-    // The tasks of Phase 3 (P3-03), for the mutation job (.github/workflows/mutation-phase3.yml, suite "tasks"): the use
-    // cases of tasks and labels, what the scope and the role allow on a task, the filters of the list, and the services
+    // The tasks of Phase 3 and the Kanban board (P3-03, P3-04), for the mutation job (.github/workflows/mutation-phase3.yml, suite "tasks"): the use
+    // cases of tasks, labels and columns, what the scope and the role allow on a task, the filters of the list, and the services
     // that read tasks and answer who is in a project or a workspace (for the PARTICIPANT and OWN scopes).
     // The scope evaluator itself is in the authorization layer (infection.authorization.json5).
     // No --group option: Infection picks the tests by coverage.
@@ -9,6 +9,7 @@
         "directories": [
             "app/Modules/Project/Application/Tasks",
             "app/Modules/Project/Application/Labels",
+            "app/Modules/Project/Application/Columns",
             "app/Modules/Project/Infrastructure/Services"
         ]
     },

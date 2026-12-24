@@ -9,7 +9,7 @@ Mục tiêu: workspace, project, task, Kanban, sprint, thảo luận, activity l
 | P3-01 | Workspace và thành viên (scope `PARTICIPANT`) | Gate P2 | Xong | [bằng chứng](../evidence/P3-01/index.md) (vào `main` 22/12/2026, CI run 50960315464 xanh) |
 | P3-02 | Project | P3-01 | Xong | [bằng chứng](../evidence/P3-02/index.md) (vào `main` 22/12/2026, CI run 51021450538 xanh) |
 | P3-03 | Task | P3-02 | Xong local, chờ CI | [bằng chứng](../evidence/P3-03/index.md) |
-| P3-04 | API Kanban (cột, sắp xếp, di chuyển) | P3-03 | Đang làm | |
+| P3-04 | API Kanban (cột, sắp xếp, di chuyển) | P3-03 | Xong local, chờ CI | [bằng chứng](../evidence/P3-04/index.md) |
 | P3-05 | Sprint | P3-03 | Chưa làm | |
 | P3-06 | Thảo luận và bình luận | P3-03 | Chưa làm | |
 | P3-07 | Activity log | P3-03, P3-06 | Chưa làm | |
@@ -48,12 +48,13 @@ Mục tiêu: workspace, project, task, Kanban, sprint, thảo luận, activity l
 - **Xong khi:** Infection cho phần lọc quyền ≥ 70%.
 - **Tình trạng (24/12/2026):** mọi bước làm xong và đạt trên máy local; còn chờ CI và Infection (`mutation-phase3.yml`, suite `tasks`, chạy được sau khi vào `main`). Luật đã chốt với user, giới hạn và bảng làm hỏng có chủ đích ở [bằng chứng](../evidence/P3-03/index.md).
 
-### P3-04 · API Kanban (cột, sắp xếp, di chuyển) — `Đang làm`
+### P3-04 · API Kanban (cột, sắp xếp, di chuyển) — `Xong local, chờ CI`
 - **Phụ thuộc:** P3-03.
 - **Việc làm:** cột/trạng thái tuỳ chỉnh theo project; thứ tự task (**chốt dùng số nguyên thưa**: `position` cách nhau 1024, chèn vào giữa lấy trung bình, khi hết khoảng trống thì đánh số lại cả cột trong một transaction có khoá; không dùng số thực vì sai số, không dùng chuỗi phân số vì khó sắp xếp và kiểm thử); API di chuyển task giữa cột và đổi thứ tự; chống ghi đè khi hai người di chuyển cùng lúc (khoá lạc quan).
 - **Kiểm tra task:** di chuyển trong cột và giữa cột; thứ tự ổn định sau nhiều lần di chuyển; hai yêu cầu đồng thời không làm mất hay trùng thứ tự; di chuyển vào cột của project khác bị từ chối; xoá cột có task xử lý rõ.
 - **Kiểm tra chéo:** `tenant` và `scope` (không di chuyển task ngoài scope); activity log (P3-07) sẽ ghi các thao tác này nên giữ điểm móc sự kiện.
 - **Xong khi:** test đồng thời xanh lặp lại nhiều lần không flaky.
+- **Tình trạng (24/12/2026):** mọi bước làm xong và đạt trên máy local, test đồng thời xanh 20/20 lần lặp; còn chờ CI. Luật đã chốt với user, giới hạn và điều P3-07, P3-12 cần biết ở [bằng chứng](../evidence/P3-04/index.md).
 
 ### P3-05 · Sprint — `Chưa làm`
 - **Phụ thuộc:** P3-03.
