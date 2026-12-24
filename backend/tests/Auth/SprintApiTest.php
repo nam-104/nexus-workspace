@@ -8,7 +8,7 @@ use Tests\Support\Http;
 use Tests\Support\SchemaFixtures as Fx;
 use Tests\Support\ScopeFixtures;
 
-// Task P3-05, step 5.2: /projects/{project}/sprints (list, create, show, change, start, delete). Every case runs through
+// Task P3-05, steps 5.2 and 5.3: /projects/{project}/sprints (list, create, show, change, start, complete, delete). Every case runs through
 // the HTTP API.
 
 const SPRINT_MISSING = '0198a1c2-0000-7000-8000-0000000000fd';
@@ -116,6 +116,7 @@ it('lets the MANAGER, the OWNER of the workspace and TENANT change sprints, and 
     $call('POST', sprintUri($project), ['name' => 'new', 'start_date' => '2028-01-01', 'end_date' => '2028-01-14'])->assertStatus($allowed ? 201 : 403);
     $call('PATCH', sprintUri($project, $first), ['name' => 'renamed'])->assertStatus($allowed ? 200 : 403);
     $call('POST', sprintUri($project, $first).'/start')->assertStatus($allowed ? 200 : 403);
+    $call('POST', sprintUri($project, $first).'/complete', ['target_sprint_id' => null])->assertStatus($allowed ? 200 : 403);
     $call('DELETE', sprintUri($project, $second))->assertStatus($allowed ? 204 : 403);
 
     expect(sprintRows() === $before)->toBe(! $allowed);
@@ -248,6 +249,65 @@ it('starts a planned sprint, one in a project at a time', function () {
     expect(sprintRows())->toBe($before);
 })->group('auth');
 
+it('completes the running sprint and moves only its live tasks still to do', function (bool $toSprint) {
+    $world = sprintWorld();
+    [$tenant, $project] = [$world['tenant'], $world['p']['P']];
+    $sprint = Fx::sprint($tenant, $project, null, null, 'ACTIVE');
+    $next = Fx::sprint($tenant, $project);
+    $old = ['updated_at' => '2026-01-01 00:00:00+00'];
+    $tasks = [];
+    foreach (['TODO', 'IN_PROGRESS', 'IN_REVIEW', 'DONE', 'CANCELLED'] as $status) {
+        $tasks[$status] = Fx::task($tenant, $project, ['sprint_id' => $sprint, 'status' => $status, ...$old]);
+    }
+    $tasks['deleted'] = Fx::task($tenant, $project, ['sprint_id' => $sprint, 'deleted_at' => now(), ...$old]);
+    $tasks['backlog'] = Fx::task($tenant, $project, $old);
+    $tasks['next'] = Fx::task($tenant, $project, ['sprint_id' => $next, ...$old]);
+    $rows = fn () => Fx::db()->table('tasks')->where('project_id', $project)->get()->keyBy('id');
+    $before = $rows();
+    $target = $toSprint ? $next : null;
+
+    $completed = sprintCall($world['tokens']['mgr'], $tenant, 'POST', sprintUri($project, $sprint).'/complete', ['target_sprint_id' => $target])
+        ->assertOk()->assertJsonPath('data.status', 'COMPLETED');
+
+    expect(abs(now()->diffInSeconds((string) $completed->json('data.completed_at'))))->toBeLessThan(60);
+    foreach ($tasks as $name => $id) {
+        $moved = in_array($name, ['TODO', 'IN_PROGRESS', 'IN_REVIEW'], true);
+        [$was, $is] = [$before[$id], $rows()[$id]];
+        expect($is->sprint_id)->toBe($moved ? $target : $was->sprint_id, $name)
+            ->and($is->updated_at !== $was->updated_at)->toBe($moved, $name)
+            ->and([$is->status, $is->column_id, $is->position, $is->board_version])->toBe([$was->status, $was->column_id, $was->position, $was->board_version]);
+    }
+    expect(sprintAudit($sprint))->toEqual(['action' => 'sprint.completed', 'old' => ['status' => 'ACTIVE'], 'new' => ['status' => 'COMPLETED', 'task_count' => 3, 'moved_to_sprint_id' => $target]]);
+
+    // The next one can start now.
+    sprintCall($world['tokens']['mgr'], $tenant, 'POST', sprintUri($project, $next).'/start')->assertOk();
+})->with(['to the next sprint' => [true], 'to the backlog' => [false]])->group('auth');
+
+it('refuses to complete a sprint that is not running, or into one that is not planned here', function () {
+    $world = sprintWorld();
+    [$tenant, $project] = [$world['tenant'], $world['p']['P']];
+    $running = Fx::sprint($tenant, $project, null, null, 'ACTIVE');
+    $planned = Fx::sprint($tenant, $project);
+    $completed = Fx::sprint($tenant, $project, null, null, 'COMPLETED');
+    $task = Fx::task($tenant, $project, ['sprint_id' => $running]);
+    $before = sprintRows();
+    $complete = fn (string $sprint, array $body) => sprintCall($world['tokens']['mgr'], $tenant, 'POST', sprintUri($project, $sprint).'/complete', $body);
+
+    foreach ([$planned => 'PLANNED', $completed => 'COMPLETED'] as $sprint => $status) {
+        $complete($sprint, ['target_sprint_id' => null])->assertConflict()->assertJsonPath('error.code', 'sprint_not_active')->assertJsonPath('error.details.status', $status);
+    }
+    foreach ([$running, $completed, Fx::sprint($tenant, $world['p']['Q']), SPRINT_MISSING] as $target) {
+        $complete($running, ['target_sprint_id' => $target])->assertUnprocessable()->assertJsonPath('error.code', 'sprint_target_invalid');
+    }
+    // Where the tasks go is never assumed.
+    foreach ([[], ['target_sprint_id' => 'none']] as $body) {
+        $complete($running, $body)->assertUnprocessable()->assertJsonPath('error.code', 'validation_failed')->assertJsonStructure(['error' => ['details' => ['fields' => ['target_sprint_id']]]]);
+    }
+
+    expect(Fx::db()->table('sprints')->where('project_id', $project)->orderBy('id')->get()->toJson())->toBe($before)
+        ->and(Fx::db()->table('tasks')->where('id', $task)->value('sprint_id'))->toBe($running);
+})->group('auth');
+
 it('deletes a planned sprint only, and puts its tasks back in the backlog, the deleted ones too', function () {
     $world = sprintWorld();
     [$tenant, $project] = [$world['tenant'], $world['p']['P']];
@@ -285,6 +345,7 @@ it('answers 404 for a sprint of another project, and 409 for any change in an ar
     $changes = fn (string $project, string $sprint) => [
         ['PATCH', sprintUri($project, $sprint), ['name' => 'x']],
         ['POST', sprintUri($project, $sprint).'/start', []],
+        ['POST', sprintUri($project, $sprint).'/complete', ['target_sprint_id' => null]],
         ['DELETE', sprintUri($project, $sprint), []],
     ];
 
@@ -299,7 +360,7 @@ it('answers 404 for a sprint of another project, and 409 for any change in an ar
 
 it('locks the project for update before it reads or changes a sprint', function (string $method, string $path, array $body) {
     $world = sprintWorld();
-    $sprint = Fx::sprint($world['tenant'], $world['p']['P']);
+    $sprint = Fx::sprint($world['tenant'], $world['p']['P'], null, null, $path === '/{sprint}/complete' ? 'ACTIVE' : 'PLANNED');
     $log = [];
     DB::listen(function (QueryExecuted $query) use (&$log) {
         $log[] = strtolower($query->sql);
@@ -314,5 +375,6 @@ it('locks the project for update before it reads or changes a sprint', function 
     'create' => ['POST', '', ['name' => 'x', 'start_date' => '2028-01-01', 'end_date' => '2028-01-14']],
     'change' => ['PATCH', '/{sprint}', ['name' => 'x']],
     'start' => ['POST', '/{sprint}/start', []],
+    'complete' => ['POST', '/{sprint}/complete', ['target_sprint_id' => null]],
     'delete' => ['DELETE', '/{sprint}', []],
 ])->group('auth');

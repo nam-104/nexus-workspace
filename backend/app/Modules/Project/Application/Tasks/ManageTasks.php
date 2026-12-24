@@ -5,6 +5,7 @@ namespace App\Modules\Project\Application\Tasks;
 use App\Modules\Project\Domain\ProjectStatus;
 use App\Modules\Project\Infrastructure\Persistence\Models\Project;
 use App\Modules\Project\Infrastructure\Persistence\Models\ProjectLabel;
+use App\Modules\Project\Infrastructure\Persistence\Models\Sprint;
 use App\Modules\Project\Infrastructure\Persistence\Models\Task;
 use App\Modules\Project\Infrastructure\Persistence\Models\TaskLabel;
 use App\Modules\Project\Infrastructure\Services\ProjectBoard;
@@ -34,6 +35,9 @@ use Illuminate\Support\Facades\DB;
  *   there is one level and no cycle.
  * - The labels are given as a whole set, all of the task's project (422 task_label_invalid otherwise); deleting a label
  *   takes the project's lock for update, so none goes away meanwhile.
+ * - The sprint is one of the task's project (422 task_sprint_invalid otherwise) that is not completed (409
+ *   sprint_completed), or none: the backlog. Checked under the project's lock, which starting, completing and deleting a
+ *   sprint wait for. A task may leave a completed sprint. A subtask has a sprint of its own, whatever its parent's.
  * - The status moves freely between the five; the same status writes nothing. The card goes to the end of the first
  *   column of the new status, and a new task to the end of the first TODO column. Deleting is soft, and refused while the
  *   task still has live subtasks (409 task_has_subtasks).
@@ -53,9 +57,9 @@ final class ManageTasks
      * @param  array{title: string, description?: string|null, priority?: string, due_date?: string|null}  $fields
      * @param  list<string>  $labelIds
      */
-    public function create(Project $project, array $fields, ?string $assigneeUserId, string $creatorId, ?string $parentId = null, array $labelIds = []): Task
+    public function create(Project $project, array $fields, ?string $assigneeUserId, string $creatorId, ?string $parentId = null, array $labelIds = [], ?string $sprintId = null): Task
     {
-        $id = DB::transaction(function () use ($project, $fields, $assigneeUserId, $creatorId, $parentId, $labelIds): string {
+        $id = DB::transaction(function () use ($project, $fields, $assigneeUserId, $creatorId, $parentId, $labelIds, $sprintId): string {
             // Read again under the lock: the project may have been deleted or archived while this request waited.
             $project = Project::query()->whereKey($project->id)->lockForUpdate()->first()
                 ?? throw new BusinessException('project_not_found', 'The project does not exist.', 422);
@@ -63,6 +67,7 @@ final class ManageTasks
             $assignee = $this->assigneeMembership($project, $assigneeUserId);
             $this->requireParent($project, $parentId);
             $labels = $this->labels($project, $labelIds);
+            $sprint = $this->sprint($project, $sprintId);
 
             $number = $project->next_task_number;
             // On the base query: taking a number is no change of the project, so its updated_at stays.
@@ -76,6 +81,7 @@ final class ManageTasks
                 ...$this->board->endOf($project->id, 'TODO'),
                 'priority' => $fields['priority'] ?? 'MEDIUM',
                 'assignee_tenant_user_id' => $assignee,
+                'sprint_id' => $sprint?->id,
                 'created_by' => $creatorId,
             ])->save();
             $this->writeLabels($task, [], $labels->modelKeys());
@@ -83,7 +89,7 @@ final class ManageTasks
             $this->audit->record('task.created', 'task', $task->id, newValues: [
                 'project_id' => $project->id, 'code' => $task->code, 'title' => $task->title, 'description' => $task->description,
                 'priority' => $task->priority, 'due_date' => $fields['due_date'] ?? null, 'assignee_id' => $assigneeUserId,
-                'parent_task_id' => $parentId, 'labels' => self::names($labels),
+                'parent_task_id' => $parentId, 'sprint_id' => $sprint?->id, 'sprint' => $sprint?->name, 'labels' => self::names($labels),
             ]);
 
             return $task->id;
@@ -93,10 +99,10 @@ final class ManageTasks
     }
 
     /**
-     * Changes the fields given (title, description, priority, due_date, assignee_id, label_ids); the others stay. The audit
-     * entry names the labels, as a label can be deleted later.
+     * Changes the fields given (title, description, priority, due_date, assignee_id, sprint_id, label_ids); the others stay.
+     * The audit entry names the labels and the sprints, as both can be deleted later.
      *
-     * @param  array{title?: string, description?: string|null, priority?: string, due_date?: string|null, assignee_id?: string|null, label_ids?: list<string>}  $changes
+     * @param  array{title?: string, description?: string|null, priority?: string, due_date?: string|null, assignee_id?: string|null, sprint_id?: string|null, label_ids?: list<string>}  $changes
      */
     public function update(Task $task, array $changes): Task
     {
@@ -106,7 +112,10 @@ final class ManageTasks
 
             $old = [];
             $new = [];
-            foreach (['title', 'description', 'priority', 'due_date', 'assignee_id'] as $field) {
+            if (isset($changes['sprint_id'])) {
+                $changes['sprint_id'] = strtolower($changes['sprint_id']);
+            }
+            foreach (['title', 'description', 'priority', 'due_date', 'assignee_id', 'sprint_id'] as $field) {
                 if (! array_key_exists($field, $changes)) {
                     continue;
                 }
@@ -126,7 +135,12 @@ final class ManageTasks
                 return;
             }
 
-            $write = array_diff_key($new, ['assignee_id' => true, 'labels' => true]);
+            if (array_key_exists('sprint_id', $new)) {
+                $old['sprint'] = $current->sprint_id === null ? null : Sprint::query()->whereKey($current->sprint_id)->value('name');
+                $new['sprint'] = $this->sprint($project, $new['sprint_id'])?->name;
+            }
+
+            $write = array_diff_key($new, ['assignee_id' => true, 'sprint' => true, 'labels' => true]);
             if (array_key_exists('assignee_id', $new)) {
                 $write['assignee_tenant_user_id'] = $this->assigneeMembership($project, $new['assignee_id']);
             }
@@ -214,6 +228,21 @@ final class ManageTasks
     public static function parentInvalid(): BusinessException
     {
         return new BusinessException('task_parent_invalid', 'A subtask needs a parent task of the same project that is not a subtask itself.', 422);
+    }
+
+    /** The sprint of the project to put a task in (null: the backlog). */
+    private function sprint(Project $project, ?string $id): ?Sprint
+    {
+        if ($id === null) {
+            return null;
+        }
+        $sprint = Sprint::query()->where('project_id', $project->id)->whereKey($id)->first()
+            ?? throw new BusinessException('task_sprint_invalid', 'A task can only be in a sprint of its own project.', 422);
+        if ($sprint->status === Sprint::COMPLETED) {
+            throw new BusinessException('sprint_completed', 'This sprint is completed and takes no more tasks.', 409);
+        }
+
+        return $sprint;
     }
 
     /**

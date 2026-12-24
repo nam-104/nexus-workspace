@@ -6,6 +6,7 @@ use App\Modules\Project\Application\Projects\ProjectAccess;
 use App\Modules\Project\Application\Sprints\ManageSprints;
 use App\Modules\Project\Infrastructure\Persistence\Models\Project;
 use App\Modules\Project\Infrastructure\Persistence\Models\Sprint;
+use App\Modules\Project\Presentation\Http\Requests\CompleteSprintRequest;
 use App\Modules\Project\Presentation\Http\Requests\StoreSprintRequest;
 use App\Modules\Project\Presentation\Http\Requests\UpdateSprintRequest;
 use App\Modules\Project\Presentation\Http\Resources\SprintResource;
@@ -149,6 +150,31 @@ class SprintController
         $access->forChange($request, 'project.update', $project);
 
         return (new SprintResource($sprints->start($project, $sprint)))->response();
+    }
+
+    /**
+     * Complete a sprint
+     *
+     * Only the running one, on any day. Its tasks still to do go to `target_sprint_id`, a `PLANNED` sprint of the project, or
+     * to the backlog when that is null; the ones `DONE` or `CANCELLED` stay in it. No task changes its place on the board.
+     *
+     * @urlParam project string required The project id. Example: 0198a1c2-0000-7000-8000-000000000070
+     * @urlParam sprint string required The sprint id. Example: 0198a1c2-0000-7000-8000-0000000000b0
+     *
+     * @response 200 {"data": {"id": "0198a1c2-0000-7000-8000-0000000000b0", "project_id": "0198a1c2-0000-7000-8000-000000000070", "name": "Sprint 12", "goal": "People sign in with a passkey.", "start_date": "2027-01-04", "end_date": "2027-01-17", "status": "COMPLETED", "started_at": "2027-01-04T02:00:00+00:00", "completed_at": "2027-01-15T09:00:00+00:00", "created_at": "2026-12-24T00:00:00+00:00", "updated_at": "2027-01-15T09:00:00+00:00"}}
+     * @response 401 {"error": {"code": "unauthenticated", "message": "Authentication is required."}}
+     * @response 403 {"error": {"code": "forbidden", "message": "This action is not permitted."}}
+     * @response 404 {"error": {"code": "not_found", "message": "The resource was not found."}}
+     * @response 409 {"error": {"code": "project_archived", "message": "This project is archived. Restore it first."}}
+     * @response 409 {"error": {"code": "sprint_not_active", "message": "Only a running sprint can be completed.", "details": {"status": "PLANNED"}}}
+     * @response 422 {"error": {"code": "sprint_target_invalid", "message": "The tasks can only go to a planned sprint of this project."}}
+     * @response 422 {"error": {"code": "validation_failed", "message": "The given data was invalid.", "details": {"fields": {"target_sprint_id": ["The target sprint id field must be present."]}}}}
+     */
+    public function complete(CompleteSprintRequest $request, Project $project, string $sprint, ProjectAccess $access, ManageSprints $sprints): JsonResponse
+    {
+        $access->forChange($request, 'project.update', $project);
+
+        return (new SprintResource($sprints->complete($project, $sprint, $request->targetId())))->response();
     }
 
     /**

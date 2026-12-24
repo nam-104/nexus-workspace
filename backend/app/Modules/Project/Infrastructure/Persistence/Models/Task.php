@@ -48,6 +48,9 @@ class Task extends Model implements ScopedRecord
 
     public const STATUSES = ['TODO', 'IN_PROGRESS', 'IN_REVIEW', 'DONE', 'CANCELLED'];
 
+    /** The statuses of a task that is no work any more: done, or dropped. */
+    public const FINISHED = ['DONE', 'CANCELLED'];
+
     public const PRIORITIES = ['LOW', 'MEDIUM', 'HIGH', 'URGENT'];
 
     /** The most labels one task takes. */

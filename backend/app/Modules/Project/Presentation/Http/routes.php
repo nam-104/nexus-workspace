@@ -55,10 +55,11 @@ Route::middleware(['auth:sanctum', 'human', 'tenant'])->prefix('projects')->grou
     Route::patch('{project}/sprints/{sprint}', [SprintController::class, 'update'])->middleware('permission:project.update')->whereUuid(['project', 'sprint']);
     Route::delete('{project}/sprints/{sprint}', [SprintController::class, 'destroy'])->middleware('permission:project.update')->whereUuid(['project', 'sprint']);
     Route::post('{project}/sprints/{sprint}/start', [SprintController::class, 'start'])->middleware('permission:project.update')->whereUuid(['project', 'sprint']);
+    Route::post('{project}/sprints/{sprint}/complete', [SprintController::class, 'complete'])->middleware('permission:project.update')->whereUuid(['project', 'sprint']);
 });
 
 // Tasks of the tenant named by X-Tenant-ID, in one flat list whatever their project: people only; the task.* scope and
-// the role in the project decide which ones. The status, the place on the board, the assignee and the labels change the task: task.update.
+// the role in the project decide which ones. The status, the place on the board, the sprint, the assignee and the labels change the task: task.update.
 Route::middleware(['auth:sanctum', 'human', 'tenant'])->prefix('tasks')->group(function () {
     Route::get('/', [TaskController::class, 'index'])->middleware('permission:task.view');
     Route::post('/', [TaskController::class, 'store'])->middleware('permission:task.create');

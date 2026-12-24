@@ -32,6 +32,7 @@ class TaskResource extends JsonResource
             'title' => $task->title,
             'description' => $task->description,
             'status' => $task->status,
+            'sprint_id' => $task->sprint_id,
             'column_id' => $task->column_id,
             'position' => $task->position,
             'board_version' => $task->board_version,

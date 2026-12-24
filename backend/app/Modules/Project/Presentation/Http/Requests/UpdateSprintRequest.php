@@ -59,7 +59,7 @@ class UpdateSprintRequest extends FormRequest
             'goal' => ['description' => 'New goal, or null to clear it.', 'example' => null],
             'start_date' => ['description' => 'New first day (YYYY-MM-DD). Not once the sprint has started.', 'example' => '2027-01-05'],
             'end_date' => ['description' => 'New last day (YYYY-MM-DD), included.', 'example' => '2027-01-18'],
-            'status' => ['description' => 'Not accepted: use POST /projects/{project}/sprints/{sprint}/start.', 'example' => 'No-example'],
+            'status' => ['description' => 'Not accepted: use /start and /complete.', 'example' => 'No-example'],
         ];
     }
 }

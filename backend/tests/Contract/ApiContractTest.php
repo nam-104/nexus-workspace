@@ -1232,6 +1232,11 @@ it('answers the task endpoints as documented', function () {
     expectDocumented('POST', $base, Http::send('POST', $base, $writer, ['project_id' => $project, 'title' => 'X', 'label_ids' => [$missing]]));
     expectDocumented('POST', $base, Http::send('POST', $base, $writer, ['project_id' => $project]));
     $id = (string) $created->json('data.id');
+    $closed = Fx::sprint($tenant, $project, null, null, 'COMPLETED');
+    foreach ([$missing, $closed] as $sprint) {
+        expectDocumented('POST', $base, Http::send('POST', $base, $writer, ['project_id' => $project, 'title' => 'X', 'sprint_id' => $sprint]));
+        expectDocumented('PATCH', $one, Http::send('PATCH', "{$base}/{$id}", $writer, ['sprint_id' => $sprint]));
+    }
 
     // GET /tasks
     $listed = Http::send('GET', $base.'?filter[q]=passkey', $writer);
@@ -1467,6 +1472,14 @@ it('answers the sprint endpoints as documented', function () {
         expectDocumented('PATCH', $one, Http::send('PATCH', "{$uri}/{$to}", $who, $send));
     }
     expectDocumented('PATCH', $one, Http::send('PATCH', "{$old}/{$missing}", $writer, ['name' => 'x']));
+
+    $complete = $one.'/complete';
+    foreach ([[$uri, $next, $writer, null], [$uri, $id, $writer, $missing], [$uri, $id, $writer, 'x'], [$uri, $missing, $writer, null], [$uri, $id, $anonymous, null], [$uri, $id, $stranger, null], [$old, $missing, $writer, null]] as [$to, $which, $who, $target]) {
+        expectDocumented('POST', $complete, Http::send('POST', "{$to}/{$which}/complete", $who, ['target_sprint_id' => $target]));
+    }
+    $ended = Http::send('POST', "{$uri}/{$id}/complete", $writer, ['target_sprint_id' => $next]);
+    expectDocumented('POST', $complete, $ended);
+    expect($ended->getStatusCode())->toBe(200)->and(itemFields($ended->json('data')))->toBe(OpenApiSpec::dataFields('POST', $complete, 200));
 
     foreach ([["{$uri}/{$id}", $writer], ["{$uri}/{$next}", $anonymous], ["{$uri}/{$next}", $stranger], ["{$uri}/{$missing}", $writer], ["{$old}/{$missing}", $writer]] as [$to, $who]) {
         expectDocumented('DELETE', $one, Http::send('DELETE', $to, $who));

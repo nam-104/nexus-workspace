@@ -129,7 +129,7 @@ it('creates a TODO task with the next number and code of its project, the creato
     ])->assertCreated();
     $id = (string) $response->json('data.id');
 
-    expect(array_keys($response->json('data')))->toBe(['id', 'project_id', 'parent_task_id', 'number', 'code', 'title', 'description', 'status', 'column_id', 'position', 'board_version', 'priority', 'due_date', 'assignee_id', 'labels', 'created_by', 'created_at', 'updated_at'])
+    expect(array_keys($response->json('data')))->toBe(['id', 'project_id', 'parent_task_id', 'number', 'code', 'title', 'description', 'status', 'sprint_id', 'column_id', 'position', 'board_version', 'priority', 'due_date', 'assignee_id', 'labels', 'created_by', 'created_at', 'updated_at'])
         ->and($response->json('data.number'))->toBe(5)
         ->and($response->json('data.code'))->toBe('P-5')
         ->and($response->json('data.status'))->toBe('TODO')
@@ -145,7 +145,7 @@ it('creates a TODO task with the next number and code of its project, the creato
         ->and(json_decode($audit->new_values, true))->toEqual([
             'project_id' => $world['p']['P'], 'code' => 'P-5', 'title' => 'Ship it', 'description' => 'Soon', 'priority' => 'HIGH',
             'due_date' => '2027-01-15', 'assignee_id' => $world['people']['mem']['user'],
-            'parent_task_id' => null, 'labels' => [],
+            'parent_task_id' => null, 'sprint_id' => null, 'sprint' => null, 'labels' => [],
         ]);
 
     $second = tskCall($mgr['token'], $world['tenant'], 'POST', TSK_URI, ['project_id' => $world['p']['P'], 'title' => 'Next'])->assertCreated();

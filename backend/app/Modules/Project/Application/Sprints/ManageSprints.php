@@ -24,6 +24,9 @@ use Illuminate\Support\Facades\DB;
  *   project runs at a time (409 sprint_already_active). Starting is up to people: the days do not have to have come.
  * - The first day of a running sprint is settled (409 sprint_start_date_locked), a completed sprint is read-only (409
  *   sprint_completed).
+ * - Completing the running sprint (409 sprint_not_active otherwise) moves its tasks still to do to a PLANNED sprint of the
+ *   project (422 sprint_target_invalid otherwise) or to the backlog; those DONE or CANCELLED stay, and so do deleted ones.
+ *   Neither the board nor the status of a task changes. One audit entry names the target and counts the tasks moved.
  * - Deleting a sprint puts its tasks back in the backlog, the deleted ones too (the foreign key clears sprint_id).
  */
 final class ManageSprints
@@ -94,6 +97,32 @@ final class ManageSprints
 
             $sprint->forceFill(['status' => Sprint::ACTIVE, 'started_at' => now()])->save();
             $this->audit->record('sprint.started', 'sprint', $sprint->id, ['status' => Sprint::PLANNED], ['status' => Sprint::ACTIVE]);
+
+            return $sprint->refresh();
+        });
+    }
+
+    /** @param  string|null  $targetId  the sprint that takes the tasks still to do, null for the backlog */
+    public function complete(Project $project, string $sprintId, ?string $targetId): Sprint
+    {
+        return DB::transaction(function () use ($project, $sprintId, $targetId): Sprint {
+            $project = $this->lock($project);
+            $sprint = $this->find($project, $sprintId);
+            if ($sprint->status !== Sprint::ACTIVE) {
+                throw new BusinessException('sprint_not_active', 'Only a running sprint can be completed.', 409, ['status' => $sprint->status]);
+            }
+            $target = $targetId === null ? null : Sprint::query()->where('project_id', $project->id)->where('status', Sprint::PLANNED)->whereKey($targetId)->first()
+                ?? throw new BusinessException('sprint_target_invalid', 'The tasks can only go to a planned sprint of this project.', 422);
+
+            $moved = Task::query()
+                ->where('project_id', $project->id)
+                ->where('sprint_id', $sprint->id)
+                ->whereNotIn('status', Task::FINISHED)
+                ->update(['sprint_id' => $target?->id]);
+            $sprint->forceFill(['status' => Sprint::COMPLETED, 'completed_at' => now()])->save();
+            $this->audit->record('sprint.completed', 'sprint', $sprint->id, ['status' => Sprint::ACTIVE], [
+                'status' => Sprint::COMPLETED, 'task_count' => $moved, 'moved_to_sprint_id' => $target?->id,
+            ]);
 
             return $sprint->refresh();
         });

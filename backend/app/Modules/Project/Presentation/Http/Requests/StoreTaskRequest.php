@@ -21,6 +21,7 @@ class StoreTaskRequest extends FormRequest
             'due_date' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:0001-01-01'],
             'assignee_id' => ['nullable', 'uuid'],
             'parent_task_id' => ['nullable', 'uuid'],
+            'sprint_id' => ['nullable', 'uuid'],
             'label_ids' => ['sometimes', 'array', 'list', 'max:'.Task::MAX_LABELS],
             'label_ids.*' => ['required', 'uuid', 'distinct:ignore_case'],
         ];
@@ -44,6 +45,13 @@ class StoreTaskRequest extends FormRequest
         return is_string($parent) ? $parent : null;
     }
 
+    public function sprintId(): ?string
+    {
+        $sprint = $this->validated('sprint_id');
+
+        return is_string($sprint) ? $sprint : null;
+    }
+
     /** @return list<string> */
     public function labelIds(): array
     {
@@ -63,6 +71,7 @@ class StoreTaskRequest extends FormRequest
             'due_date' => ['description' => 'The day it is due (YYYY-MM-DD), or null.', 'example' => '2027-01-15'],
             'assignee_id' => ['description' => 'The user id of the person it is given to: an active MANAGER or MEMBER of the project. Null or left out: nobody.', 'example' => '0198a1c2-0000-7000-8000-000000000011'],
             'parent_task_id' => ['description' => 'The task this one is a subtask of, for good: of the same project and no subtask itself. Null or left out: none.', 'example' => null],
+            'sprint_id' => ['description' => 'The sprint it is in: of the same project and not completed. Null or left out: the backlog.', 'example' => '0198a1c2-0000-7000-8000-0000000000b0'],
             'label_ids' => ['description' => 'The labels of the task: at most 20, all of its project.', 'example' => ['0198a1c2-0000-7000-8000-000000000090']],
         ];
     }

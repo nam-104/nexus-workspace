@@ -12,13 +12,16 @@ use Illuminate\Validation\Rule;
 
 /**
  * The filters of the task list. The plain ones (project, column, parent, status, priority, assignee, creator) go to
- * ListQuery; filter[label_id] asks for the tasks that carry a label; filter[q] is a search in the title and the code (ILIKE). Every filter only narrows the query, which the scope of task.view has
+ * ListQuery; filter[label_id] asks for the tasks that carry a label; filter[sprint_id] for those of a sprint, or with "none" for those of none; filter[q] is a search in the title and the code (ILIKE). Every filter only narrows the query, which the scope of task.view has
  * already narrowed: a search never reaches a task outside it. ILIKE is not LEAKPROOF, so under RLS no index serves it:
  * with PARTICIPANT and OWN the project index narrows first, with TENANT it reads the tenant's tasks (backlog).
  */
 final class TaskSearch
 {
     private const MAX_QUERY = 100;
+
+    /** filter[sprint_id] for the tasks in no sprint. */
+    private const BACKLOG = 'none';
 
     public static function listing(): ListQuery
     {
@@ -32,7 +35,7 @@ final class TaskSearch
     }
 
     /**
-     * Checks the filters, narrows the query by filter[q] and filter[label_id] and returns the query string without them, for ListQuery.
+     * Checks the filters, narrows the query by filter[q], filter[label_id] and filter[sprint_id] and returns the query string without them, for ListQuery.
      *
      * @param  Builder<Task>  $query
      * @return array<array-key, mixed>
@@ -45,6 +48,7 @@ final class TaskSearch
             'filter.column_id' => ['uuid'],
             'filter.parent_task_id' => ['uuid'],
             'filter.label_id' => ['uuid'],
+            'filter.sprint_id' => [Rule::when(($request->query('filter')['sprint_id'] ?? null) !== self::BACKLOG, ['uuid'])],
             'filter.assignee_id' => ['uuid'],
             'filter.created_by' => ['uuid'],
             'filter.status' => [Rule::in(Task::STATUSES)],
@@ -68,7 +72,11 @@ final class TaskSearch
                 ->where('task_labels.label_id', $label));
         }
 
-        unset($filter['q'], $filter['label_id']);
+        if (is_string($filter['sprint_id'] ?? null)) {
+            $query->where('tasks.sprint_id', $filter['sprint_id'] === self::BACKLOG ? null : $filter['sprint_id']);
+        }
+
+        unset($filter['q'], $filter['label_id'], $filter['sprint_id']);
         if ($filter === []) {
             unset($input['filter']);
         } elseif (array_key_exists('filter', $input)) {

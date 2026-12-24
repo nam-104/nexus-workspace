@@ -40,18 +40,20 @@ function taskAnswersWhileProjectHeld(string $mode): array
     Fx::db()->table('projects')->where('id', $project)->update(['next_task_number' => 10]);
     $label = Fx::projectLabel($tenant, $project);
     $column = Fx::projectColumn($tenant, $project, 'spare');
-    $sprints = [Fx::sprint($tenant, $project), Fx::sprint($tenant, $project)];
+    $sprints = [Fx::sprint($tenant, $project), Fx::sprint($tenant, $project), Fx::sprint($tenant, $project, null, null, 'ACTIVE')];
     $task = fn (int $i) => Task::query()->findOrFail($tasks[$i]);
     $p = fn () => Project::query()->findOrFail($project);
 
     $uses = [
         'make a task' => fn () => app(ManageTasks::class)->create($p(), ['title' => 'New'], null, $creator),
         'give a task' => fn () => app(ManageTasks::class)->update($task(0), ['assignee_id' => $leaver]),
+        'put a task in a sprint' => fn () => app(ManageTasks::class)->update($task(0), ['sprint_id' => $sprints[2]]),
         'move a task' => fn () => app(ManageTasks::class)->changeStatus($task(1), 'DONE'),
         'drag a task' => fn () => app(MoveTask::class)->move($task(0), $column, null, 1),
         'delete a task' => fn () => app(ManageTasks::class)->delete($task(2)),
         'delete a label' => fn () => app(ManageLabels::class)->delete($p(), $label),
         'delete a column' => fn () => app(ManageColumns::class)->delete($p(), $column, null),
+        'complete a sprint' => fn () => app(ManageSprints::class)->complete($p(), $sprints[2], null),
         'start a sprint' => fn () => app(ManageSprints::class)->start($p(), $sprints[0]),
         'delete a sprint' => fn () => app(ManageSprints::class)->delete($p(), $sprints[1]),
         'leave the project' => fn () => app(ManageProjects::class)->removeMember($p(), $leaver),
@@ -91,11 +93,13 @@ it('lets tasks of one project change side by side, while numbering, placing, lab
     expect(taskAnswersWhileProjectHeld('for share'))->toBe([
         'make a task' => 'waits',
         'give a task' => 'passes',
+        'put a task in a sprint' => 'passes',
         'move a task' => 'waits',
         'drag a task' => 'waits',
         'delete a task' => 'passes',
         'delete a label' => 'waits',
         'delete a column' => 'waits',
+        'complete a sprint' => 'waits',
         'start a sprint' => 'waits',
         'delete a sprint' => 'waits',
         'leave the project' => 'waits',
