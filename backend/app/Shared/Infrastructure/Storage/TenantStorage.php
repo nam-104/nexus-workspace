@@ -79,6 +79,22 @@ final class TenantStorage
         return $this->relative($this->disk()->allFiles($folder), $area);
     }
 
+    /**
+     * Those of files($directory) not modified for at least $olderThanSeconds.
+     *
+     * @return list<string>
+     */
+    public function filesOlderThan(string $directory, int $olderThanSeconds): array
+    {
+        if ($olderThanSeconds < 0) {
+            throw new InvalidArgumentException('The age must not be negative.');
+        }
+
+        $limit = time() - $olderThanSeconds;
+
+        return array_values(array_filter($this->files($directory), fn (string $path): bool => $this->disk()->lastModified($this->area().$path) <= $limit));
+    }
+
     public function putTemporary(string $path, string $contents): void
     {
         $this->write($this->area().self::TEMPORARY.'/'.StoragePath::file($path), $contents);

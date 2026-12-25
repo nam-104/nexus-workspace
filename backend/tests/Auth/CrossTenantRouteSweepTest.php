@@ -3,6 +3,7 @@
 use App\Modules\Identity\Infrastructure\Persistence\Models\User;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Facades\URL;
 use Tests\Support\Http;
 use Tests\Support\SchemaFixtures as Fx;
 use Tests\Support\ScopeFixtures;
@@ -47,7 +48,7 @@ function sweepWorld(): array
     Fx::taskLabel($other, $otherProject, $otherTask, $otherLabel);
     $otherComment = Fx::comment($other, $otherProject, ['task_id' => $otherTask, 'created_by' => (string) $member->id]);
     Fx::commentMention($other, $otherComment, $otherTenantUser);
-    Fx::attachment($other, $otherProject, ['task_id' => $otherTask]);
+    $otherAttachment = Fx::attachment($other, $otherProject, ['task_id' => $otherTask]);
     $device = (string) Http::send('POST', '/api/v1/auth/tokens', [], ['email' => $member->email, 'password' => 'password', 'device_name' => 'phone'])->json('data.token');
 
     return [
@@ -72,6 +73,7 @@ function sweepWorld(): array
             'column' => Fx::projectColumn($other, $otherProject, 'Sweep'),
             'sprint' => $otherSprint,
             'comment' => $otherComment,
+            'attachment' => $otherAttachment,
         ],
     ];
 }
@@ -84,7 +86,7 @@ function sweepWorld(): array
  */
 function sweepPlaceholderIds(): array
 {
-    return array_fill_keys(['role', 'department', 'position', 'employee', 'team', 'invitation', 'import', 'user', 'integration-token', 'device-token', 'workspace', 'project', 'task', 'label', 'column', 'sprint', 'comment'], 'x');
+    return array_fill_keys(['role', 'department', 'position', 'employee', 'team', 'invitation', 'import', 'user', 'integration-token', 'device-token', 'workspace', 'project', 'task', 'label', 'column', 'sprint', 'comment', 'attachment'], 'x');
 }
 
 /**
@@ -177,6 +179,10 @@ function sweepCases(array $ids): array
         'POST api/v1/projects/{project}/attachments' => ["/api/v1/projects/{$ids['project']}/attachments", ['file' => UploadedFile::fake()->createWithContent('new.txt', 'new')]],
         'GET api/v1/comments/{comment}/attachments' => ["/api/v1/comments/{$ids['comment']}/attachments", []],
         'POST api/v1/comments/{comment}/attachments' => ["/api/v1/comments/{$ids['comment']}/attachments", ['file' => UploadedFile::fake()->createWithContent('new.txt', 'new')]],
+        'GET api/v1/attachments/{attachment}/link' => ["/api/v1/attachments/{$ids['attachment']}/link", []],
+        // Signed for the caller in the test below, or the signature would be refused before the file is looked for.
+        'GET api/v1/attachments/{attachment}/download' => ["/api/v1/attachments/{$ids['attachment']}/download", []],
+        'DELETE api/v1/attachments/{attachment}' => ["/api/v1/attachments/{$ids['attachment']}", []],
         'GET api/v1/tasks/{task}/activities' => ["/api/v1/tasks/{$ids['task']}/activities", []],
         'GET api/v1/projects/{project}/activities' => ["/api/v1/projects/{$ids['project']}/activities", []],
     ];
@@ -230,6 +236,11 @@ it('answers 404 to a resource of another workspace and changes nothing there', f
     [$method, $uri] = explode(' ', $key, 2);
     [$address, $body] = sweepCases($world['ids'])[$key];
     $before = sweepSnapshot($world['other']);
+    if (str_ends_with($uri, '/download')) {
+        $address = URL::temporarySignedRoute('attachments.download', now()->addMinute(), [
+            'attachment' => $world['ids']['attachment'], 'tenant' => $world['tenant'], 'user' => $world['caller']->id,
+        ], absolute: false);
+    }
 
     $response = Http::send($method, $address, [
         'Authorization' => 'Bearer '.ScopeFixtures::token($world['caller']),

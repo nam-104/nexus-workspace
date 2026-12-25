@@ -45,6 +45,12 @@ final class AttachmentReader
         return $page;
     }
 
+    /** A file that may still be had: not deleted, nor on a deleted comment. Its uploader is not named. */
+    public function find(string $id): ?Attachment
+    {
+        return $this->query()->whereKey($id)->first();
+    }
+
     public function read(string $id): Attachment
     {
         $attachment = $this->query()->whereKey($id)->firstOrFail();

@@ -1,5 +1,10 @@
 <?php
 
+use App\Modules\Project\Contracts\WorkPlace;
+use App\Modules\Work\Application\Attachments\DeleteAttachment;
+use App\Modules\Work\Infrastructure\Persistence\Models\Attachment;
+use Carbon\Carbon;
+use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Testing\TestResponse;
@@ -7,8 +12,9 @@ use Symfony\Component\HttpFoundation\Response;
 use Tests\Support\Http;
 use Tests\Support\SchemaFixtures as Fx;
 use Tests\Support\ScopeFixtures;
+use Tests\Support\TenantRun;
 
-// Task P3-08, step 8.2: uploading files to tasks, projects and comments and listing them, over HTTP as people with a
+// Task P3-08: the files of tasks, projects and comments (upload, list, signed download, delete, cleanup), over HTTP as people with a
 // phone token. Expectations are typed in.
 
 const ATT_GRANTS = ['task.view' => 'PARTICIPANT', 'project.view' => 'PARTICIPANT', 'comment.create' => 'TENANT', 'attachment.create' => 'TENANT'];
@@ -312,3 +318,187 @@ it('takes so many uploads of one person in a minute, wherever they go', function
 
     expect(attFiles())->toHaveCount(3);
 })->group('sec');
+
+// --- Step 8.3: download links, deleting, cleanup -----------------------------------------------------------------
+
+/**
+ * A file uploaded by a member to task P1.
+ *
+ * @param  array{tenant: string, p: array<string, string>, t: array<string, string>, who: array<string, array{user: string, tu: string, token: string}>}  $w
+ */
+function attMade(array $w, string $on = '', string $who = 'mem', string $name = 'note.txt'): string
+{
+    return (string) attUpload($w, $who, $on === '' ? "tasks/{$w['t']['P1']}" : $on, 'the content', $name)->assertCreated()->json('data.id');
+}
+
+/** @param  array{tenant: string, p: array<string, string>, t: array<string, string>, who: array<string, array{user: string, tu: string, token: string}>}  $w */
+function attLink(array $w, string $id, string $who = 'mem'): string
+{
+    return (string) attGet($w, $who, "attachments/{$id}/link")->assertOk()->json('data.url');
+}
+
+/**
+ * @param  array{tenant: string, p: array<string, string>, t: array<string, string>, who: array<string, array{user: string, tu: string, token: string}>}  $w
+ * @return TestResponse<Response>
+ */
+function attDelete(array $w, string $who, string $id): TestResponse
+{
+    return Http::send('DELETE', "/api/v1/attachments/{$id}", attHeaders($w, $who));
+}
+
+it('gives a link that downloads the file without signing in, to be saved and never shown', function () {
+    $w = attWorld();
+    $id = attMade($w, name: 'Kế hoạch.txt');
+    Carbon::setTestNow(now()->startOfSecond());
+
+    $link = attGet($w, 'vie', "attachments/{$id}/link")->assertOk();
+    expect($link->json('data.expires_at'))->toBe(now()->addMinutes(5)->toIso8601String())
+        ->and($link->headers->get('Cache-Control'))->toContain('no-store')
+        ->and($link->json('data.url'))->not->toContain('attachments/'.Fx::db()->table('attachments')->where('id', $id)->value('storage_path'));
+
+    $file = Http::send('GET', (string) $link->json('data.url'))->assertOk();
+
+    expect($file->streamedContent())->toBe('the content')
+        ->and($file->headers->get('Content-Disposition'))->toStartWith('attachment;')->toContain("filename*=utf-8''".rawurlencode('Kế hoạch.txt'))
+        ->and($file->headers->get('Content-Type'))->toStartWith('text/plain')
+        ->and($file->headers->get('Content-Length'))->toBe('11')
+        ->and($file->headers->get('X-Content-Type-Options'))->toBe('nosniff')
+        ->and($file->headers->get('Referrer-Policy'))->toBe('no-referrer')
+        ->and($file->headers->get('Cache-Control'))->toContain('no-store')->toContain('private');
+})->group('sec');
+
+it('refuses a link that was changed, is unsigned or has expired', function (Closure $change) {
+    $w = attWorld();
+    $id = attMade($w);
+    $other = attMade($w);
+    $url = attLink($w, $id);
+
+    Http::send('GET', $change($url, ['id' => $id, 'other' => $other, 'user' => $w['who']['mem']['user'], 'mgr' => $w['who']['mgr']['user']]))->assertForbidden();
+})->with([
+    'another file' => [fn (string $url, array $ids) => str_replace($ids['id'], $ids['other'], $url)],
+    'another person' => [fn (string $url, array $ids) => str_replace($ids['user'], $ids['mgr'], $url)],
+    'another workspace' => [fn (string $url) => (string) preg_replace('/tenant=[^&]+/', 'tenant=0198a1c2-0000-7000-8000-000000000001', $url)],
+    'later expiry' => [fn (string $url) => (string) preg_replace('/expires=(\d)/', 'expires=9$1', $url)],
+    'no signature' => [fn (string $url) => (string) preg_replace('/&signature=[^&]+/', '', $url)],
+    'more in the query' => [fn (string $url) => $url.'&inline=1'],
+])->group('sec');
+
+it('stops a link after five minutes', function () {
+    $w = attWorld();
+    $url = attLink($w, attMade($w));
+
+    Carbon::setTestNow(now()->addMinutes(4));
+    Http::send('GET', $url)->assertOk();
+    Carbon::setTestNow(now()->addMinutes(2));
+    Http::send('GET', $url)->assertForbidden();
+})->group('sec');
+
+it('asks again at the download whether the person may still have the file', function (Closure $lose, int $status) {
+    $w = attWorld();
+    $comment = Fx::comment($w['tenant'], $w['p']['P'], ['task_id' => $w['t']['P1'], 'created_by' => $w['who']['mem']['user']]);
+    $id = attMade($w, "comments/{$comment}");
+    $url = attLink($w, $id);
+    Http::send('GET', $url)->assertOk();
+
+    $lose($w, $comment, $id);
+
+    Http::send('GET', $url)->assertStatus($status);
+})->with([
+    'left the project' => [fn (array $w) => Fx::db()->table('project_members')->where('tenant_user_id', $w['who']['mem']['tu'])->delete(), 403],
+    'left the workspace' => [fn (array $w) => Fx::db()->table('tenant_users')->where('id', $w['who']['mem']['tu'])->update(['status' => 'SUSPENDED']), 404],
+    'account locked' => [fn (array $w) => Fx::db()->table('users')->where('id', $w['who']['mem']['user'])->update(['status' => 'BLOCKED']), 404],
+    'workspace suspended' => [fn (array $w) => Fx::db()->table('tenants')->where('id', $w['tenant'])->update(['status' => 'SUSPENDED']), 404],
+    'task deleted' => [fn (array $w) => Fx::db()->table('tasks')->where('id', $w['t']['P1'])->update(['deleted_at' => now()]), 404],
+    'project deleted' => [fn (array $w) => Fx::db()->table('projects')->where('id', $w['p']['P'])->update(['deleted_at' => now()]), 404],
+    'comment deleted' => [fn (array $w, string $comment) => Fx::db()->table('comments')->where('id', $comment)->update(['deleted_at' => now()]), 404],
+    'file deleted' => [fn (array $w, string $comment, string $id) => Fx::db()->table('attachments')->where('id', $id)->update(['deleted_at' => now()]), 404],
+    'gone from the disk' => [fn () => Storage::disk()->delete(attFiles()), 404],
+])->group('sec');
+
+it('gives no link to who does not see the file', function (string $who, int $status) {
+    $w = attWorld();
+    $id = attMade($w, "tasks/{$w['t']['P1']}");
+
+    attGet($w, $who, "attachments/{$id}/link")->assertStatus($status);
+})->with(['outsider' => ['out', 403], 'viewer' => ['vie', 200], 'own scope, task of another' => ['solo', 403]])->group('sec');
+
+it('takes so many downloads from one address in a minute', function () {
+    $w = attWorld();
+    $url = attLink($w, attMade($w));
+    config(['attachments.downloads_per_minute' => 2]);
+
+    Http::send('GET', $url)->assertOk();
+    Http::send('GET', $url)->assertOk();
+    Http::send('GET', $url)->assertTooManyRequests();
+})->group('sec');
+
+it('lets the uploader and who runs the project delete a file, and removes it from the disk', function (string $who, int $status) {
+    $w = attWorld();
+    $w['who']['mod'] = attPerson($w['tenant'], ['task.view' => 'TENANT', 'attachment.moderate' => 'TENANT']);
+    $w['who']['mem2'] = attPerson($w['tenant']);
+    Fx::projectMember($w['tenant'], $w['p']['P'], $w['who']['mem2']['tu'], 'MEMBER');
+    $id = attMade($w);
+
+    attDelete($w, $who, $id)->assertStatus($status);
+
+    $gone = $status === 204;
+    expect(attFiles())->toHaveCount($gone ? 0 : 1)
+        ->and(Fx::db()->table('attachments')->where('id', $id)->value('deleted_at') !== null)->toBe($gone);
+    if ($gone) {
+        attDelete($w, $who, $id)->assertNotFound();
+        attGet($w, 'mem', "attachments/{$id}/link")->assertNotFound();
+        attGet($w, 'mem', "tasks/{$w['t']['P1']}/attachments")->assertJsonPath('data', []);
+    }
+})->with([
+    'uploader' => ['mem', 204],
+    'manager' => ['mgr', 204],
+    'attachment.moderate' => ['mod', 204],
+    'another member' => ['mem2', 403],
+    'viewer' => ['vie', 403],
+    'outsider' => ['out', 403],
+])->group('sec');
+
+it('keeps the file of a deletion that may not happen, or that is rolled back', function () {
+    $w = attWorld();
+    $id = attMade($w);
+
+    Fx::db()->table('project_members')->where('tenant_user_id', $w['who']['mem']['tu'])->update(['role' => 'VIEWER']);
+    attDelete($w, 'mem', $id)->assertForbidden();
+    Fx::db()->table('projects')->where('id', $w['p']['P'])->update(['status' => 'ARCHIVED', 'status_before_archive' => 'ACTIVE']);
+    attDelete($w, 'mgr', $id)->assertConflict();
+
+    Fx::db()->table('projects')->where('id', $w['p']['P'])->update(['status' => 'ACTIVE', 'status_before_archive' => null]);
+    expect(fn () => TenantRun::as($w['tenant'], function () use ($w, $id): void {
+        app(DeleteAttachment::class)->delete(new WorkPlace($w['p']['P'], $w['t']['P1']), Attachment::query()->findOrFail($id));
+
+        throw new RuntimeException('after the deletion');
+    }))->toThrow(RuntimeException::class, 'after the deletion');
+
+    expect(attFiles())->toHaveCount(1)->and(Fx::db()->table('attachments')->where('id', $id)->value('deleted_at'))->toBeNull();
+});
+
+it('removes old files that no attachment points at, and no others', function () {
+    $w = attWorld();
+    $kept = attMade($w);
+    $deleted = attMade($w);
+    $path = fn (string $id): string => "tenants/{$w['tenant']}/".Fx::db()->table('attachments')->where('id', $id)->value('storage_path');
+    Fx::db()->table('attachments')->where('id', $deleted)->update(['deleted_at' => now()]);
+    $old = "tenants/{$w['tenant']}/attachments/orphan-old";
+    $young = "tenants/{$w['tenant']}/attachments/orphan-young";
+    $elsewhere = "tenants/{$w['tenant']}/other/orphan";
+    foreach ([$old, $young, $elsewhere] as $file) {
+        Storage::disk()->put($file, 'x');
+    }
+    foreach ([$old, $elsewhere, $path($kept), $path($deleted)] as $file) {
+        touch(Storage::disk()->path($file), time() - 7200);
+    }
+
+    expect(Artisan::call('work:purge-orphan-files', ['--min-age' => 'soon']))->toBe(1);
+    expect(Artisan::call('work:purge-orphan-files'))->toBe(0);
+
+    $left = attFiles();
+    sort($left);
+    $expected = [$path($kept), $young, $elsewhere];
+    sort($expected);
+    expect($left)->toBe($expected);
+});

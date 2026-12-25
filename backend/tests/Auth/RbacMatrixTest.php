@@ -35,14 +35,7 @@ const MATRIX_PERMISSIONS = [
     'project.create', 'project.view', 'project.update', 'project.delete', 'project.manage_members',
     'task.create', 'task.view', 'task.update', 'task.delete',
     'comment.create', 'comment.moderate',
-    'attachment.create',
-];
-
-/**
- * Permissions of the catalog that have no route yet (P3-08 step 8.3 adds it); they then move into the matrix above.
- */
-const MATRIX_NOT_ROUTED_YET = [
-    'attachment.moderate',
+    'attachment.create', 'attachment.moderate',
 ];
 
 /**
@@ -124,9 +117,9 @@ function matrixCall(string $token, string $tenant, string $method, string $uri, 
 }
 
 it('lists every permission of the catalog in the matrix, and nothing else', function () {
-    expect(MATRIX_PERMISSIONS)->toHaveCount(55)
-        ->and(array_unique(MATRIX_PERMISSIONS))->toHaveCount(55)
-        ->and([...MATRIX_PERMISSIONS, ...MATRIX_NOT_ROUTED_YET])->toEqualCanonicalizing(PermissionCatalog::codes());
+    expect(MATRIX_PERMISSIONS)->toHaveCount(56)
+        ->and(array_unique(MATRIX_PERMISSIONS))->toHaveCount(56)
+        ->and(MATRIX_PERMISSIONS)->toEqualCanonicalizing(PermissionCatalog::codes());
 })->group('rbac');
 
 it('lets each kind of person through exactly the routes of the permissions they hold', function (string $who) {
@@ -509,8 +502,9 @@ it('lets each kind of person through the routes of the comments by the permissio
 ])->group('auth', 'rbac', 'sec');
 
 /**
- * The six real routes of the files (P3-08), on a project the caller is a MEMBER of. In the order: list and upload of a
- * task, of a project, and of a comment the caller wrote.
+ * The nine real routes of the files (P3-08), on a project the caller is a MEMBER of. In the order: list and upload of a
+ * task, of a project, and of a comment the caller wrote; then the link of another's file, deleting one's own and
+ * deleting another's.
  */
 it('lets each kind of person through the routes of the files by the permissions each asks for', function (string $who, array $expected) {
     Storage::fake(config('filesystems.default'));
@@ -522,6 +516,8 @@ it('lets each kind of person through the routes of the files by the permissions 
         'member' => matrixPerson($tenant, ['member']),
         'views only' => matrixPerson($tenant, grants: $views),
         'attachment.create only' => matrixPerson($tenant, grants: ['attachment.create' => 'TENANT']),
+        'views and attachment.moderate' => matrixPerson($tenant, grants: $views + ['attachment.moderate' => 'TENANT']),
+        'attachment.moderate only' => matrixPerson($tenant, grants: ['attachment.moderate' => 'TENANT']),
         default => matrixPerson($tenant), // no role
     };
     $self = (string) Fx::db()->table('tenant_users')->where('tenant_id', $tenant)->where('user_id', $user->id)->value('id');
@@ -536,21 +532,27 @@ it('lets each kind of person through the routes of the files by the permissions 
         $answers[] = matrixCall($token, $tenant, 'GET', "/api/v1/{$on}/attachments")->getStatusCode();
         $answers[] = Http::upload("/api/v1/{$on}/attachments", $headers, [], 'hello', 'a.txt')->getStatusCode();
     }
+    [$own, $others] = [Fx::attachment($tenant, $project, ['task_id' => $task, 'created_by' => $user->id]), Fx::attachment($tenant, $project, ['task_id' => $task])];
+    foreach ([['GET', "{$others}/link"], ['DELETE', $own], ['DELETE', $others]] as [$method, $uri]) {
+        $answers[] = matrixCall($token, $tenant, $method, '/api/v1/attachments/'.$uri)->getStatusCode();
+    }
 
     expect($answers)->toBe($expected);
 })->with([
-    'owner' => ['owner', [200, 201, 200, 201, 200, 201]],
-    'admin' => ['admin', [200, 201, 200, 201, 200, 201]],
-    'member' => ['member', [200, 201, 200, 201, 200, 201]],
-    'views only' => ['views only', [200, 403, 200, 403, 200, 403]],
-    'attachment.create only' => ['attachment.create only', [403, 403, 403, 403, 403, 403]],
-    'no role' => ['no role', [403, 403, 403, 403, 403, 403]],
+    'owner' => ['owner', [200, 201, 200, 201, 200, 201, 200, 204, 204]],
+    'admin' => ['admin', [200, 201, 200, 201, 200, 201, 200, 204, 204]],
+    'member' => ['member', [200, 201, 200, 201, 200, 201, 200, 204, 403]],
+    'views only' => ['views only', [200, 403, 200, 403, 200, 403, 200, 403, 403]],
+    'attachment.create only' => ['attachment.create only', [403, 403, 403, 403, 403, 403, 403, 403, 403]],
+    'views and attachment.moderate' => ['views and attachment.moderate', [200, 403, 200, 403, 200, 403, 200, 204, 204]],
+    'attachment.moderate only' => ['attachment.moderate only', [403, 403, 403, 403, 403, 403, 403, 403, 403]],
+    'no role' => ['no role', [403, 403, 403, 403, 403, 403, 403, 403, 403]],
 ])->group('auth', 'rbac', 'sec');
 
-it('counts the matrix: 55 for the owner, 49 for an admin, 21 for a member, 5 for the custom role', function () {
-    expect(count(MATRIX_PERMISSIONS))->toBe(55)
+it('counts the matrix: 56 for the owner, 50 for an admin, 21 for a member, 5 for the custom role', function () {
+    expect(count(MATRIX_PERMISSIONS))->toBe(56)
         ->and(count(MATRIX_OWNER_ONLY))->toBe(6)
-        ->and(count(array_diff(MATRIX_PERMISSIONS, MATRIX_OWNER_ONLY)))->toBe(49)
+        ->and(count(array_diff(MATRIX_PERMISSIONS, MATRIX_OWNER_ONLY)))->toBe(50)
         ->and(count(MATRIX_MEMBER_ALLOWED))->toBe(21)
         ->and(count(MATRIX_CUSTOM_GRANTS))->toBe(5)
         ->and(array_diff(MATRIX_MEMBER_ALLOWED, MATRIX_PERMISSIONS))->toBe([])

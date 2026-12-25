@@ -7,6 +7,11 @@ use Illuminate\Support\Facades\Route;
 
 // Routes of the Work module, loaded under /api/v1 by App\Providers\ModulesServiceProvider.
 
+// The download of a file by its signed link: no sign-in and no X-Tenant-ID, so none of the middleware of the group below.
+// DownloadAttachment asks everything again as the person the link was made for.
+Route::get('attachments/{attachment}/download', [AttachmentController::class, 'download'])
+    ->middleware(['throttle:attachment-downloads', 'signed:relative'])->whereUuid('attachment')->name('attachments.download');
+
 // Comments of the tenant named by X-Tenant-ID: people only. Who sees the task or the project sees its comments. Deleting
 // has no single permission (the writer, who runs the project, or comment.moderate): CommentAccess asks.
 Route::middleware(['auth:sanctum', 'human', 'tenant'])->group(function () {
@@ -26,6 +31,11 @@ Route::middleware(['auth:sanctum', 'human', 'tenant'])->group(function () {
         Route::post('projects/{project}/attachments', [AttachmentController::class, 'storeOnProject'])->middleware(['permission:project.view', 'permission:attachment.create'])->whereUuid('project');
         Route::post('comments/{comment}/attachments', [AttachmentController::class, 'storeOnComment'])->middleware('permission:attachment.create')->whereUuid('comment');
     });
+
+    // One file. Deleting has no single permission (who uploaded it, who runs the project, or attachment.moderate):
+    // AttachmentAccess asks.
+    Route::get('attachments/{attachment}/link', [AttachmentController::class, 'link'])->whereUuid('attachment');
+    Route::delete('attachments/{attachment}', [AttachmentController::class, 'destroy'])->whereUuid('attachment');
 
     // What was done, by whoever sees the task or the project: only read.
     Route::get('tasks/{task}/activities', [ActivityController::class, 'indexOfTask'])->middleware('permission:task.view')->whereUuid('task');

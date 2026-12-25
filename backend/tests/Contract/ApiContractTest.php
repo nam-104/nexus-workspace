@@ -1629,6 +1629,32 @@ it('answers the file endpoints as documented', function () {
         expectDocumented('GET', $path, Http::send('GET', $live.'?sort=nope', $writer));
     }
 
+    $one = '/api/v1/attachments/{attachment}';
+    $file = (string) $made->json('data.id');
+    foreach ([[$file, $anonymous, 401], [$file, $stranger, 403], [$missing, $writer, 404]] as [$which, $who, $status]) {
+        foreach ([['GET', "{$one}/link", "/api/v1/attachments/{$which}/link"], ['DELETE', $one, "/api/v1/attachments/{$which}"]] as [$method, $path, $uri]) {
+            $response = Http::send($method, $uri, $who);
+            expect($response->getStatusCode())->toBe($status);
+            expectDocumented($method, $path, $response);
+        }
+    }
+    $link = Http::send('GET', "/api/v1/attachments/{$file}/link", $writer);
+    expectDocumented('GET', "{$one}/link", $link);
+    $download = "{$one}/download";
+    expect(OpenApiSpec::statuses('GET', $download))->toContain(200);
+    Http::send('GET', (string) $link->json('data.url'))->assertOk();
+    expectDocumented('GET', $download, Http::send('GET', "/api/v1/attachments/{$file}/download"));
+    $deleted = Http::send('DELETE', "/api/v1/attachments/{$file}", $writer);
+    expect($deleted->getStatusCode())->toBe(204);
+    expectDocumented('DELETE', $one, $deleted);
+    expectDocumented('GET', $download, Http::send('GET', (string) $link->json('data.url')));
+    $kept = Fx::attachment($tenant, $archived, ['created_by' => null]);
+    $locked = Http::send('DELETE', "/api/v1/attachments/{$kept}", $headers(['project.view' => 'TENANT', 'attachment.moderate' => 'TENANT']));
+    expect($locked->getStatusCode())->toBe(409);
+    expectDocumented('DELETE', $one, $locked);
+    config(['attachments.downloads_per_minute' => 0]);
+    expectDocumented('GET', $download, Http::send('GET', (string) $link->json('data.url')));
+
     config(['attachments.uploads_per_minute' => 1]);
     $slowed = Http::upload("/api/v1/tasks/{$task}/attachments", $writer, [], 'hello', 'a.txt');
     expect($slowed->getStatusCode())->toBe(429);

@@ -77,6 +77,7 @@ it('throws when there is no tenant context', function (Closure $call) {
     'putTemporary' => [fn (TenantStorage $s) => $s->putTemporary('a.txt', 'x')],
     'getTemporary' => [fn (TenantStorage $s) => $s->getTemporary('a.txt')],
     'purgeTemporary' => [fn (TenantStorage $s) => $s->purgeTemporary(0)],
+    'filesOlderThan' => [fn (TenantStorage $s) => $s->filesOlderThan('', 0)],
     'deleteTemporary' => [fn (TenantStorage $s) => $s->deleteTemporary('a.txt')],
 ])->throws(TenantContextNotFoundException::class)->group('tenant', 'sec');
 
@@ -226,6 +227,25 @@ it('keeps temporary files apart from normal files and purges only old ones of th
     });
 
     TenantRun::as(STORAGE_TENANT_B, fn () => expect(app(TenantStorage::class)->getTemporary('old.tmp'))->toBe('B old'));
+})->group('tenant', 'sec');
+
+it('lists the files of a folder of the current tenant that are old enough', function () {
+    TenantRun::as(STORAGE_TENANT_B, fn () => app(TenantStorage::class)->put('docs/b-old.txt', 'x'));
+
+    TenantRun::as(STORAGE_TENANT_A, function () {
+        $storage = app(TenantStorage::class);
+        $storage->put('docs/old.txt', 'x');
+        $storage->put('docs/fresh.txt', 'x');
+        $storage->put('other/old.txt', 'x');
+
+        foreach ([STORAGE_TENANT_A.'/docs/old.txt', STORAGE_TENANT_A.'/other/old.txt', STORAGE_TENANT_B.'/docs/b-old.txt'] as $file) {
+            touch(Storage::disk(config('tenancy.storage_disk') ?: config('filesystems.default'))->path('tenants/'.$file), time() - 7200);
+        }
+
+        expect($storage->filesOlderThan('docs', 3600))->toBe(['docs/old.txt'])
+            ->and($storage->filesOlderThan('docs', 0))->toBe(['docs/fresh.txt', 'docs/old.txt']);
+        expect(fn () => $storage->filesOlderThan('docs', -1))->toThrow(InvalidArgumentException::class);
+    });
 })->group('tenant', 'sec');
 
 it('deletes one temporary file of the current tenant, and only that one', function () {
