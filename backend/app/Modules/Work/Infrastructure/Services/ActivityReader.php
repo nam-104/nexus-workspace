@@ -13,8 +13,9 @@ use Illuminate\Http\Request;
 /**
  * How activities are read for the API, newest first: those of a task are all its rows, the comments on it too; those of a
  * project leave out the rows of each task of an action on many (batch_id), and the rows of tasks the caller does not see.
- * The names of a page are read in one statement: who did it, and the people the values name by id. Those ids are shown
- * in lower case, as `people` has them, however they were typed.
+ * The names of a page are read in one statement each: who did it and the people the values name by id, and the tasks of
+ * the rows. The ids of people are shown in lower case, as `people` has them, however they were typed. A task is named
+ * only on rows the query kept, so only to who sees it.
  * Runs inside the tenant context.
  */
 final class ActivityReader
@@ -57,8 +58,20 @@ final class ActivityReader
         /** @var list<Activity> $activities */
         $activities = $page->items;
         $this->name($activities);
+        $this->nameTasks($activities);
 
         return $page;
+    }
+
+    /** @param  list<Activity>  $activities */
+    private function nameTasks(array $activities): void
+    {
+        $ids = array_values(array_unique(array_filter(array_map(fn (Activity $activity): ?string => $activity->task_id, $activities))));
+        $tasks = $this->places->namesOfTasks($ids);
+        foreach ($activities as $activity) {
+            $task = $tasks[$activity->task_id ?? ''] ?? null;
+            $activity->task = $task === null ? null : ['id' => (string) $activity->task_id] + $task;
+        }
     }
 
     /** @param  list<Activity>  $activities */

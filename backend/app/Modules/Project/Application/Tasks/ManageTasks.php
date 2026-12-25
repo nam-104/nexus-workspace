@@ -116,8 +116,11 @@ final class ManageTasks
 
             $old = [];
             $new = [];
-            if (isset($changes['sprint_id'])) {
-                $changes['sprint_id'] = strtolower($changes['sprint_id']);
+            // Ids as the database gives them back, so that the same one typed in capitals is no change.
+            foreach (['assignee_id', 'sprint_id'] as $field) {
+                if (isset($changes[$field])) {
+                    $changes[$field] = strtolower($changes[$field]);
+                }
             }
             foreach (['title', 'description', 'priority', 'due_date', 'assignee_id', 'sprint_id'] as $field) {
                 if (! array_key_exists($field, $changes)) {

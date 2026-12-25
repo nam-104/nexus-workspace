@@ -21,11 +21,12 @@ use App\Modules\Tenant\Infrastructure\Persistence\Models\Tenant;
 use App\Modules\Tenant\Infrastructure\Persistence\Models\TenantUser;
 use App\Modules\Work\Application\Comments\ManageComments;
 use App\Shared\MultiTenancy\TenantContext;
+use Closure;
 use Illuminate\Database\Seeder;
 
 /**
  * Development and test data: several tenants, each with an owner, a three-level department tree, employees, roles,
- * two project workspaces and two projects with tasks, labels, sprints and comments. Tenant-bound rows are created inside
+ * two project workspaces and two projects with tasks, labels, sprints, comments and activities. Tenant-bound rows are created inside
  * TenantContext::run(), which sets the tenant for the container and for row-level security in one transaction, so the
  * seeder also works when run outside any transaction (db:seed).
  */
@@ -95,17 +96,40 @@ class DemoDataSeeder extends Seeder
                 foreach ([[$signIn, $feature], [$crash, $bug]] as [$task, $label]) {
                     TaskLabel::query()->create(['project_id' => $task->project_id, 'task_id' => $task->id, 'label_id' => $label->id]);
                 }
-                // Through the use cases, which write what the burndown adds up: three tasks to do, then one of them done.
-                $this->sprints->start($app, $sprint->id);
-                $this->tasks->changeStatus($screen, 'DONE');
+                // Through the use cases, which write what the burndown adds up: three tasks to do, then one of them done. They
+                // also write the audit log and the activities, so each runs as the person who would have done it.
+                $member = User::query()->whereKey(TenantUser::query()->whereKey($member->tenant_user_id)->value('user_id'))->firstOrFail();
+                $this->as($owner, fn () => $this->sprints->start($app, $sprint->id));
+                $this->as($member, fn () => $this->tasks->changeStatus($screen, 'DONE'));
+                $this->as($owner, fn () => $this->tasks->update($crash, ['due_date' => now()->addDays(3)->toDateString()]));
 
                 // A talk on a task, each naming the other, and a word on the project itself; through the use case, which keeps the mentions.
-                $memberUser = (string) TenantUser::query()->whereKey($member->tenant_user_id)->value('user_id');
+                $memberUser = (string) $member->id;
                 $onTask = new WorkPlace($app->id, $signIn->id);
-                $question = $this->comments->create($onTask, "@{{$memberUser}} passkey chạy được trên **iOS** chưa?\n\n- iPhone\n- iPad", null, $owner->id);
-                $this->comments->create($onTask, "@{{$owner->id}} iPhone chạy rồi, iPad còn lỗi `NotAllowedError`.", $question->id, $memberUser);
-                $this->comments->create(new WorkPlace($app->id, null), 'Bản thử đầu tiên phát hành cuối Sprint 1.', null, $owner->id);
+                $question = $this->as($owner, fn () => $this->comments->create($onTask, "@{{$memberUser}} passkey chạy được trên **iOS** chưa?\n\n- iPhone\n- iPad", null, $owner->id));
+                $this->as($member, fn () => $this->comments->create($onTask, "@{{$owner->id}} iPhone chạy rồi, iPad còn lỗi `NotAllowedError`.", $question->id, $memberUser));
+                $this->as($owner, fn () => $this->comments->create(new WorkPlace($app->id, null), 'Bản thử đầu tiên phát hành cuối Sprint 1.', null, $owner->id));
             });
+        }
+    }
+
+    /**
+     * Runs the use case as if the person had sent the request, so that what it records names them.
+     *
+     * @template T
+     *
+     * @param  Closure(): T  $action
+     * @return T
+     */
+    private function as(User $person, Closure $action): mixed
+    {
+        $request = request();
+        $before = $request->getUserResolver();
+        $request->setUserResolver(fn (): User => $person);
+        try {
+            return $action();
+        } finally {
+            $request->setUserResolver($before);
         }
     }
 }

@@ -49,7 +49,13 @@ it('seeds tenants with their tree, employees and roles, running outside a transa
             // A question on a task, its answer, and a comment on the project; the first two name somebody of the project.
             ->and((array) $db->table('comments')->where('tenant_id', $tenant)->selectRaw('count(*) as comments, count(task_id) as on_task, count(parent_comment_id) as replies, count(created_by) as written')->first())->toEqual(['comments' => 3, 'on_task' => 2, 'replies' => 1, 'written' => 3], 'comments')
             ->and($db->table('comment_mentions as cm')->join('comments as c', 'c.id', '=', 'cm.comment_id')->join('project_members as pm', fn ($j) => $j->on('pm.project_id', '=', 'c.project_id')->on('pm.tenant_user_id', '=', 'cm.tenant_user_id'))
-                ->where('cm.tenant_id', $tenant)->count())->toBe(2, 'people mentioned, all in the project');
+                ->where('cm.tenant_id', $tenant)->count())->toBe(2, 'people mentioned, all in the project')
+            // What the use cases did, each by a person of the project; the rows the factories made leave none.
+            ->and($db->table('activities')->where('tenant_id', $tenant)->orderBy('occurred_at')->pluck('action')->all())
+            ->toBe(['sprint.started', 'task.status_changed', 'task.updated', 'comment.created', 'comment.created', 'comment.created'], 'activities')
+            ->and($db->table('activities as a')->join('tenant_users as tu', fn ($j) => $j->on('tu.tenant_id', '=', 'a.tenant_id')->on('tu.user_id', '=', 'a.actor_id'))
+                ->join('project_members as pm', fn ($j) => $j->on('pm.project_id', '=', 'a.project_id')->on('pm.tenant_user_id', '=', 'tu.id'))
+                ->where('a.tenant_id', $tenant)->count())->toBe(6, 'activities done by a person of the project');
     }
 })->group('db', 'tenant');
 

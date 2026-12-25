@@ -60,6 +60,17 @@ final class CheckedWorkPlaces implements WorkPlaces
         $query->where(fn (EloquentBuilder|QueryBuilder $shown) => $shown->whereNull($taskIdColumn)->orWhereExists($seen->toBase()));
     }
 
+    public function namesOfTasks(array $taskIds): array
+    {
+        if ($taskIds === []) {
+            return [];
+        }
+
+        return Task::withTrashed()->whereKey($taskIds)->get(['id', 'code', 'title'])
+            ->mapWithKeys(fn (Task $task): array => [$task->id => ['code' => $task->code, 'title' => $task->title]])
+            ->all();
+    }
+
     public function mayContribute(Request $request, WorkPlace $place): bool
     {
         return $this->roster->activeRoleOf($place->projectId, self::callerId($request)) !== ProjectMember::VIEWER

@@ -1783,3 +1783,120 @@ it('does not let the name of a person run anything in the comment that mentions 
     expect(array_values(array_unique($tags[1])))->toBe(['p', 'a', 'bdi', 'strong'])
         ->and(substr_count($html, htmlspecialchars($name, ENT_QUOTES | ENT_HTML5)))->toBe(2);
 })->group('sec');
+
+// --- Activities (task P3-07, step 7.4) ----------------------------------------------------------------------------
+
+it('does not show the activities of another tenant, by a forged header, by its ids or by a cursor of its list', function () {
+    $world = attackWorld();
+    $mine = Fx::project($world['a'], Fx::workspace($world['a'], 'MINE'), 'MINE', 'ACTIVE');
+    $myRow = Fx::activity($world['a'], $mine, ['occurred_at' => '2026-12-01 00:00:00+00']);
+    $theirs = Fx::project($world['b'], Fx::workspace($world['b'], 'THEIRS'), 'THEIRS', 'ACTIVE');
+    $theirTask = Fx::task($world['b'], $theirs, ['title' => ATTACK_SECRET]);
+    $values = ['task_id' => $theirTask, 'subject_type' => 'task', 'subject_id' => $theirTask, 'action' => 'task.updated', 'new_values' => json_encode(['title' => ATTACK_SECRET])];
+    Fx::activity($world['b'], $theirs, $values + ['occurred_at' => '2026-12-02 00:00:00+00']);
+    $theirRow = Fx::activity($world['b'], $theirs, $values + ['occurred_at' => '2026-12-03 00:00:00+00']);
+    $forged = ['Authorization' => $world['headers']['Authorization'], 'X-Tenant-ID' => $world['b']];
+
+    foreach (["tasks/{$theirTask}", "projects/{$theirs}"] as $on) {
+        $response = attack('GET', "/api/v1/{$on}/activities", $forged)->assertForbidden()->assertJsonPath('error.code', 'not_a_member');
+        expect((string) $response->getContent())->not->toContain(ATTACK_SECRET);
+        attack('GET', "/api/v1/{$on}/activities", $world['headers'])->assertNotFound();
+    }
+
+    // A cursor says where to read on, never whose rows: one made from the other list only cuts the own one.
+    $cursor = rtrim(strtr(base64_encode("2026-12-03 00:00:00.000000+00:00|{$theirRow}"), '+/', '-_'), '=');
+    $list = attack('GET', "/api/v1/projects/{$mine}/activities?cursor={$cursor}", $world['headers'])->assertOk();
+    expect($list->json('data.*.id'))->toBe([$myRow])
+        ->and((string) $list->getContent())->not->toContain(ATTACK_SECRET);
+})->group('sec', 'tenant');
+
+it('gives nobody a way to add, change or remove an activity, nor to say who did what and when', function () {
+    $world = attackWorld();
+    $project = Fx::project($world['a'], Fx::workspace($world['a'], 'MINE'), 'MINE', 'ACTIVE');
+    $task = Fx::task($world['a'], $project);
+    $row = Fx::activity($world['a'], $project, ['task_id' => $task]);
+    $state = fn (): string => (string) Fx::db()->table('activities')->orderBy('id')->get()->toJson();
+    $before = $state();
+
+    foreach (["tasks/{$task}/activities", "projects/{$project}/activities", "tasks/{$task}/activities/{$row}", "activities/{$row}"] as $uri) {
+        foreach (['POST', 'PUT', 'PATCH', 'DELETE'] as $method) {
+            expect(attack($method, "/api/v1/{$uri}", $world['headers'], ['action' => 'task.deleted'])->getStatusCode())->toBeIn([404, 405]);
+        }
+    }
+    expect($state())->toBe($before);
+
+    attack('PATCH', "/api/v1/tasks/{$task}", $world['headers'], [
+        'title' => 'Renamed', 'actor_id' => (string) $world['aMember']->id, 'occurred_at' => '2020-01-01T00:00:00Z', 'action' => 'task.deleted',
+        'old' => ['title' => 'x'], 'old_values' => ['title' => 'x'], 'activity' => ['id' => $row],
+    ])->assertOk();
+
+    $written = Fx::db()->table('activities')->where('id', '!=', $row)->sole();
+    expect([$written->action, $written->actor_id])->toBe(['task.updated', (string) $world['attacker']->id])
+        ->and((string) $written->occurred_at)->not->toStartWith('2020')
+        ->and((string) $written->old_values)->not->toContain('"x"');
+})->group('sec', 'tenant');
+
+it('does not give away a task out of the reach of task.view, whichever way the project timeline is read', function (string $who) {
+    $a = Fx::tenant();
+    $grants = ['project.view' => 'PARTICIPANT'] + ($who === 'OWN' ? ['task.view' => 'OWN'] : []);
+    $climber = ScopeFixtures::person($a, null, $grants);
+    $headers = ['Authorization' => 'Bearer '.ScopeFixtures::token($climber), 'X-Tenant-ID' => $a];
+    $project = Fx::project($a, Fx::workspace($a, 'WS'), 'TARGET', 'ACTIVE');
+    Fx::projectMember($a, $project, attackTenantUser($a, (string) $climber->id), 'MEMBER');
+    $hidden = Fx::task($a, $project, ['title' => ATTACK_SECRET]);
+    $own = Fx::task($a, $project, ['created_by' => (string) $climber->id]);
+    // Another project of the tenant, which row-level security does not keep apart: none of its rows belong here.
+    $other = Fx::project($a, Fx::workspace($a, 'WS2'), 'OTHER', 'ACTIVE');
+    foreach (['project', 'task', 'comment'] as $subject) {
+        Fx::activity($a, $other, ['subject_type' => $subject, 'new_values' => json_encode(['name' => ATTACK_SECRET])]);
+    }
+    foreach (range(1, 4) as $i) {
+        Fx::activity($a, $project, ['task_id' => $hidden, 'subject_type' => 'task', 'subject_id' => $hidden, 'action' => 'task.updated', 'new_values' => json_encode(['title' => ATTACK_SECRET])]);
+        Fx::activity($a, $project, ['task_id' => $hidden, 'subject_type' => 'comment', 'subject_id' => (string) Str::uuid(), 'action' => 'comment.created']);
+        Fx::activity($a, $project, ['task_id' => $own, 'subject_type' => 'task', 'subject_id' => $own, 'action' => 'task.updated']);
+    }
+    $uri = "/api/v1/projects/{$project}/activities";
+
+    foreach (['', '&filter[subject]=task', '&filter[subject]=comment'] as $filter) {
+        $cursor = '';
+        $seen = [];
+        do {
+            $page = attack('GET', "{$uri}?per_page=1{$filter}{$cursor}", $headers)->assertOk();
+            expect((string) $page->getContent())->not->toContain(ATTACK_SECRET)
+                ->and((string) $page->getContent())->not->toContain($hidden);
+            $seen = [...$seen, ...(array) $page->json('data')];
+            $next = $page->json('meta.next_cursor');
+            $cursor = $next === null ? '' : "&cursor={$next}";
+        } while ($next !== null);
+        expect($seen)->toHaveCount($who === 'OWN' && $filter !== '&filter[subject]=comment' ? 4 : 0, $filter);
+    }
+    attack('GET', "/api/v1/tasks/{$hidden}/activities", $headers)->assertForbidden();
+})->with(['OWN', 'no task.view'])->group('sec', 'scope');
+
+it('treats SQL in the cursor, the filters and the address of a timeline as plain text', function () {
+    $world = attackWorld();
+    $project = Fx::project($world['a'], Fx::workspace($world['a'], 'MINE'), 'MINE', 'ACTIVE');
+    Fx::activity($world['a'], $project);
+    $uri = "/api/v1/projects/{$project}/activities";
+    $or = "' OR '1'='1";
+    $packed = fn (string $text): string => rtrim(strtr(base64_encode($text), '+/', '-_'), '=');
+    $row = '0198a1c2-0000-7000-8000-0000000000ff';
+
+    foreach ([
+        'cursor='.urlencode($or),
+        'cursor='.$packed("2026-12-01 00:00:00.000000+00:00|{$or}"),
+        'cursor='.$packed("{$or}|{$row}"),
+        'cursor='.$packed("2026-12-01 00:00:00.000000+00:00'; DROP TABLE activities;--|{$row}"),
+        'filter[subject]='.urlencode($or),
+        'filter[actor_id]='.urlencode($or),
+        'sort='.urlencode('occurred_at; DROP TABLE activities'),
+        'per_page='.urlencode('1; DROP TABLE activities'),
+    ] as $query) {
+        attack('GET', "{$uri}?{$query}", $world['headers'])->assertUnprocessable();
+    }
+    foreach (['tasks', 'projects'] as $kind) {
+        attack('GET', "/api/v1/{$kind}/".urlencode($or).'/activities', $world['headers'])->assertNotFound();
+    }
+
+    expect(Fx::db()->table('activities')->count())->toBe(1);
+})->group('sec');

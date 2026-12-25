@@ -18,7 +18,8 @@ use Illuminate\Validation\Rule;
  * What was done in a project, and to a task of it: who, when, and what changed (`old`, `new`). Who sees the task
  * (`task.view`) or the project (`project.view`) reads them; nobody changes or removes them. `action` is the kind of the
  * subject and what happened (`task.moved`). `people` names the users that `old` and `new` give by id. Descriptions, sprint
- * goals and comment texts are not kept, only that they changed.
+ * goals and comment texts are not kept, only that they changed. `task` is the task of the entry, with its code and title
+ * as they are now, also when it is deleted; null for what was done to the project itself.
  */
 class ActivityController
 {
@@ -35,7 +36,7 @@ class ActivityController
      * @queryParam cursor string The next_cursor of the page before.
      * @queryParam per_page integer Activities per page, at most 100. Example: 20
      *
-     * @response 200 {"data": [{"id": "0198a1c2-0000-7000-8000-0000000000d0", "action": "task.updated", "subject": {"type": "task", "id": "0198a1c2-0000-7000-8000-000000000080"}, "task_id": "0198a1c2-0000-7000-8000-000000000080", "actor": {"id": "0198a1c2-0000-7000-8000-000000000010", "full_name": "Jane Doe"}, "old": {"assignee_id": null}, "new": {"assignee_id": "0198a1c2-0000-7000-8000-000000000011"}, "people": [{"id": "0198a1c2-0000-7000-8000-000000000011", "full_name": "John Roe"}], "occurred_at": "2026-12-25T00:00:00+00:00"}], "meta": {"per_page": 20, "next_cursor": null}}
+     * @response 200 {"data": [{"id": "0198a1c2-0000-7000-8000-0000000000d0", "action": "task.updated", "subject": {"type": "task", "id": "0198a1c2-0000-7000-8000-000000000080"}, "task_id": "0198a1c2-0000-7000-8000-000000000080", "task": {"id": "0198a1c2-0000-7000-8000-000000000080", "code": "APP-1", "title": "Sign in with a passkey"}, "actor": {"id": "0198a1c2-0000-7000-8000-000000000010", "full_name": "Jane Doe"}, "old": {"assignee_id": null}, "new": {"assignee_id": "0198a1c2-0000-7000-8000-000000000011"}, "people": [{"id": "0198a1c2-0000-7000-8000-000000000011", "full_name": "John Roe"}], "occurred_at": "2026-12-25T00:00:00+00:00"}], "meta": {"per_page": 20, "next_cursor": null}}
      * @response 401 {"error": {"code": "unauthenticated", "message": "Authentication is required."}}
      * @response 403 {"error": {"code": "forbidden", "message": "This action is not permitted."}}
      * @response 404 {"error": {"code": "not_found", "message": "The resource was not found."}}
@@ -59,7 +60,7 @@ class ActivityController
      * @queryParam cursor string The next_cursor of the page before.
      * @queryParam per_page integer Activities per page, at most 100. Example: 20
      *
-     * @response 200 {"data": [{"id": "0198a1c2-0000-7000-8000-0000000000d0", "action": "task.updated", "subject": {"type": "task", "id": "0198a1c2-0000-7000-8000-000000000080"}, "task_id": "0198a1c2-0000-7000-8000-000000000080", "actor": {"id": "0198a1c2-0000-7000-8000-000000000010", "full_name": "Jane Doe"}, "old": {"assignee_id": null}, "new": {"assignee_id": "0198a1c2-0000-7000-8000-000000000011"}, "people": [{"id": "0198a1c2-0000-7000-8000-000000000011", "full_name": "John Roe"}], "occurred_at": "2026-12-25T00:00:00+00:00"}], "meta": {"per_page": 20, "next_cursor": null}}
+     * @response 200 {"data": [{"id": "0198a1c2-0000-7000-8000-0000000000d0", "action": "task.updated", "subject": {"type": "task", "id": "0198a1c2-0000-7000-8000-000000000080"}, "task_id": "0198a1c2-0000-7000-8000-000000000080", "task": {"id": "0198a1c2-0000-7000-8000-000000000080", "code": "APP-1", "title": "Sign in with a passkey"}, "actor": {"id": "0198a1c2-0000-7000-8000-000000000010", "full_name": "Jane Doe"}, "old": {"assignee_id": null}, "new": {"assignee_id": "0198a1c2-0000-7000-8000-000000000011"}, "people": [{"id": "0198a1c2-0000-7000-8000-000000000011", "full_name": "John Roe"}], "occurred_at": "2026-12-25T00:00:00+00:00"}], "meta": {"per_page": 20, "next_cursor": null}}
      * @response 401 {"error": {"code": "unauthenticated", "message": "Authentication is required."}}
      * @response 403 {"error": {"code": "forbidden", "message": "This action is not permitted."}}
      * @response 404 {"error": {"code": "not_found", "message": "The resource was not found."}}

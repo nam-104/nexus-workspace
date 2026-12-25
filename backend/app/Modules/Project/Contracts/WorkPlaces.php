@@ -43,6 +43,15 @@ interface WorkPlaces
     public function narrowToSeenTasks(Request $request, EloquentBuilder|QueryBuilder $query, string $taskIdColumn): void;
 
     /**
+     * The code and the title, as they are now, of the tasks named, deleted ones too. Ask only for tasks the caller was
+     * found to see: this checks nothing. Ids of no task of the tenant are missing from the answer.
+     *
+     * @param  list<string>  $taskIds
+     * @return array<string, array{code: string, title: string}> by task id
+     */
+    public function namesOfTasks(array $taskIds): array;
+
+    /**
      * Whether the caller, who sees the place, may add something of their own to it. Not a VIEWER of the project, who only
      * looks, unless they own its workspace or may change every task (for a project: every project) of the tenant.
      */

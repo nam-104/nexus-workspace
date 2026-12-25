@@ -285,6 +285,21 @@ it('takes the assignee off with null, with the old and new user in the audit ent
         ->and(Fx::db()->table('tasks')->where('id', $p3)->value('assignee_tenant_user_id'))->toBeNull();
 })->group('auth');
 
+it('writes nothing for the assignee it has, typed in capitals, and keeps the ids of a new one in lower case', function () {
+    $world = tskWorld();
+    $p3 = $world['t']['P-3'];
+    $send = fn (string $user) => tskCall($world['people']['mgr']['token'], $world['tenant'], 'PATCH', TSK_URI.'/'.$p3, ['assignee_id' => strtoupper($user)])->assertOk();
+
+    $send($world['people']['solo']['user'])->assertJsonPath('data.assignee_id', $world['people']['solo']['user']);
+
+    expect(tskAudit($p3))->toBe([])
+        ->and(Fx::db()->table('activities')->where('task_id', $p3)->count())->toBe(0);
+
+    $send($world['people']['mem']['user'])->assertJsonPath('data.assignee_id', $world['people']['mem']['user']);
+
+    expect(json_decode((string) Fx::db()->table('activities')->where('task_id', $p3)->sole()->new_values, true))->toBe(['assignee_id' => $world['people']['mem']['user']]);
+})->group('auth');
+
 // --- List, search and show -------------------------------------------------------------------------------------
 
 it('lists the tasks each scope reaches, never those of a deleted project or another tenant', function (string $who, array $codes) {

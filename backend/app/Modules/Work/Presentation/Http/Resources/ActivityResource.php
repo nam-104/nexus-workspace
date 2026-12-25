@@ -11,7 +11,7 @@ use Illuminate\Http\Resources\Json\JsonResource;
 class ActivityResource extends JsonResource
 {
     /**
-     * @return array{id: string, action: string, subject: array{type: string, id: string}, task_id: string|null, actor: array{id: string, full_name: string|null}|null, old: array<string, mixed>|null, new: array<string, mixed>|null, people: list<array{id: string, full_name: string}>, occurred_at: string}
+     * @return array{id: string, action: string, subject: array{type: string, id: string}, task_id: string|null, task: array{id: string, code: string, title: string}|null, actor: array{id: string, full_name: string|null}|null, old: array<string, mixed>|null, new: array<string, mixed>|null, people: list<array{id: string, full_name: string}>, occurred_at: string}
      */
     public function toArray(Request $request): array
     {
@@ -23,6 +23,7 @@ class ActivityResource extends JsonResource
             'action' => $activity->action,
             'subject' => ['type' => (string) array_search($activity->subject_type, ActivityReader::SUBJECTS, true), 'id' => $activity->subject_id],
             'task_id' => $activity->task_id,
+            'task' => $activity->task,
             'actor' => $activity->actor_id === null ? null : ['id' => $activity->actor_id, 'full_name' => $activity->actorName],
             'old' => $activity->old_values,
             'new' => $activity->new_values,

@@ -1,6 +1,6 @@
 {
     "$schema": "vendor/infection/infection/resources/schema.json",
-    // The comments of Phase 3 (P3-06), for the mutation job (.github/workflows/mutation-phase3.yml, suite "comments"): the use case of
+    // The comments of Phase 3 (P3-06) and the activities (P3-07), which live in the same module, for the mutation job (.github/workflows/mutation-phase3.yml, suite "comments"): the use case of
     // comments and mentions, who may write, change and delete them, and the services that read them and make their HTML.
     // What decides about the task or the project itself (CheckedWorkPlaces) is in infection.tasks.json5, with the other services
     // of Project; Shared\Security\Sanitization is in infection.shared.json5.

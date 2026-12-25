@@ -27,11 +27,14 @@ class Activity extends Model
 {
     use BelongsToTenant, HasUuids;
 
-    /** Filled when read for the API (ActivityReader): the name of the actor, and the people the values name. */
+    /** Filled when read for the API (ActivityReader): the name of the actor, the people the values name, and the task. */
     public ?string $actorName = null;
 
     /** @var list<array{id: string, full_name: string}> */
     public array $people = [];
+
+    /** @var array{id: string, code: string, title: string}|null */
+    public ?array $task = null;
 
     /** What can be acted on; the database holds the same list. */
     public const SUBJECTS = ['project', 'project_column', 'project_label', 'sprint', 'task', 'comment'];

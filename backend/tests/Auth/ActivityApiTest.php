@@ -171,6 +171,26 @@ it('shows who, what and the people the values name, and null where nobody was', 
         ->and([$made['task_id'], $made['actor'], $made['old'], $made['new'], $made['people']])->toBe([null, null, null, ['name' => 'Chờ'], []]);
 })->group('auth');
 
+it('names the task of each row, also a deleted one, and none for what was done to the project', function () {
+    $w = avWorld();
+    $rows = avRows($w);
+    Fx::db()->table('tasks')->where('id', $w['t']['gone'])->update(['title' => 'Removed since']);
+    $tasks = Fx::db()->table('tasks')->whereIn('id', $w['t'])->get(['id', 'code', 'title'])->keyBy('id');
+    $named = fn (string $name): array => (array) $tasks[$w['t'][$name]];
+
+    $shown = array_column((array) avGet($w, 'solo', "projects/{$w['p']}/activities")->assertOk()->json('data'), 'task', 'id');
+
+    expect($shown)->toBe([
+        $rows['comment project'] => null,
+        $rows['comment mine'] => $named('mine'),
+        $rows['gone'] => $named('gone'),
+        $rows['mine'] => $named('mine'),
+        $rows['project'] => null,
+    ])
+        ->and($named('gone')['title'])->toBe('Removed since')
+        ->and(avGet($w, 'mem', "tasks/{$w['t']['theirs']}/activities")->json('data.*.task.title'))->toBe(array_fill(0, 3, $named('theirs')['title']));
+})->group('scope');
+
 it('narrows by the kind of subject', function () {
     $w = avWorld();
     $rows = avRows($w);
