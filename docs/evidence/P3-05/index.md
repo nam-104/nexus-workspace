@@ -1,6 +1,6 @@
 # Bằng chứng P3-05 · Sprint
 
-Trạng thái: **Xong local, chờ CI (24/12/2026).** CI đầu tiên trên `main` (`436061c`, [lượt 51549262861](https://github.com/nam-104/nexus-workspace/actions/runs/51549262861)) đỏ 2 trong 2652 ca vì tên múi giờ cũ; đã sửa trên nhánh `fix/p3-05-timezone` (xem "Lỗi tìm được"), chờ CI mới. Nhánh `feature/p3-05-sprints` (từ `main` ở `cf2e689`). Mỗi bước một commit: 5.1 `8026a07` (bảng), 5.2 `d251785` (API sprint), 5.3 `7c0da57` (đưa task vào sprint, lọc, đóng sprint), 5.4 `fc6bb8d` (sự kiện và burndown); bước 5.5 (ca tấn công, test đua, dữ liệu mẫu, tài liệu, bằng chứng) là commit cuối. Hai bản sửa lỗi có từ trước nằm trong commit riêng trên cùng nhánh: `5621c5f`, `bbb62be` (xem "Lỗi tìm được").
+Trạng thái: **Xong local, chờ CI (24/12/2026).** CI đầu tiên trên `main` (`436061c`, [lượt 51549262861](https://github.com/nam-104/nexus-workspace/actions/runs/51549262861)) đỏ 2 trong 2652 ca vì tên múi giờ cũ; đã sửa trên nhánh `fix/p3-05-timezone` (xem "Lỗi tìm được"). CI của bản sửa đầu (`9e5509e`, [lượt 51560141940](https://github.com/nam-104/nexus-workspace/actions/runs/51560141940)) còn đỏ 1 trong 2677 ca (`CET`); đã sửa tiếp, chờ CI mới. Nhánh `feature/p3-05-sprints` (từ `main` ở `cf2e689`). Mỗi bước một commit: 5.1 `8026a07` (bảng), 5.2 `d251785` (API sprint), 5.3 `7c0da57` (đưa task vào sprint, lọc, đóng sprint), 5.4 `fc6bb8d` (sự kiện và burndown); bước 5.5 (ca tấn công, test đua, dữ liệu mẫu, tài liệu, bằng chứng) là commit cuối. Hai bản sửa lỗi có từ trước nằm trong commit riêng trên cùng nhánh: `5621c5f`, `bbb62be` (xem "Lỗi tìm được").
 
 ## Làm gì
 
@@ -75,6 +75,7 @@ Ca sprint lặp 20 lần liên tiếp trên máy local: 20/20 xanh. Test gọi t
 - **`Asia/Saigon`:** Chrome ở Việt Nam có thể gửi tên này, PostgreSQL ở đây không nhận, nên mốc ngày tính bằng PHP, không dùng `AT TIME ZONE`.
 - **PHP không phải ở đâu cũng biết tên cũ (CI bắt được):** PHP trên Ubuntu 24.04 đọc múi giờ của hệ thống, nơi các tên cũ đã tách sang gói `tzdata-legacy`, nên luật `timezone:all_with_bc` của Laravel trả 422 với `Asia/Saigon`. Máy local có đủ tên cũ nên không lộ. Đã dựng lại trong container Ubuntu 24.04 và sửa: `SprintBurndown::timezone()` đổi tên cũ sang tên hiện hành bằng `IntlTimeZone::getIanaID`, rồi mới tìm tên đó trong danh sách của PHP. Test hỏi thẳng tên đã đổi, nên máy local cũng bắt được nếu bước này mất.
 - **Tên không phải múi giờ:** cũng trên máy đó, danh sách của PHP có cả tên file `leapseconds`, `tzdata.zi`, dùng vào là lỗi. ICU thì nhận chữ viết tắt chỉ nhiều nơi (`CST`, `IST`) và chỉ đọc tên tới ký tự NUL. Cả ba loại đều bị từ chối 422.
+- **Tên ba chữ (CI bắt được):** CI chạy Ubuntu 26.04, không phải 24.04 như lần dựng lại đầu tiên; ở 26.04 các tên `CET`, `EST`, `PRC`... cũng đã sang `tzdata-legacy` nên bị trả 422. PHP còn coi `CET`, `EET`, `MET`, `WET` là chữ viết tắt lệch giờ cố định, bỏ giờ mùa hè, nên máy có đủ tên vẫn tính lệch một giờ vào mùa hè. Đã sửa: 11 tên này được ghi thẳng vùng tương ứng trong mã, không phụ thuộc PHP hay ICU của máy chủ.
 - **Mốc ngày lệch một giờ** sau ngày đổi giờ mùa hè đúng nửa đêm, do cộng ngày dồn từ ngày đầu. Đã sửa: mỗi nửa đêm tính riêng từ ngày của nó.
 
 ## Điều lệch hoặc giới hạn cần nhớ
@@ -83,7 +84,7 @@ Ca sprint lặp 20 lần liên tiếp trên máy local: 20/20 xanh. Test gọi t
 - **P3-12 (giao diện):** gửi `timezone` của trình duyệt khi lấy burndown; ngày `null` là chưa có số liệu, không phải 0.
 - **Chưa đo trên dữ liệu lớn:** burndown của sprint có rất nhiều sự kiện, `filter[sprint_id]` khi một tenant có rất nhiều task; rà ở P3-15.
 - **Điểm ước lượng (story point)** chưa có, ở backlog.
-- **Máy chủ cần PHP từ 8.4, extension `intl` và ICU từ 74** (`getIanaID`). `composer.json` đã khai báo, nên thiếu thì `composer install` báo ngay. CI và Ubuntu 24.04 có ICU 74.2.
+- **Máy chủ cần PHP từ 8.4, extension `intl` và ICU từ 74** (`getIanaID`). `composer.json` đã khai báo, nên thiếu thì `composer install` báo ngay. Ubuntu 24.04 có ICU 74.2, CI (Ubuntu 26.04) có ICU 78.2.
 - **`btree_gist`** phải được phép tạo trên PostgreSQL ở môi trường thật; kiểm khi chọn nơi triển khai.
 - **Infection** không phải điều kiện của task này; `infection.tasks.json5` đã thêm `Application/Sprints` cho lần chạy sau.
 
@@ -95,14 +96,16 @@ Ca sprint lặp 20 lần liên tiếp trên máy local: 20/20 xanh. Test gọi t
 | `tests/Schema/ProvisioningRerunTest.php` (mới) | chạy lại script vai trò không cấp lại quyền đã thu | 2 |
 | `tests/Auth/SprintApiTest.php` (mới) | API sprint: vai trò, ngày, bắt đầu, đóng, xoá, khoá | 43 |
 | `tests/Auth/TaskSprintApiTest.php` (mới) | task vào ra sprint, lọc, thứ tự Kanban | 17 |
-| `tests/Auth/SprintBurndownTest.php` (mới) | sự kiện, bảng tính tay, múi giờ, đối chiếu ngẫu nhiên, task đọc đã cũ | 64 |
+| `tests/Auth/SprintBurndownTest.php` (mới) | sự kiện, bảng tính tay, múi giờ, đối chiếu ngẫu nhiên, task đọc đã cũ | 77 |
 | `tests/Auth/BoardRaceTest.php` | 4 tiến trình bắt đầu, đóng sprint và đổi task | +1 |
 | `tests/Auth/AttackScenariosTest.php` | header tenant giả, id của tenant khác, mass assignment, leo quyền, SQL | +12 |
 | `CrossTenantRouteSweepTest`, `RbacMatrixTest`, `ApiContractTest`, `TaskConcurrencyTest`, `ConstraintsTest`, `RowLevelSecurityTest`, `SeederTest`, `TaskApiTest`, `ProjectApiTest`, `ProjectWorkspaceApiTest` | thêm route, thao tác, ràng buộc, dữ liệu mẫu, đầu vào lạ | (sửa) |
 
 **Kết quả (24/12/2026, máy local):** 1101 ca của các bộ liên quan qua hết trong một lượt (kiểm chéo, hợp đồng, tấn công, đua, `tests/Schema`, task, cột, sprint), thêm 54 ca kiến trúc; `composer lint` sạch. Pest đầy đủ để CI chạy. Không đụng frontend.
 
-**Bản sửa múi giờ**, chạy trong container giống CI (Ubuntu 24.04, PHP 8.5.13, ICU 74.2, cài gói từ `composer.lock`): `SprintBurndownTest` 64/64, hợp đồng sprint 1/1, tấn công sprint 12/12. Với code cũ, cũng trong container đó, `Asia/Saigon` trả 422 và `leapseconds` được nhận.
+**Bản sửa múi giờ đầu tiên**, chạy trong container Ubuntu 24.04 (khác bản của CI; PHP 8.5.13, ICU 74.2, cài gói từ `composer.lock`): `SprintBurndownTest` 64/64, hợp đồng sprint 1/1, tấn công sprint 12/12. Với code cũ, cũng trong container đó, `Asia/Saigon` trả 422 và `leapseconds` được nhận.
+
+**Bản sửa tên ba chữ (25/12/2026)**, chạy trong container cùng bản với CI (Ubuntu 26.04, PHP 8.5.4, ICU 78.2): `SprintBurndownTest` 77/77; mọi tên trong 598 tên của PHP trên máy local đều được nhận, cả ở Ubuntu 24.04. Với code trước đó, 11 tên ba chữ bị từ chối.
 
 ## Làm hỏng có chủ đích
 

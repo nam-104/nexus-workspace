@@ -320,7 +320,7 @@ it('knows a time zone by the name PHP has on every server, whatever name the cli
     'an old name of another area' => ['US/Pacific', 'America/Los_Angeles'],
     'an old name without an area' => ['Japan', 'Asia/Tokyo'],
     'an offset with a name' => ['Etc/GMT-7', 'Etc/GMT-7'],
-    'three letters with one meaning' => ['CET', 'CET'],
+    'three letters with one meaning' => ['CET', 'Europe/Brussels'],
     'a place newer than ICU' => ['America/Coyhaique', 'America/Coyhaique'],
     'no such place' => ['Asia/Hanoi', null],
     'letters that mean several places' => ['CST', null],
@@ -335,6 +335,14 @@ it('knows a time zone by the name PHP has on every server, whatever name the cli
     // Files beside the time zones, which PHP lists as time zones where it reads those of the system.
     'a file' => ['leapseconds', null],
     'another file' => ['tzdata.zi', null],
+])->group('auth');
+
+it('counts summer time in the time zones with a name of three letters', function (string $name, int $hoursInJuly) {
+    $zone = new DateTimeZone((string) SprintBurndown::timezone($name));
+
+    expect($zone->getOffset(new DateTime('2026-07-15T12:00:00Z')) / 3600)->toBe($hoursInJuly);
+})->with([
+    ['CET', 2], ['MET', 2], ['EET', 3], ['WET', 1], ['EST', -5], ['MST', -7], ['HST', -10], ['PRC', 8], ['ROC', 8], ['ROK', 9], ['UCT', 0], ['UTC', 0], ['GMT', 0],
 ])->group('auth');
 
 it('refuses a time zone that is none', function (string $query) {

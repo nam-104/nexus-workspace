@@ -27,6 +27,25 @@ use InvalidArgumentException;
 final class SprintBurndown
 {
     /**
+     * The time zones with a name of three letters, as the tz database has them today; it adds no more of them. Newer servers
+     * do not list them, PHP takes them for abbreviations without summer time, and ICU also knows CST, IST and others, which
+     * each mean several places.
+     */
+    private const OF_THREE_LETTERS = [
+        'CET' => 'Europe/Brussels',
+        'EET' => 'Europe/Athens',
+        'EST' => 'America/Panama',
+        'HST' => 'Pacific/Honolulu',
+        'MET' => 'Europe/Brussels',
+        'MST' => 'America/Phoenix',
+        'PRC' => 'Asia/Shanghai',
+        'ROC' => 'Asia/Taipei',
+        'ROK' => 'Asia/Seoul',
+        'UCT' => 'UTC',
+        'WET' => 'Europe/Lisbon',
+    ];
+
+    /**
      * The name PHP has for a time zone, from the name a client has for it; null when there is no such time zone. An old name
      * (browsers in Vietnam may still say Asia/Saigon) becomes the current one: not every server knows the old ones.
      */
@@ -38,8 +57,7 @@ final class SprintBurndown
             return null;
         }
 
-        // Three letters may mean several places (CST, IST), and ICU would pick one of them.
-        $current = preg_match('~^[A-Z]{3}$~', $name) === 1 ? false : IntlTimeZone::getIanaID($name);
+        $current = strlen($name) === 3 ? self::OF_THREE_LETTERS[$name] ?? null : IntlTimeZone::getIanaID($name);
         $known = DateTimeZone::listIdentifiers(DateTimeZone::ALL_WITH_BC);
 
         return match (true) {
