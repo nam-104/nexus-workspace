@@ -12,7 +12,9 @@
         "laravel/framework": "^13.17",
         "laravel/sanctum": "^4.3",
         "laravel/tinker": "^3.0",
-        "predis/predis": "^3.7"
+        "league/commonmark": "^2.11",
+        "predis/predis": "^3.7",
+        "symfony/html-sanitizer": "^8.1"
     },
     "require-dev": {
         "deptrac/deptrac": "^4.7",

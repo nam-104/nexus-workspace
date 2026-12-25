@@ -106,7 +106,7 @@ Laravel có sẵn hashing và encryption nhưng **không dùng một cơ chế c
 | CORS | Allowlist domain, không `*` | P1-07, P7-06 |
 | CSRF | Bảo vệ cookie SPA | P1-07 |
 | SQL injection | Truy vấn có tham số; không ghép chuỗi vào SQL; cột sắp xếp/lọc qua whitelist | Test payload (thẻ `sec`) |
-| XSS | Escape đầu ra; làm sạch HTML nếu cho phép; CSP | P3-06, P7-06 |
+| XSS | Escape đầu ra; chữ có định dạng là Markdown, chỉ thành HTML qua `Shared\Security\Sanitization\SafeMarkdown`, FE chỉ được `v-html` với trường do nó tạo; CSP | `SafeMarkdownTest` (bộ payload `XssPayloads`), `SanitizationRulesTest`; P3-13, P7-06 |
 | **IDOR** | Mỗi resource kiểm tra tenant, quyền và data scope; không chỉ kiểm tra "tồn tại" | Route sweep (thẻ `sec`, xem tenant-isolation) |
 | **Mass assignment** | Chỉ `$fillable`; **cấm `$guarded = []`**; `tenant_id`, `created_by`, `salary`, `is_admin` không bao giờ nhận trực tiếp từ client | Pest arch test + test payload |
 | Upload file | Mục 6 | P3-08 |
