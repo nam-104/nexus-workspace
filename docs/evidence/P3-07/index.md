@@ -1,6 +1,6 @@
 # Bằng chứng P3-07 · Activity log
 
-Trạng thái: **Đang làm.** Đã đạt trên máy local; chờ CI `main`. Nhánh `feature/p3-07-activities` (từ `main` ở `8b42d82`). Mỗi bước một commit: 7.1 `f42d40f` (bảng), 7.2 `65701a3` (phát sự kiện, ghi log), 7.3 `d0383b8` (API đọc); bước 7.4 (mã và tiêu đề task, sửa id chữ hoa, ca tấn công, dữ liệu mẫu, đo, bằng chứng) là commit cuối.
+Trạng thái: **Xong.** Đạt trên máy local và CI `main`. Nhánh `feature/p3-07-activities` (từ `main` ở `8b42d82`). Mỗi bước một commit: 7.1 `f42d40f` (bảng), 7.2 `65701a3` (phát sự kiện, ghi log), 7.3 `d0383b8` (API đọc); bước 7.4 (mã và tiêu đề task, sửa id chữ hoa, ca tấn công, dữ liệu mẫu, đo, bằng chứng) là commit cuối.
 
 ## Làm gì
 
@@ -111,3 +111,5 @@ Ghi một thao tác hàng loạt: 1 task 4,6 ms; 100 task 5,9 ms; 2.000 task 88 
 | 7.4 | 7 | 7 | 1 phép lọt ở lượt đầu (bỏ lọc theo project), đã thêm ca |
 
 **Kết quả (25/12/2026, máy local):** kiểm chéo, tấn công và hợp đồng 400; test của project, sprint, task, bình luận, activity và `tests/Schema` 1.107; kiến trúc và Unit 503; tất cả đều qua, `composer lint` sạch. Sau đó sửa 4 lỗi kiểu do lint báo (dữ liệu mẫu và một ca tấn công), chạy lại đúng hai phần đó. Pest đầy đủ để CI chạy.
+
+**CI `main` (25/12/2026):** [run 51727262888](https://github.com/nam-104/nexus-workspace/actions/runs/51727262888) trên `7543796` xanh: Pest 3262 (38.258 assertion), e2e với backend thật (luồng) 167. Các job frontend được bỏ qua vì P3-07 không đụng `frontend/`.
