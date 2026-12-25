@@ -3,10 +3,12 @@ name: Mutation tests (Phase 3)
 # Infection on the new code of Phase 3, one suite per run:
 #   tasks         tasks, labels, the Kanban board and sprints: the use cases, the scope and role checks, the filters, the readers
 #                 (infection.tasks.json5, P3-03 to P3-05)
+#   comments      comments and mentions: the use case, who may write, change and delete, the readers
+#                 (infection.comments.json5, P3-06)
 # The authorization layer stays with mutation.yml and app/Shared with mutation-shared.yml; Phase 2 is in
 # mutation-phase2.yml. Like them this job is slow, so it runs by hand only (there is no push trigger, so editing this file
 # never starts it). MIN_MSI is the floor of the mutation score: 70 (docs/plan/00-nguyen-tac-va-kiem-thu.md); the score of
-# "tasks" goes to docs/evidence/P3-03/index.md. GitHub only offers a manual run once this file is on the default branch.
+# "tasks" goes to docs/evidence/P3-03/index.md, that of "comments" to P3-06. GitHub only offers a manual run once this file is on the default branch.
 # If one run does not end in time, run it again with "filter" set to one file or directory of its source (Infection
 # --filter), for example app/Modules/Project/Application/Tasks/TaskAccess.php.
 
@@ -19,6 +21,7 @@ on:
         required: true
         options:
           - tasks
+          - comments
       min_msi:
         description: Minimum mutation score (percent); the run fails below it
         required: false

@@ -8,6 +8,7 @@ use App\Modules\Identity\Infrastructure\Persistence\Models\User;
 use App\Modules\Organization\Infrastructure\Persistence\Models\Department;
 use App\Modules\Project\Application\Sprints\ManageSprints;
 use App\Modules\Project\Application\Tasks\ManageTasks;
+use App\Modules\Project\Contracts\WorkPlace;
 use App\Modules\Project\Infrastructure\Persistence\Models\Project;
 use App\Modules\Project\Infrastructure\Persistence\Models\ProjectLabel;
 use App\Modules\Project\Infrastructure\Persistence\Models\ProjectMember;
@@ -18,14 +19,15 @@ use App\Modules\Project\Infrastructure\Persistence\Models\Workspace;
 use App\Modules\Project\Infrastructure\Persistence\Models\WorkspaceMember;
 use App\Modules\Tenant\Infrastructure\Persistence\Models\Tenant;
 use App\Modules\Tenant\Infrastructure\Persistence\Models\TenantUser;
+use App\Modules\Work\Application\Comments\ManageComments;
 use App\Shared\MultiTenancy\TenantContext;
 use Illuminate\Database\Seeder;
 
 /**
  * Development and test data: several tenants, each with an owner, a three-level department tree, employees, roles,
- * two project workspaces and two projects with tasks, labels and sprints. Tenant-bound rows are created inside TenantContext::run(), which sets the
- * tenant for the container and for row-level security in one transaction, so the seeder also works when run outside any
- * transaction (db:seed).
+ * two project workspaces and two projects with tasks, labels, sprints and comments. Tenant-bound rows are created inside
+ * TenantContext::run(), which sets the tenant for the container and for row-level security in one transaction, so the
+ * seeder also works when run outside any transaction (db:seed).
  */
 class DemoDataSeeder extends Seeder
 {
@@ -33,6 +35,7 @@ class DemoDataSeeder extends Seeder
         private readonly TenantContext $context,
         private readonly ManageSprints $sprints,
         private readonly ManageTasks $tasks,
+        private readonly ManageComments $comments,
     ) {}
 
     public function run(int $tenants = 3): void
@@ -95,6 +98,13 @@ class DemoDataSeeder extends Seeder
                 // Through the use cases, which write what the burndown adds up: three tasks to do, then one of them done.
                 $this->sprints->start($app, $sprint->id);
                 $this->tasks->changeStatus($screen, 'DONE');
+
+                // A talk on a task, each naming the other, and a word on the project itself; through the use case, which keeps the mentions.
+                $memberUser = (string) TenantUser::query()->whereKey($member->tenant_user_id)->value('user_id');
+                $onTask = new WorkPlace($app->id, $signIn->id);
+                $question = $this->comments->create($onTask, "@{{$memberUser}} passkey chạy được trên **iOS** chưa?\n\n- iPhone\n- iPad", null, $owner->id);
+                $this->comments->create($onTask, "@{{$owner->id}} iPhone chạy rồi, iPad còn lỗi `NotAllowedError`.", $question->id, $memberUser);
+                $this->comments->create(new WorkPlace($app->id, null), 'Bản thử đầu tiên phát hành cuối Sprint 1.', null, $owner->id);
             });
         }
     }

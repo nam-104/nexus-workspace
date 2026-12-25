@@ -379,14 +379,21 @@ it('reads a page in the same number of statements, however many comments, writer
         $id = Fx::comment($w['tenant'], $w['p']['P'], ['task_id' => $w['t']['P1'], 'body' => "c{$i} @{{$w['who'][$by]['user']}}", 'created_by' => $w['who']['mem']['user']]);
         Fx::commentMention($w['tenant'], $id, $w['who'][$by]['tu']);
     };
-    $add(0, 'mem');
-    $count(); // warms the permissions
-    $one = $count();
-    foreach (range(1, 40) as $i) {
-        $add($i, ['mgr', 'mem', 'mem2', 'own', 'see'][$i % 5]);
+    // Sanctum writes last_used_at once per second of the clock: a frozen clock keeps that write out of the count.
+    Carbon::setTestNow(Carbon::now());
+    try {
+        $add(0, 'mem');
+        $count(); // warms the permissions
+        $one = $count();
+        foreach (range(1, 40) as $i) {
+            $add($i, ['mgr', 'mem', 'mem2', 'own', 'see'][$i % 5]);
+        }
+        $many = $count();
+    } finally {
+        Carbon::setTestNow();
     }
 
-    expect($one)->toBeGreaterThan(3)->and($count())->toBe($one);
+    expect($one)->toBeGreaterThan(3)->and($many)->toBe($one);
 })->group('auth');
 
 // --- Change ----------------------------------------------------------------------------------------------------
@@ -564,6 +571,12 @@ it('lets only active members of the project and owners of its workspace be menti
     $workspace = (string) Fx::db()->table('projects')->where('id', $w['p']['P'])->value('workspace_id');
     Fx::workspaceMember($w['tenant'], $workspace, $w['who']['exowner']['tu'], 'OWNER');
     Fx::db()->table('tenant_users')->whereIn('id', [$w['who']['gone']['tu'], $w['who']['exowner']['tu']])->update(['status' => 'SUSPENDED']);
+    // Removed from the tenant, with the status and the rows of the project and the workspace as they were.
+    foreach (['left', 'exleft'] as $removed) {
+        $w['who'][$removed] = cmtPerson($w['tenant']);
+        $removed === 'left' ? Fx::projectMember($w['tenant'], $w['p']['P'], $w['who'][$removed]['tu'], 'MEMBER') : Fx::workspaceMember($w['tenant'], $workspace, $w['who'][$removed]['tu'], 'OWNER');
+        Fx::db()->table('tenant_users')->where('id', $w['who'][$removed]['tu'])->update(['deleted_at' => now()]);
+    }
     $w['who']['wsmember'] = cmtPerson($w['tenant']);
     Fx::workspaceMember($w['tenant'], $workspace, $w['who']['wsmember']['tu'], 'MEMBER');
     $user = $w['who'][$name]['user'];
@@ -593,6 +606,8 @@ it('lets only active members of the project and owners of its workspace be menti
     'sees the whole tenant but is no member' => ['see', false],
     'suspended member' => ['gone', false],
     'suspended owner' => ['exowner', false],
+    'removed member' => ['left', false],
+    'removed owner' => ['exleft', false],
     'in another tenant' => ['elsewhere', false],
     'nobody' => ['nobody', false],
 ])->group('auth', 'tenant');

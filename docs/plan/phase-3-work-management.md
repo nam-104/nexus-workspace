@@ -11,7 +11,7 @@ Mục tiêu: workspace, project, task, Kanban, sprint, thảo luận, activity l
 | P3-03 | Task | P3-02 | Xong | [bằng chứng](../evidence/P3-03/index.md) (vào `main` 24/12/2026, CI run 51493710960 xanh, Infection MSI 96,23%) |
 | P3-04 | API Kanban (cột, sắp xếp, di chuyển) | P3-03 | Xong | [bằng chứng](../evidence/P3-04/index.md) (vào `main` 24/12/2026, CI run 51509468989 xanh) |
 | P3-05 | Sprint | P3-03 | Xong | [bằng chứng](../evidence/P3-05/index.md) |
-| P3-06 | Thảo luận và bình luận | P3-03 | Đang làm | |
+| P3-06 | Thảo luận và bình luận | P3-03 | Xong local, chờ CI | [bằng chứng](../evidence/P3-06/index.md) |
 | P3-07 | Activity log | P3-03, P3-06 | Chưa làm | |
 | P3-08 | File đính kèm | P3-03 | Chưa làm | |
 | P3-09 | Realtime (WebSocket) theo tenant | P3-04, P3-06 | Chưa làm | |
@@ -64,12 +64,13 @@ Mục tiêu: workspace, project, task, Kanban, sprint, thảo luận, activity l
 - **Xong khi:** danh sách bắt buộc mục 6 đạt.
 - **Tình trạng (25/12/2026):** mọi bước làm xong, burndown khớp bảng tính tay, đạt trên máy local và CI `main` (run 51700872347: Pest 2690) xanh sau hai lần sửa lỗi tên múi giờ cũ. Luật đã chốt với user, giới hạn và điều P3-07, P3-12 cần biết ở [bằng chứng](../evidence/P3-05/index.md).
 
-### P3-06 · Thảo luận và bình luận — `Đang làm`
+### P3-06 · Thảo luận và bình luận — `Xong local, chờ CI`
 - **Phụ thuộc:** P3-03.
 - **Việc làm:** bảng `comments` (gắn task/project), trả lời theo luồng, nhắc tên (`@`), sửa/xoá (xoá mềm), định dạng an toàn (chống XSS): **chọn một thư viện làm sạch HTML đã kiểm chứng và ghi quyết định** (không tự viết bộ lọc), đặt ở `Shared/Security/Sanitization`, phân trang.
 - **Kiểm tra task:** tạo/sửa/xoá; chỉ tác giả hoặc người có quyền sửa/xoá; nội dung chứa script bị làm sạch; nhắc tên chỉ nhận thành viên cùng tenant; không đọc được bình luận của task ngoài scope.
 - **Kiểm tra chéo:** `scope`, `rls`, bảo mật (XSS qua API và qua hiển thị ở FE, kiểm lại ở P3-13).
 - **Xong khi:** test XSS với bộ payload chuẩn xanh.
+- **Tình trạng (25/12/2026):** mọi bước làm xong trên máy local, chờ CI `main`. Luật đã chốt với user, giới hạn và điều P3-07, P3-10, P3-13 cần biết ở [bằng chứng](../evidence/P3-06/index.md).
 
 ### P3-07 · Activity log — `Chưa làm`
 - **Phụ thuộc:** P3-03, P3-06.
@@ -94,7 +95,7 @@ Mục tiêu: workspace, project, task, Kanban, sprint, thảo luận, activity l
 
 ### P3-10 · Thông báo — `Chưa làm`
 - **Phụ thuộc:** P3-06, P3-09.
-- **Việc làm:** thông báo trong app và email (được giao task, bị nhắc tên, task đến hạn); trạng thái đã đọc; cài đặt nhận thông báo theo người dùng; gom nhóm email.
+- **Việc làm:** thông báo trong app và email (được giao task, bị nhắc tên, task đến hạn); trạng thái đã đọc; cài đặt nhận thông báo theo người dùng; gom nhóm email; **giới hạn số người nhắc trong một bình luận** (ví dụ tối đa 20 đến 50; P3-06 chưa giới hạn, user chốt 25/12/2026) để không bị lạm dụng gửi thông báo hàng loạt.
 - **Kiểm tra task:** đúng người nhận, đúng nội dung, không gửi cho người ngoài scope; đánh dấu đã đọc; tôn trọng cài đặt; job mang `tenant_id`; không gửi trùng khi job chạy lại.
 - **Kiểm tra chéo:** `tenant` (job), `scope`; realtime (P3-09) cập nhật số thông báo.
 - **Xong khi:** test idempotent cho job thông báo xanh.

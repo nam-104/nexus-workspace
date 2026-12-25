@@ -45,7 +45,11 @@ it('seeds tenants with their tree, employees and roles, running outside a transa
             ->and((array) $db->table('sprint_task_events')->where('tenant_id', $tenant)->selectRaw('count(*) as events, sum(total_delta) as total, sum(remaining_delta) as remaining')->first())->toEqual(['events' => 4, 'total' => 3, 'remaining' => 2], 'events of the sprint')
             // Who is given a task is a manager or a member of its project.
             ->and($db->table('tasks as t')->leftJoin('project_members as pm', fn ($j) => $j->on('pm.project_id', '=', 't.project_id')->on('pm.tenant_user_id', '=', 't.assignee_tenant_user_id')->where('pm.role', '!=', 'VIEWER'))
-                ->where('t.tenant_id', $tenant)->whereNotNull('t.assignee_tenant_user_id')->whereNull('pm.tenant_user_id')->count())->toBe(0, 'assignees outside the project');
+                ->where('t.tenant_id', $tenant)->whereNotNull('t.assignee_tenant_user_id')->whereNull('pm.tenant_user_id')->count())->toBe(0, 'assignees outside the project')
+            // A question on a task, its answer, and a comment on the project; the first two name somebody of the project.
+            ->and((array) $db->table('comments')->where('tenant_id', $tenant)->selectRaw('count(*) as comments, count(task_id) as on_task, count(parent_comment_id) as replies, count(created_by) as written')->first())->toEqual(['comments' => 3, 'on_task' => 2, 'replies' => 1, 'written' => 3], 'comments')
+            ->and($db->table('comment_mentions as cm')->join('comments as c', 'c.id', '=', 'cm.comment_id')->join('project_members as pm', fn ($j) => $j->on('pm.project_id', '=', 'c.project_id')->on('pm.tenant_user_id', '=', 'cm.tenant_user_id'))
+                ->where('cm.tenant_id', $tenant)->count())->toBe(2, 'people mentioned, all in the project');
     }
 })->group('db', 'tenant');
 

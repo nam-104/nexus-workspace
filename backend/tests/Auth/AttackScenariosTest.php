@@ -1597,3 +1597,189 @@ it('treats SQL in the fields, the filters, the time zone and the address of a sp
 
     expect(attackTaskState())->toBe($before);
 })->group('sec');
+
+// --- Comments (task P3-06, step 6.5) ------------------------------------------------------------------------------
+
+/** @return array<string, string> every row of the comments and their mentions, and the number of audit rows, as text */
+function attackCommentState(): array
+{
+    return [
+        'comments' => (string) Fx::db()->table('comments')->orderBy('id')->get()->toJson(),
+        'mentions' => (string) Fx::db()->table('comment_mentions')->orderBy('comment_id')->orderBy('tenant_user_id')->get()->toJson(),
+        'audit' => (string) Fx::db()->table('audit_logs')->count(),
+    ];
+}
+
+it('does not let a forged tenant header reach a comment of another tenant, for a read or a write', function () {
+    $world = attackWorld();
+    $project = Fx::project($world['b'], Fx::workspace($world['b'], 'THEIRS'), 'THEIRS', 'ACTIVE');
+    $task = Fx::task($world['b'], $project);
+    $comment = Fx::comment($world['b'], $project, ['task_id' => $task, 'body' => ATTACK_SECRET]);
+    // Even one that carries the attacker as its writer.
+    $own = Fx::comment($world['b'], $project, ['body' => ATTACK_SECRET, 'created_by' => (string) $world['attacker']->id]);
+    $forged = ['Authorization' => $world['headers']['Authorization'], 'X-Tenant-ID' => $world['b']];
+    $before = attackCommentState();
+
+    foreach ([
+        ['GET', "/api/v1/tasks/{$task}/comments", []],
+        ['POST', "/api/v1/tasks/{$task}/comments", ['body' => 'planted']],
+        ['GET', "/api/v1/projects/{$project}/comments", []],
+        ['POST', "/api/v1/projects/{$project}/comments", ['body' => 'planted']],
+        ['PATCH', "/api/v1/comments/{$comment}", ['body' => 'hijacked']],
+        ['DELETE', "/api/v1/comments/{$comment}", []],
+        ['PATCH', "/api/v1/comments/{$own}", ['body' => 'hijacked']],
+        ['DELETE', "/api/v1/comments/{$own}", []],
+    ] as [$method, $uri, $body]) {
+        $response = attack($method, $uri, $forged, $body)->assertForbidden()->assertJsonPath('error.code', 'not_a_member');
+        expect((string) json_encode($response->json()))->not->toContain(ATTACK_SECRET);
+    }
+
+    expect(attackCommentState())->toBe($before);
+})->group('sec', 'tenant');
+
+it('does not find a task, a project or a comment of another tenant, nor answer to one or name a person of it', function () {
+    $world = attackWorld();
+    $mine = Fx::project($world['a'], Fx::workspace($world['a'], 'MINE'), 'MINE', 'ACTIVE');
+    $myTask = Fx::task($world['a'], $mine);
+    $theirs = Fx::project($world['b'], Fx::workspace($world['b'], 'THEIRS'), 'THEIRS', 'ACTIVE');
+    $theirTask = Fx::task($world['b'], $theirs);
+    $theirComment = Fx::comment($world['b'], $theirs, ['task_id' => $theirTask, 'body' => ATTACK_SECRET, 'created_by' => (string) $world['attacker']->id]);
+    Fx::comment($world['b'], $theirs, ['task_id' => $theirTask, 'parent_comment_id' => $theirComment, 'body' => ATTACK_SECRET]);
+    $theirMember = (string) $world['bMember']->id;
+    Fx::projectMember($world['b'], $theirs, attackTenantUser($world['b'], $theirMember), 'MEMBER');
+    Fx::db()->table('users')->where('id', $theirMember)->update(['full_name' => ATTACK_SECRET]);
+    // A text that names them got in some other way: it still says no name.
+    Fx::comment($world['a'], $mine, ['task_id' => $myTask, 'body' => "@{{$theirMember}}"]);
+    $before = attackCommentState();
+
+    foreach (["tasks/{$theirTask}", "projects/{$theirs}"] as $on) {
+        attack('GET', "/api/v1/{$on}/comments", $world['headers'])->assertNotFound();
+        attack('POST', "/api/v1/{$on}/comments", $world['headers'], ['body' => 'planted'])->assertNotFound();
+    }
+    attack('PATCH', "/api/v1/comments/{$theirComment}", $world['headers'], ['body' => 'hijacked'])->assertNotFound();
+    attack('DELETE', "/api/v1/comments/{$theirComment}", $world['headers'])->assertNotFound();
+
+    $comments = "/api/v1/tasks/{$myTask}/comments";
+    attack('GET', "{$comments}?filter[parent_id]={$theirComment}", $world['headers'])->assertOk()->assertJsonPath('meta.total', 0);
+    attack('POST', $comments, $world['headers'], ['body' => 'x', 'parent_id' => $theirComment])->assertUnprocessable()->assertJsonPath('error.code', 'comment_parent_invalid');
+    // The answer is that for a person who does not exist, but for the id.
+    $refused = array_map(fn (string $id) => str_replace($id, '?', (string) json_encode(attack('POST', $comments, $world['headers'], ['body' => "@{{$id}}"])->assertUnprocessable()->json('error'))), [$theirMember, (string) Str::uuid()]);
+    expect($refused[0])->toBe($refused[1])->toContain('comment_mention_invalid');
+    $list = attack('GET', $comments, $world['headers'])->assertOk()->assertJsonPath('data.0.mentions', []);
+    expect((string) $list->getContent())->not->toContain(ATTACK_SECRET)
+        ->and(attackCommentState())->toBe($before);
+})->group('sec', 'tenant');
+
+it('does not let a client set the tenant, the place, the writer, the times or the HTML of a comment', function () {
+    $world = attackWorld();
+    $workspace = Fx::workspace($world['a'], 'MINE');
+    $project = Fx::project($world['a'], $workspace, 'MINE', 'ACTIVE');
+    $other = Fx::project($world['a'], $workspace, 'OTHER', 'ACTIVE');
+    $task = Fx::task($world['a'], $project);
+    $member = (string) $world['aMember']->id;
+    Fx::projectMember($world['a'], $project, attackTenantUser($world['a'], $member), 'MEMBER');
+    $id = (string) Str::uuid();
+    $smuggled = [
+        'id' => $id, 'tenant_id' => $world['b'], 'project_id' => $other, 'task_id' => Fx::task($world['a'], $other), 'created_by' => $member, 'author' => ['id' => $member],
+        'created_at' => '2020-01-01T00:00:00Z', 'edited_at' => '2020-01-01T00:00:00Z', 'deleted_at' => '2020-01-01T00:00:00Z', 'body_html' => '<script>1</script>', 'mentions' => [['id' => $member]],
+    ];
+
+    $made = attack('POST', "/api/v1/tasks/{$task}/comments", $world['headers'], ['body' => 'mine'] + $smuggled)->assertCreated();
+    $comment = (string) $made->json('data.id');
+    $row = fn () => (array) Fx::db()->table('comments')->where('id', $comment)->sole();
+    $kept = ['tenant_id' => $world['a'], 'project_id' => $project, 'task_id' => $task, 'parent_comment_id' => null, 'created_by' => (string) $world['attacker']->id, 'deleted_at' => null];
+    $first = $row();
+    expect($comment)->not->toBe($id)
+        ->and(array_intersect_key($first, $kept))->toEqual($kept)
+        ->and($first['edited_at'])->toBeNull()
+        ->and((string) $first['created_at'])->not->toStartWith('2020')
+        ->and($made->json('data.body_html'))->toBe("<p>mine</p>\n")
+        ->and($made->json('data.mentions'))->toBe([]);
+
+    // A change takes the text only. A parent is refused, not ignored.
+    $parent = Fx::comment($world['a'], $project, ['task_id' => $task]);
+    attack('PATCH', "/api/v1/comments/{$comment}", $world['headers'], ['body' => 'hijacked', 'parent_id' => $parent])->assertUnprocessable();
+    attack('PATCH', "/api/v1/comments/{$comment}", $world['headers'], ['body' => 'changed', 'parent_comment_id' => $parent] + $smuggled)->assertOk();
+    $now = $row();
+    expect(array_intersect_key($now, $kept))->toEqual($kept)
+        ->and([$now['body'], $now['created_at']])->toBe(['changed', $first['created_at']])
+        ->and((string) $now['edited_at'])->not->toStartWith('2020')
+        ->and(Fx::db()->table('comment_mentions')->count())->toBe(0);
+})->group('sec', 'tenant');
+
+it('does not let someone below their role write, change or delete comments, whatever scope of task.* below TENANT they hold', function (string $who, string $scope) {
+    $a = Fx::tenant();
+    $climber = ScopeFixtures::person($a, null, ['task.view' => $scope, 'task.update' => $scope, 'project.view' => 'PARTICIPANT', 'project.update' => 'PARTICIPANT', 'comment.create' => 'TENANT']);
+    $headers = ['Authorization' => 'Bearer '.ScopeFixtures::token($climber), 'X-Tenant-ID' => $a];
+    $tu = attackTenantUser($a, (string) $climber->id);
+    $workspace = Fx::workspace($a, 'WS');
+    $project = Fx::project($a, $workspace, 'TARGET', 'ACTIVE');
+    if ($who === 'workspace MEMBER') {
+        Fx::workspaceMember($a, $workspace, $tu, 'MEMBER');
+    } elseif ($who !== 'outsider') {
+        Fx::projectMember($a, $project, $tu, $who === 'project VIEWER' ? 'VIEWER' : 'MEMBER');
+    }
+    // A task made by them and given to them, and a comment of theirs, from the time they had a role.
+    $task = Fx::task($a, $project, ['created_by' => (string) $climber->id, 'assignee_tenant_user_id' => $tu]);
+    $places = ["tasks/{$task}" => ['task_id' => $task], "projects/{$project}" => []];
+    $cases = [];
+    foreach ($places as $on => $columns) {
+        $cases[$on] = [Fx::comment($a, $project, $columns), Fx::comment($a, $project, $columns + ['created_by' => (string) $climber->id])];
+    }
+    $before = attackCommentState();
+    $member = $who === 'project MEMBER';
+
+    foreach ($cases as $on => [$others, $own]) {
+        attack('GET', "/api/v1/{$on}/comments", $headers)->assertStatus(str_starts_with($who, 'project ') ? 200 : 403);
+        attack('PATCH', "/api/v1/comments/{$others}", $headers, ['body' => 'x'])->assertForbidden();
+        attack('DELETE', "/api/v1/comments/{$others}", $headers)->assertForbidden();
+        if (! $member) {
+            attack('POST', "/api/v1/{$on}/comments", $headers, ['body' => 'x'])->assertForbidden();
+            attack('POST', "/api/v1/{$on}/comments", $headers, ['body' => 'x', 'parent_id' => $own])->assertForbidden();
+            attack('PATCH', "/api/v1/comments/{$own}", $headers, ['body' => 'x'])->assertForbidden();
+            attack('DELETE', "/api/v1/comments/{$own}", $headers)->assertForbidden();
+        }
+    }
+
+    expect(attackCommentState())->toBe($before);
+})->with(['project MEMBER', 'project VIEWER', 'workspace MEMBER', 'outsider'])->with(['OWN', 'PARTICIPANT'])->group('sec', 'scope');
+
+it('treats SQL in the text, the filters and the address of a comment as plain text', function () {
+    $world = attackWorld();
+    $project = Fx::project($world['a'], Fx::workspace($world['a'], 'MINE'), 'MINE', 'ACTIVE');
+    $task = Fx::task($world['a'], $project);
+    $comments = "/api/v1/tasks/{$task}/comments";
+    $sql = "x'); DROP TABLE comments;--";
+    $or = "' OR '1'='1";
+
+    $id = attack('POST', $comments, $world['headers'], ['body' => $sql])->assertCreated()->assertJsonPath('data.body', $sql)->json('data.id');
+    // A mark that is no id is text, not a person.
+    attack('PATCH', "/api/v1/comments/{$id}", $world['headers'], ['body' => "@{{$or}}"])->assertOk()->assertJsonPath('data.mentions', []);
+    $before = attackCommentState();
+
+    attack('POST', $comments, $world['headers'], ['body' => 'x', 'parent_id' => $or])->assertUnprocessable();
+    foreach (["{$comments}?filter[parent_id]=".urlencode($or), "{$comments}?sort=".urlencode('created_at; DROP TABLE comments'), "{$comments}?filter[created_by]=".urlencode($or), "{$comments}?per_page=".urlencode('1; DROP TABLE comments')] as $uri) {
+        attack('GET', $uri, $world['headers'])->assertUnprocessable();
+    }
+    foreach ([['GET', '/api/v1/tasks/'.urlencode($or).'/comments'], ['GET', '/api/v1/projects/'.urlencode($or).'/comments'], ['PATCH', '/api/v1/comments/'.urlencode($or)], ['DELETE', '/api/v1/comments/'.urlencode($or)]] as [$method, $uri]) {
+        attack($method, $uri, $world['headers'], $method === 'PATCH' ? ['body' => 'x'] : [])->assertNotFound();
+    }
+
+    expect(attackCommentState())->toBe($before);
+})->group('sec');
+
+it('does not let the name of a person run anything in the comment that mentions them', function () {
+    $world = attackWorld();
+    $project = Fx::project($world['a'], Fx::workspace($world['a'], 'MINE'), 'MINE', 'ACTIVE');
+    $member = (string) $world['aMember']->id;
+    Fx::projectMember($world['a'], $project, attackTenantUser($world['a'], $member), 'MEMBER');
+    $name = '"><img src=x onerror=alert(1)></bdi><script>alert(2)</script>';
+    Fx::db()->table('users')->where('id', $member)->update(['full_name' => $name]);
+
+    $html = (string) attack('POST', "/api/v1/projects/{$project}/comments", $world['headers'], ['body' => "[@{{$member}}](https://a.test/@{{$member}}) **@{{$member}}**"])
+        ->assertCreated()->assertJsonPath('data.mentions.0.full_name', $name)->json('data.body_html');
+
+    preg_match_all('/<\/?([a-z]+)/', $html, $tags);
+    expect(array_values(array_unique($tags[1])))->toBe(['p', 'a', 'bdi', 'strong'])
+        ->and(substr_count($html, htmlspecialchars($name, ENT_QUOTES | ENT_HTML5)))->toBe(2);
+})->group('sec');

@@ -1,0 +1,29 @@
+{
+    "$schema": "vendor/infection/infection/resources/schema.json",
+    // The comments of Phase 3 (P3-06), for the mutation job (.github/workflows/mutation-phase3.yml, suite "comments"): the use case of
+    // comments and mentions, who may write, change and delete them, and the services that read them and make their HTML.
+    // What decides about the task or the project itself (CheckedWorkPlaces) is in infection.tasks.json5, with the other services
+    // of Project; Shared\Security\Sanitization is in infection.shared.json5.
+    // No --group option: Infection picks the tests by coverage.
+    "source": {
+        "directories": [
+            "app/Modules/Work/Application",
+            "app/Modules/Work/Infrastructure/Services"
+        ]
+    },
+    "logs": {
+        "text": "storage/logs/infection-comments.log",
+        "summary": "storage/logs/infection-comments-summary.log"
+    },
+    // The tests are Pest tests: Infection starts them through a small script (see its comment), not plain phpunit.
+    "phpUnit": {
+        "customPath": "infection/phpunit-through-pest.php"
+    },
+    // The tests use a real PostgreSQL, so many take long; a mutant whose tests exceed this is skipped and not counted
+    // as missed (see infection.authorization.json5).
+    "timeout": 120,
+    "threads": 1,
+    "mutators": {
+        "@default": true
+    }
+}
