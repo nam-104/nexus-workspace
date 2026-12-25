@@ -12,7 +12,7 @@ Mục tiêu: workspace, project, task, Kanban, sprint, thảo luận, activity l
 | P3-04 | API Kanban (cột, sắp xếp, di chuyển) | P3-03 | Xong | [bằng chứng](../evidence/P3-04/index.md) (vào `main` 24/12/2026, CI run 51509468989 xanh) |
 | P3-05 | Sprint | P3-03 | Xong | [bằng chứng](../evidence/P3-05/index.md) |
 | P3-06 | Thảo luận và bình luận | P3-03 | Xong | [bằng chứng](../evidence/P3-06/index.md) (vào `main` 25/12/2026, CI run 51708877448 xanh) |
-| P3-07 | Activity log | P3-03, P3-06 | Chưa làm | |
+| P3-07 | Activity log | P3-03, P3-06 | Đang làm | |
 | P3-08 | File đính kèm | P3-03 | Chưa làm | |
 | P3-09 | Realtime (WebSocket) theo tenant | P3-04, P3-06 | Chưa làm | |
 | P3-10 | Thông báo | P3-06, P3-09 | Chưa làm | |
@@ -72,7 +72,7 @@ Mục tiêu: workspace, project, task, Kanban, sprint, thảo luận, activity l
 - **Xong khi:** test XSS với bộ payload chuẩn xanh.
 - **Tình trạng (25/12/2026):** mọi bước làm xong, CI `main` (run 51708877448: Pest 3167) xanh. Luật đã chốt với user, giới hạn và điều P3-07, P3-10, P3-13 cần biết ở [bằng chứng](../evidence/P3-06/index.md).
 
-### P3-07 · Activity log — `Chưa làm`
+### P3-07 · Activity log — `Đang làm`
 - **Phụ thuộc:** P3-03, P3-06.
 - **Việc làm:** bảng `activities` bất biến ghi các sự kiện (tạo/sửa/di chuyển/gán/bình luận), lưu giá trị cũ/mới; ghi qua sự kiện, không chặn request; API xem theo task/project; áp scope.
 - **Kiểm tra task:** mỗi thao tác chính sinh đúng bản ghi; không sửa/xoá được log; không ghi dữ liệu nhạy cảm; xem log chỉ trong scope; ghi lỗi không làm hỏng thao tác chính.

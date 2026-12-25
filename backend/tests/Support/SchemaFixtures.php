@@ -175,6 +175,15 @@ final class SchemaFixtures
         self::db()->table('comment_mentions')->insert(['tenant_id' => $tenantId, 'comment_id' => $commentId, 'tenant_user_id' => $tenantUserId]);
     }
 
+    /** @param array<string, mixed> $columns task_id to put it on a task; by default it is about the project itself */
+    public static function activity(string $tenantId, string $projectId, array $columns = []): string
+    {
+        $id = (string) Str::uuid();
+        self::db()->table('activities')->insert(['id' => $id, 'tenant_id' => $tenantId, 'project_id' => $projectId, 'action' => 'project.updated', 'subject_type' => 'project', 'subject_id' => $projectId, ...$columns]);
+
+        return $id;
+    }
+
     public static function projectLabel(string $tenantId, string $projectId, string $name = 'bug', string $color = '#D93F0B'): string
     {
         $id = (string) Str::uuid();

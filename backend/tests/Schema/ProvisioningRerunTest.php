@@ -44,7 +44,7 @@ it('gives back nothing the migrations revoked when the roles are provisioned aga
         ->and(array_values(array_diff($before, $after)))->toBe([]);
 
     // The rights as the application meets them, not only as the catalog lists them.
-    foreach (['delete from permissions', 'delete from platform_admins', 'delete from sprint_task_events', 'select * from failed_jobs', 'select * from migrations'] as $statement) {
+    foreach (['delete from permissions', 'delete from platform_admins', 'delete from sprint_task_events', 'delete from activities', 'select * from failed_jobs', 'select * from migrations'] as $statement) {
         expect(Fx::sqlState(fn () => DB::connection('pgsql')->statement($statement)))->toBe('42501', $statement);
     }
 })->group('db', 'sec');

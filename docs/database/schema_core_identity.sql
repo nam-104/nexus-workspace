@@ -482,6 +482,33 @@ CREATE TABLE comment_mentions (
 );
 CREATE INDEX idx_comment_mentions_tenant_user ON comment_mentions (tenant_id, tenant_user_id);
 
+-- 9h. ACTIVITIES (P3-07): what people did in a project (task_id null) or to a task, for the people of that project; the application
+-- only adds rows (UPDATE and DELETE are revoked). An action on many tasks is one row, and one per task that names it (batch_id).
+CREATE TABLE activities (
+    id UUID PRIMARY KEY DEFAULT uuidv7(),
+    tenant_id UUID NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+    project_id UUID NOT NULL,
+    task_id UUID,
+    batch_id UUID,
+    actor_id UUID,
+    action VARCHAR(100) NOT NULL,
+    subject_type VARCHAR(30) NOT NULL,
+    subject_id UUID NOT NULL,
+    old_values JSONB,
+    new_values JSONB,
+    occurred_at TIMESTAMP(6) WITH TIME ZONE NOT NULL DEFAULT clock_timestamp(),
+    CONSTRAINT uq_activities_tenant_id_id UNIQUE (tenant_id, id),
+    CONSTRAINT uq_activities_tenant_project_id UNIQUE (tenant_id, project_id, id),
+    CONSTRAINT fk_activities_project FOREIGN KEY (tenant_id, project_id) REFERENCES projects(tenant_id, id) ON DELETE CASCADE,
+    CONSTRAINT fk_activities_task FOREIGN KEY (tenant_id, project_id, task_id) REFERENCES tasks(tenant_id, project_id, id) ON DELETE CASCADE,
+    CONSTRAINT fk_activities_batch FOREIGN KEY (tenant_id, project_id, batch_id) REFERENCES activities(tenant_id, project_id, id),
+    CONSTRAINT chk_activities_subject_type CHECK (subject_type IN ('project', 'project_column', 'project_label', 'sprint', 'task', 'comment')),
+    CONSTRAINT chk_activities_batch CHECK (batch_id IS NULL OR (task_id IS NOT NULL AND batch_id <> id))
+);
+CREATE INDEX idx_activities_task ON activities (tenant_id, project_id, task_id, occurred_at, id);
+CREATE INDEX idx_activities_project ON activities (tenant_id, project_id, occurred_at, id) WHERE batch_id IS NULL;
+CREATE INDEX idx_activities_batch ON activities (tenant_id, project_id, batch_id);
+
 -- 9b. INVITATIONS (P2-05): one per invited member, open until accepted or revoked; only the SHA-256 of the token is kept.
 -- The roles to give are written to user_roles when the invitation is accepted.
 CREATE TABLE invitations (
@@ -605,6 +632,9 @@ ALTER TABLE comments FORCE ROW LEVEL SECURITY;
 ALTER TABLE comment_mentions ENABLE ROW LEVEL SECURITY;
 ALTER TABLE comment_mentions FORCE ROW LEVEL SECURITY;
 
+ALTER TABLE activities ENABLE ROW LEVEL SECURITY;
+ALTER TABLE activities FORCE ROW LEVEL SECURITY;
+
 ALTER TABLE tenant_users ENABLE ROW LEVEL SECURITY;
 ALTER TABLE tenant_users FORCE ROW LEVEL SECURITY;
 
@@ -673,6 +703,9 @@ CREATE POLICY tenant_isolation_comments ON comments
     USING (tenant_id = NULLIF(current_setting('app.current_tenant_id', true), '')::uuid);
 
 CREATE POLICY tenant_isolation_comment_mentions ON comment_mentions
+    USING (tenant_id = NULLIF(current_setting('app.current_tenant_id', true), '')::uuid);
+
+CREATE POLICY tenant_isolation_activities ON activities
     USING (tenant_id = NULLIF(current_setting('app.current_tenant_id', true), '')::uuid);
 
 CREATE POLICY tenant_isolation_task_labels ON task_labels
@@ -835,6 +868,7 @@ CREATE POLICY audit_logs_write ON audit_logs FOR INSERT
 
 REVOKE UPDATE, DELETE, TRUNCATE ON audit_logs FROM nexus_app, nexus_rls_bypass;
 REVOKE UPDATE, DELETE, TRUNCATE ON sprint_task_events FROM nexus_app, nexus_rls_bypass;
+REVOKE UPDATE, DELETE, TRUNCATE ON activities FROM nexus_app, nexus_rls_bypass;
 
 CREATE OR REPLACE FUNCTION audit_logs_append_only()
 RETURNS trigger
