@@ -13,7 +13,7 @@ Mục tiêu: workspace, project, task, Kanban, sprint, thảo luận, activity l
 | P3-05 | Sprint | P3-03 | Xong | [bằng chứng](../evidence/P3-05/index.md) |
 | P3-06 | Thảo luận và bình luận | P3-03 | Xong | [bằng chứng](../evidence/P3-06/index.md) (vào `main` 25/12/2026, CI run 51708877448 xanh) |
 | P3-07 | Activity log | P3-03, P3-06 | Xong | [bằng chứng](../evidence/P3-07/index.md) (vào `main` 25/12/2026, CI run 51727262888 xanh) |
-| P3-08 | File đính kèm | P3-03 | Chưa làm | |
+| P3-08 | File đính kèm | P3-03 | Đang làm | |
 | P3-09 | Realtime (WebSocket) theo tenant | P3-04, P3-06 | Chưa làm | |
 | P3-10 | Thông báo | P3-06, P3-09 | Chưa làm | |
 | P3-11 | Giao diện workspace và project | P3-01, P3-02 | Chưa làm | |
@@ -80,7 +80,7 @@ Mục tiêu: workspace, project, task, Kanban, sprint, thảo luận, activity l
 - **Xong khi:** bảng thao tác x sự kiện đầy đủ, không thiếu ô nào.
 - **Tình trạng (25/12/2026):** mọi bước làm xong, CI `main` (run 51727262888: Pest 3262, e2e với backend thật 167) xanh. Luật đã chốt với user, giới hạn và điều P3-09, P3-10, P3-13 cần biết ở [bằng chứng](../evidence/P3-07/index.md).
 
-### P3-08 · File đính kèm — `Chưa làm`
+### P3-08 · File đính kèm — `Đang làm`
 - **Phụ thuộc:** P3-03.
 - **Việc làm:** upload/download file theo task/bình luận; lưu theo đường dẫn có tiền tố tenant; kiểm tra loại file và dung lượng; URL tải có chữ ký và hạn; quét/giới hạn loại nguy hiểm; xoá theo tenant.
 - **Kiểm tra task:** upload hợp lệ/quá dung lượng/loại bị cấm/tên file độc hại (`../`); tenant B không tải được file tenant A kể cả đoán đường dẫn; URL hết hạn bị từ chối; file không hiện nếu task ngoài scope.

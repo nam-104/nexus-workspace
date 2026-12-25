@@ -184,6 +184,18 @@ final class SchemaFixtures
         return $id;
     }
 
+    /** @param array<string, mixed> $columns task_id and comment_id to put it on a task or a comment; by default on the project */
+    public static function attachment(string $tenantId, string $projectId, array $columns = []): string
+    {
+        $id = (string) Str::uuid();
+        self::db()->table('attachments')->insert([
+            'id' => $id, 'tenant_id' => $tenantId, 'project_id' => $projectId, 'original_name' => 'file.pdf', 'mime_type' => 'application/pdf',
+            'size_bytes' => 1, 'storage_path' => 'attachments/'.$id, ...$columns,
+        ]);
+
+        return $id;
+    }
+
     public static function projectLabel(string $tenantId, string $projectId, string $name = 'bug', string $color = '#D93F0B'): string
     {
         $id = (string) Str::uuid();

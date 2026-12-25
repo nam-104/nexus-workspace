@@ -74,8 +74,8 @@ it('creates owner, admin and member as built-in roles with the catalog defaults'
         ['admin', 'Admin', true], ['member', 'Member', true], ['owner', 'Owner', true],
     ])
         ->and(grantsOf($tenant, 'admin'))->toBe(catalogDefaults(SystemRole::Admin))
-        // 54 permissions, six of them (salary, contract and personal data of employees) held by Owner alone.
-        ->and(grantsOf($tenant, 'admin'))->toHaveCount(48)
+        // 56 permissions, six of them (salary, contract and personal data of employees) held by Owner alone.
+        ->and(grantsOf($tenant, 'admin'))->toHaveCount(50)
         ->and(array_keys(grantsOf($tenant, 'admin')))->not->toContain('employee.salary.view')
         ->and(grantsOf($tenant, 'member'))->toBe(catalogDefaults(SystemRole::Member))
         ->and(grantsOf($tenant, 'owner'))->toBe([], 'the owner flag grants everything, not rows')
@@ -138,7 +138,7 @@ it('does not grant a deprecated permission to a new tenant', function () {
     provision($tenant);
 
     expect(grantsOf($tenant, 'admin'))->not->toHaveKey('audit.view')
-        ->and(grantsOf($tenant, 'admin'))->toHaveCount(47);
+        ->and(grantsOf($tenant, 'admin'))->toHaveCount(49);
 })->group('db', 'rbac', 'tenant');
 
 it('never deletes a built-in role, nor changes its code or whether it is built in', function (string $change) {

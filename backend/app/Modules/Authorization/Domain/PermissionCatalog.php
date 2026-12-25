@@ -94,6 +94,11 @@ final class PermissionCatalog
             self::onOff('comment.create', 'Comment on tasks and projects', member: true),
             self::onOff('comment.moderate', 'Delete the comments of others'),
 
+            // Files (P3-08) attached to tasks, projects and comments. On/off like comments: seeing the task or the project
+            // is seeing its files; people remove their own. Moderating is removing those of others.
+            self::onOff('attachment.create', 'Attach files to tasks, projects and comments', member: true),
+            self::onOff('attachment.moderate', 'Remove the files of others'),
+
             // Employees (Phase 2). Salary, contract and personal data are confidential: no built-in role but Owner holds
             // them (P2-03). A workspace gives them out by hand, in a role of its own, and only someone who holds them can.
             self::data('employee.view', 'View employee records', member: DataScope::Own, scopes: PermissionDefinition::EMPLOYEE_SCOPES),

@@ -509,6 +509,34 @@ CREATE INDEX idx_activities_task ON activities (tenant_id, project_id, task_id, 
 CREATE INDEX idx_activities_project ON activities (tenant_id, project_id, occurred_at, id) WHERE batch_id IS NULL;
 CREATE INDEX idx_activities_batch ON activities (tenant_id, project_id, batch_id);
 
+-- 9i. ATTACHMENTS (P3-08): files attached to a project (task_id and comment_id null), a task or a comment. The row says what the
+-- file is; the file is in the storage of the tenant at storage_path, and goes when the row is soft-deleted.
+CREATE TABLE attachments (
+    id UUID PRIMARY KEY DEFAULT uuidv7(),
+    tenant_id UUID NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+    project_id UUID NOT NULL,
+    task_id UUID,
+    comment_id UUID,
+    original_name VARCHAR(255) NOT NULL,
+    mime_type VARCHAR(127) NOT NULL,
+    size_bytes BIGINT NOT NULL,
+    storage_path VARCHAR(255) NOT NULL,
+    created_by UUID REFERENCES users(id) ON DELETE SET NULL,
+    created_at TIMESTAMP(6) WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP(6) WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    deleted_at TIMESTAMP(6) WITH TIME ZONE,
+    CONSTRAINT uq_attachments_tenant_id_id UNIQUE (tenant_id, id),
+    CONSTRAINT uq_attachments_storage_path UNIQUE (tenant_id, storage_path),
+    CONSTRAINT fk_attachments_project FOREIGN KEY (tenant_id, project_id) REFERENCES projects(tenant_id, id) ON DELETE CASCADE,
+    CONSTRAINT fk_attachments_task FOREIGN KEY (tenant_id, project_id, task_id) REFERENCES tasks(tenant_id, project_id, id) ON DELETE CASCADE,
+    CONSTRAINT fk_attachments_comment FOREIGN KEY (tenant_id, project_id, comment_id) REFERENCES comments(tenant_id, project_id, id) ON DELETE CASCADE,
+    CONSTRAINT chk_attachments_name CHECK (original_name <> ''),
+    CONSTRAINT chk_attachments_size CHECK (size_bytes > 0)
+);
+CREATE INDEX idx_attachments_task ON attachments (tenant_id, project_id, task_id, created_at);
+CREATE INDEX idx_attachments_comment ON attachments (tenant_id, project_id, comment_id, created_at);
+CREATE INDEX idx_attachments_created_by ON attachments (created_by);
+
 -- 9b. INVITATIONS (P2-05): one per invited member, open until accepted or revoked; only the SHA-256 of the token is kept.
 -- The roles to give are written to user_roles when the invitation is accepted.
 CREATE TABLE invitations (
@@ -634,6 +662,8 @@ ALTER TABLE comment_mentions FORCE ROW LEVEL SECURITY;
 
 ALTER TABLE activities ENABLE ROW LEVEL SECURITY;
 ALTER TABLE activities FORCE ROW LEVEL SECURITY;
+ALTER TABLE attachments ENABLE ROW LEVEL SECURITY;
+ALTER TABLE attachments FORCE ROW LEVEL SECURITY;
 
 ALTER TABLE tenant_users ENABLE ROW LEVEL SECURITY;
 ALTER TABLE tenant_users FORCE ROW LEVEL SECURITY;
@@ -706,6 +736,9 @@ CREATE POLICY tenant_isolation_comment_mentions ON comment_mentions
     USING (tenant_id = NULLIF(current_setting('app.current_tenant_id', true), '')::uuid);
 
 CREATE POLICY tenant_isolation_activities ON activities
+    USING (tenant_id = NULLIF(current_setting('app.current_tenant_id', true), '')::uuid);
+
+CREATE POLICY tenant_isolation_attachments ON attachments
     USING (tenant_id = NULLIF(current_setting('app.current_tenant_id', true), '')::uuid);
 
 CREATE POLICY tenant_isolation_task_labels ON task_labels

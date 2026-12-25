@@ -26,6 +26,7 @@ it('lists the permissions agreed in the plan, including the three sensitive pair
         'project.create', 'project.view', 'project.update', 'project.delete', 'project.manage_members',
         'task.create', 'task.view', 'task.update', 'task.delete',
         'comment.create', 'comment.moderate',
+        'attachment.create', 'attachment.moderate',
         'employee.view', 'employee.create', 'employee.update', 'employee.delete', 'employee.import', 'employee.export',
         'employee.salary.view', 'employee.salary.update', 'employee.contract.view', 'employee.contract.update',
         'employee.personal_data.view', 'employee.personal_data.update',
@@ -109,6 +110,7 @@ it('gives Member only viewing permissions, data ones about its own records', fun
         'task.update' => DataScope::Participant, // any task of the project for a MEMBER; a VIEWER only looks
         'task.delete' => DataScope::Participant, // the tasks they made, for a MEMBER
         'comment.create' => DataScope::Tenant, // on/off: which tasks and projects is decided by task.view and project.view
+        'attachment.create' => DataScope::Tenant, // on/off, like comments
         'employee.view' => DataScope::Own,
     ]);
 })->group('rbac');

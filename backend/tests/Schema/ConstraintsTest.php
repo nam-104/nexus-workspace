@@ -197,6 +197,27 @@ it('rejects a reference to another tenant on every composite foreign key', funct
             Fx::activity($a, $project, ['task_id' => Fx::task($a, $project), 'batch_id' => Fx::activity($a, $project)]);
         },
     ],
+    'attachments.project_id' => [
+        'attachments.project_id',
+        fn (string $a, string $b) => Fx::attachment($b, Fx::project($a, Fx::workspace($a))),
+        fn (string $a) => Fx::attachment($a, Fx::project($a, Fx::workspace($a))),
+    ],
+    'attachments.task_id' => [
+        'attachments.task_id',
+        fn (string $a, string $b) => Fx::attachment($b, Fx::project($b, Fx::workspace($b)), ['task_id' => Fx::task($a, Fx::project($a, Fx::workspace($a)))]),
+        function (string $a) {
+            $project = Fx::project($a, Fx::workspace($a));
+            Fx::attachment($a, $project, ['task_id' => Fx::task($a, $project)]);
+        },
+    ],
+    'attachments.comment_id' => [
+        'attachments.comment_id',
+        fn (string $a, string $b) => Fx::attachment($b, Fx::project($b, Fx::workspace($b)), ['comment_id' => Fx::comment($a, Fx::project($a, Fx::workspace($a)))]),
+        function (string $a) {
+            $project = Fx::project($a, Fx::workspace($a));
+            Fx::attachment($a, $project, ['comment_id' => Fx::comment($a, $project)]);
+        },
+    ],
     'project_labels.project_id' => [
         'project_labels.project_id',
         fn (string $a, string $b) => Fx::projectLabel($b, Fx::project($a, Fx::workspace($a))),
@@ -635,10 +656,11 @@ it('removes a tenant together with everything it owns', function () {
     $comment = Fx::comment($tenant, $project, ['task_id' => $task]);
     Fx::commentMention($tenant, Fx::comment($tenant, $project, ['task_id' => $task, 'parent_comment_id' => $comment]), $member);
     Fx::activity($tenant, $project, ['task_id' => $task, 'batch_id' => Fx::activity($tenant, $project)]);
+    Fx::attachment($tenant, $project, ['task_id' => $task, 'comment_id' => $comment]);
 
     Fx::db()->table('tenants')->where('id', $tenant)->delete();
 
-    foreach (['departments', 'positions', 'employees', 'teams', 'team_members', 'roles', 'workspaces', 'workspace_members', 'projects', 'project_members', 'project_columns', 'sprints', 'tasks', 'sprint_task_events', 'project_labels', 'task_labels', 'comments', 'comment_mentions', 'activities'] as $table) {
+    foreach (['departments', 'positions', 'employees', 'teams', 'team_members', 'roles', 'workspaces', 'workspace_members', 'projects', 'project_members', 'project_columns', 'sprints', 'tasks', 'sprint_task_events', 'project_labels', 'task_labels', 'comments', 'comment_mentions', 'activities', 'attachments'] as $table) {
         expect(Fx::db()->table($table)->where('tenant_id', $tenant)->count())->toBe(0, $table);
     }
 })->group('db');
