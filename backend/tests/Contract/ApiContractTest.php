@@ -4,6 +4,7 @@ use App\Modules\Authorization\Application\Roles\ProvisionSystemRoles;
 use App\Modules\Identity\Infrastructure\Persistence\Models\User;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use Symfony\Component\HttpFoundation\Response;
@@ -1577,6 +1578,61 @@ it('answers the comment endpoints as documented', function () {
     $deleted = Http::send('DELETE', "/api/v1/comments/{$id}", $writer);
     expect($deleted->getStatusCode())->toBe(204);
     expectDocumented('DELETE', $one, $deleted);
+})->group('contract');
+
+it('answers the file endpoints as documented', function () {
+    Storage::fake(config('filesystems.default'));
+    $tenant = Fx::tenant();
+    TenantRun::as($tenant, fn () => app(ProvisionSystemRoles::class)());
+    $headers = fn (array $grants): array => ['Authorization' => 'Bearer '.ScopeFixtures::token(ScopeFixtures::person($tenant, null, $grants)), 'X-Tenant-ID' => $tenant];
+    $writer = $headers(['project.view' => 'TENANT', 'task.view' => 'TENANT', 'comment.create' => 'TENANT', 'attachment.create' => 'TENANT']);
+    $stranger = $headers([]);
+    $anonymous = ['X-Tenant-ID' => $tenant];
+    $missing = '0198a1c2-0000-7000-8000-0000000000ff';
+    $ws = Fx::workspace($tenant);
+    $project = Fx::project($tenant, $ws, 'P', 'ACTIVE');
+    $archived = Fx::project($tenant, $ws, 'A', 'ARCHIVED', 'ACTIVE');
+    $task = Fx::task($tenant, $project);
+    $comment = (string) Http::send('POST', "/api/v1/tasks/{$task}/comments", $writer, ['body' => 'x'])->json('data.id');
+
+    $targets = [
+        '/api/v1/projects/{project}/attachments' => ["projects/{$project}", "projects/{$missing}", "projects/{$archived}"],
+        '/api/v1/tasks/{task}/attachments' => ["tasks/{$task}", "tasks/{$missing}", 'tasks/'.Fx::task($tenant, $archived)],
+        '/api/v1/comments/{comment}/attachments' => ["comments/{$comment}", "comments/{$missing}", null],
+    ];
+    foreach ($targets as $path => [$live, $gone, $old]) {
+        [$live, $gone] = ["/api/v1/{$live}/attachments", "/api/v1/{$gone}/attachments"];
+        foreach ([[$live, $anonymous, 401], [$live, $stranger, 403], [$gone, $writer, 404]] as [$uri, $who, $status]) {
+            $listed = Http::send('GET', $uri, $who);
+            expect($listed->getStatusCode())->toBe($status);
+            expectDocumented('GET', $path, $listed);
+            $sent = Http::upload($uri, $who, [], 'hello', 'a.txt');
+            expect($sent->getStatusCode())->toBe($status);
+            expectDocumented('POST', $path, $sent);
+        }
+        if ($old !== null) {
+            $refused = Http::upload("/api/v1/{$old}/attachments", $writer, [], 'hello', 'a.txt');
+            expect($refused->getStatusCode())->toBe(409);
+            expectDocumented('POST', $path, $refused);
+        }
+        foreach ([Http::send('POST', $live, $writer), Http::upload($live, $writer, [], '<svg/>', 'a.svg')] as $invalid) {
+            expect($invalid->getStatusCode())->toBe(422);
+            expectDocumented('POST', $path, $invalid);
+        }
+        $made = Http::upload($live, $writer, [], 'hello', 'a.txt');
+        expect($made->getStatusCode())->toBe(201);
+        expectDocumented('POST', $path, $made);
+        expect(itemFields($made->json('data')))->toBe(OpenApiSpec::dataFields('POST', $path, 201));
+        $listed = Http::send('GET', $live, $writer);
+        expectDocumented('GET', $path, $listed);
+        expect(itemFields($listed->json('data.0')))->toBe(OpenApiSpec::dataFields('GET', $path, 200));
+        expectDocumented('GET', $path, Http::send('GET', $live.'?sort=nope', $writer));
+    }
+
+    config(['attachments.uploads_per_minute' => 1]);
+    $slowed = Http::upload("/api/v1/tasks/{$task}/attachments", $writer, [], 'hello', 'a.txt');
+    expect($slowed->getStatusCode())->toBe(429);
+    expectDocumented('POST', '/api/v1/tasks/{task}/attachments', $slowed);
 })->group('contract');
 
 it('documents the project workspace that still holds a project as a conflict', function () {

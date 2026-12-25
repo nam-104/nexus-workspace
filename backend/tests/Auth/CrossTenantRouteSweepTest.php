@@ -1,6 +1,7 @@
 <?php
 
 use App\Modules\Identity\Infrastructure\Persistence\Models\User;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Route;
 use Tests\Support\Http;
 use Tests\Support\SchemaFixtures as Fx;
@@ -170,6 +171,12 @@ function sweepCases(array $ids): array
         'POST api/v1/projects/{project}/comments' => ["/api/v1/projects/{$ids['project']}/comments", ['body' => 'New']],
         'PATCH api/v1/comments/{comment}' => ["/api/v1/comments/{$ids['comment']}", ['body' => 'Changed']],
         'DELETE api/v1/comments/{comment}' => ["/api/v1/comments/{$ids['comment']}", []],
+        'GET api/v1/tasks/{task}/attachments' => ["/api/v1/tasks/{$ids['task']}/attachments", []],
+        'POST api/v1/tasks/{task}/attachments' => ["/api/v1/tasks/{$ids['task']}/attachments", ['file' => UploadedFile::fake()->createWithContent('new.txt', 'new')]],
+        'GET api/v1/projects/{project}/attachments' => ["/api/v1/projects/{$ids['project']}/attachments", []],
+        'POST api/v1/projects/{project}/attachments' => ["/api/v1/projects/{$ids['project']}/attachments", ['file' => UploadedFile::fake()->createWithContent('new.txt', 'new')]],
+        'GET api/v1/comments/{comment}/attachments' => ["/api/v1/comments/{$ids['comment']}/attachments", []],
+        'POST api/v1/comments/{comment}/attachments' => ["/api/v1/comments/{$ids['comment']}/attachments", ['file' => UploadedFile::fake()->createWithContent('new.txt', 'new')]],
         'GET api/v1/tasks/{task}/activities' => ["/api/v1/tasks/{$ids['task']}/activities", []],
         'GET api/v1/projects/{project}/activities' => ["/api/v1/projects/{$ids['project']}/activities", []],
     ];

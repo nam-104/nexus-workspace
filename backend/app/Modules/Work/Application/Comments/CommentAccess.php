@@ -32,6 +32,12 @@ final class CommentAccess
         $this->require($this->places->mayContribute($request, $place));
     }
 
+    /** What the comment is on, for reading what hangs on it. */
+    public function forRead(Request $request, Comment $comment): WorkPlace
+    {
+        return $this->placeOf($request, $comment);
+    }
+
     public function forUpdate(Request $request, Comment $comment): WorkPlace
     {
         $place = $this->placeOf($request, $comment);

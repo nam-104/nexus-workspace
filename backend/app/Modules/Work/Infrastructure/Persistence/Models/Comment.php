@@ -53,6 +53,9 @@ class Comment extends Model
     /** @var array<string, string> the people mentioned, user id => name, in the order of the text; set by CommentReader too */
     public array $mentioned = [];
 
+    /** @var list<Attachment> its files, the oldest first; set by CommentReader too */
+    public array $files = [];
+
     protected static function newFactory(): CommentFactory
     {
         return CommentFactory::new();

@@ -136,7 +136,7 @@ it('writes a comment on a task and on a project, as Markdown and as safe HTML, w
         expect(array_diff_key((array) $response->json('data'), ['id' => 1, 'created_at' => 1]))->toBe([
             'project_id' => $w['p']['P'], 'task_id' => $task, 'parent_id' => null,
             'body' => 'Works on **iOS** <b>now</b>', 'body_html' => "<p>Works on <strong>iOS</strong> &lt;b&gt;now&lt;/b&gt;</p>\n",
-            'mentions' => [], 'author' => ['id' => $mem['user'], 'full_name' => $name], 'reply_count' => 0, 'edited_at' => null, 'deleted_at' => null,
+            'mentions' => [], 'author' => ['id' => $mem['user'], 'full_name' => $name], 'attachments' => [], 'reply_count' => 0, 'edited_at' => null, 'deleted_at' => null,
         ])->and([cmtRow($id)->created_by, cmtRow($id)->task_id, cmtRow($id)->body])->toBe([$mem['user'], $task, 'Works on **iOS** <b>now</b>']);
     }
 })->group('auth');

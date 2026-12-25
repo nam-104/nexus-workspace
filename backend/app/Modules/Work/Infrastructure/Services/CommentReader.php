@@ -3,6 +3,7 @@
 namespace App\Modules\Work\Infrastructure\Services;
 
 use App\Modules\Project\Contracts\WorkPlace;
+use App\Modules\Work\Infrastructure\Persistence\Models\Attachment;
 use App\Modules\Work\Infrastructure\Persistence\Models\Comment;
 use App\Modules\Work\Infrastructure\Persistence\Models\CommentMention;
 use App\Shared\Contracts\MemberProfiles;
@@ -14,7 +15,7 @@ use Illuminate\Database\Query\Builder as QueryBuilder;
 
 /**
  * How comments are read for the API: each with the number of its live replies (reply_count), its writer, the people it
- * mentions and its text as HTML; the names of a page in one statement, the HTML from the cache (CommentHtml).
+ * mentions, its files and its text as HTML; the names of a page in one statement, the HTML from the cache (CommentHtml).
  * A deleted comment is only read while it still has live replies, to keep their place, and its text is not made into HTML.
  * Runs inside the tenant context.
  */
@@ -23,6 +24,7 @@ final class CommentReader
     public function __construct(
         private readonly MemberProfiles $profiles,
         private readonly CommentHtml $html,
+        private readonly AttachmentReader $attachments,
     ) {}
 
     /**
@@ -96,12 +98,18 @@ final class CommentReader
 
         $html = $this->html->of($bodies);
         $mentioned = $this->mentioned(array_keys($bodies));
-        $people = array_values(array_unique([...array_values($writers), ...array_merge(...array_values($mentioned))]));
+        $files = $this->attachments->ofComments(array_keys($bodies));
+        $uploaders = array_filter(array_map(fn (Attachment $file) => $file->created_by, array_merge(...array_values($files))));
+        $people = array_values(array_unique([...array_values($writers), ...$uploaders, ...array_merge(...array_values($mentioned))]));
         $profiles = $people === [] ? [] : $this->profiles->profiles($people);
         foreach ($comments as $comment) {
             $comment->authorName = $profiles[$comment->created_by ?? '']['full_name'] ?? null;
             if (! isset($bodies[$comment->id])) {
                 continue;
+            }
+            foreach ($files[$comment->id] ?? [] as $file) {
+                $file->uploaderName = $profiles[$file->created_by ?? '']['full_name'] ?? null;
+                $comment->files[] = $file;
             }
             foreach (array_intersect(Mentions::in($comment->body), $mentioned[$comment->id] ?? []) as $userId) {
                 if (isset($profiles[$userId])) {

@@ -42,6 +42,9 @@ class Attachment extends Model
 
     protected $casts = ['size_bytes' => 'integer'];
 
+    /** The name of who uploaded it: set by AttachmentReader, never stored. */
+    public ?string $uploaderName = null;
+
     protected static function newFactory(): AttachmentFactory
     {
         return AttachmentFactory::new();

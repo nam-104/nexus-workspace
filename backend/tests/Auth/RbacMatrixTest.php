@@ -5,6 +5,7 @@ use App\Modules\Authorization\Domain\PermissionCatalog;
 use App\Modules\Identity\Infrastructure\Persistence\Models\User;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Testing\TestResponse;
 use Symfony\Component\HttpFoundation\Response;
 use Tests\Support\AuthFlow;
@@ -34,13 +35,14 @@ const MATRIX_PERMISSIONS = [
     'project.create', 'project.view', 'project.update', 'project.delete', 'project.manage_members',
     'task.create', 'task.view', 'task.update', 'task.delete',
     'comment.create', 'comment.moderate',
+    'attachment.create',
 ];
 
 /**
- * Permissions of the catalog that have no route yet (P3-08 steps 8.2 and 8.3 add them); they then move into the matrix above.
+ * Permissions of the catalog that have no route yet (P3-08 step 8.3 adds it); they then move into the matrix above.
  */
 const MATRIX_NOT_ROUTED_YET = [
-    'attachment.create', 'attachment.moderate',
+    'attachment.moderate',
 ];
 
 /**
@@ -58,7 +60,7 @@ const MATRIX_MEMBER_ALLOWED = [
     'workspace.view', 'member.view', 'department.view', 'position.view', 'team.view', 'employee.view',
     'project_workspace.view', 'project_workspace.update', 'project_workspace.delete', 'project_workspace.manage_members',
     'project.create', 'project.view', 'project.update', 'project.delete', 'project.manage_members',
-    'task.create', 'task.view', 'task.update', 'task.delete', 'comment.create',
+    'task.create', 'task.view', 'task.update', 'task.delete', 'comment.create', 'attachment.create',
 ];
 
 /** A workspace's own role, with narrower scopes on purpose: a route asks whether the permission is held, not how far. */
@@ -122,8 +124,8 @@ function matrixCall(string $token, string $tenant, string $method, string $uri, 
 }
 
 it('lists every permission of the catalog in the matrix, and nothing else', function () {
-    expect(MATRIX_PERMISSIONS)->toHaveCount(54)
-        ->and(array_unique(MATRIX_PERMISSIONS))->toHaveCount(54)
+    expect(MATRIX_PERMISSIONS)->toHaveCount(55)
+        ->and(array_unique(MATRIX_PERMISSIONS))->toHaveCount(55)
         ->and([...MATRIX_PERMISSIONS, ...MATRIX_NOT_ROUTED_YET])->toEqualCanonicalizing(PermissionCatalog::codes());
 })->group('rbac');
 
@@ -506,11 +508,50 @@ it('lets each kind of person through the routes of the comments by the permissio
     'no role' => ['no role', [403, 403, 403, 403, 403, 403, 403]],
 ])->group('auth', 'rbac', 'sec');
 
-it('counts the matrix: 54 for the owner, 48 for an admin, 20 for a member, 5 for the custom role', function () {
-    expect(count(MATRIX_PERMISSIONS))->toBe(54)
+/**
+ * The six real routes of the files (P3-08), on a project the caller is a MEMBER of. In the order: list and upload of a
+ * task, of a project, and of a comment the caller wrote.
+ */
+it('lets each kind of person through the routes of the files by the permissions each asks for', function (string $who, array $expected) {
+    Storage::fake(config('filesystems.default'));
+    $tenant = matrixWorkspace();
+    $views = ['task.view' => 'PARTICIPANT', 'project.view' => 'PARTICIPANT'];
+    [$user, $token] = match ($who) {
+        'owner' => matrixPerson($tenant, owner: true),
+        'admin' => matrixPerson($tenant, ['admin']),
+        'member' => matrixPerson($tenant, ['member']),
+        'views only' => matrixPerson($tenant, grants: $views),
+        'attachment.create only' => matrixPerson($tenant, grants: ['attachment.create' => 'TENANT']),
+        default => matrixPerson($tenant), // no role
+    };
+    $self = (string) Fx::db()->table('tenant_users')->where('tenant_id', $tenant)->where('user_id', $user->id)->value('id');
+    $project = Fx::project($tenant, Fx::workspace($tenant, 'RBAC-WS'), 'RBAC', 'ACTIVE');
+    Fx::projectMember($tenant, $project, $self, 'MEMBER');
+    $task = Fx::task($tenant, $project);
+    $comment = Fx::comment($tenant, $project, ['task_id' => $task, 'created_by' => $user->id]);
+
+    $answers = [];
+    foreach (["tasks/{$task}", "projects/{$project}", "comments/{$comment}"] as $on) {
+        $headers = ['Authorization' => 'Bearer '.$token, 'X-Tenant-ID' => $tenant];
+        $answers[] = matrixCall($token, $tenant, 'GET', "/api/v1/{$on}/attachments")->getStatusCode();
+        $answers[] = Http::upload("/api/v1/{$on}/attachments", $headers, [], 'hello', 'a.txt')->getStatusCode();
+    }
+
+    expect($answers)->toBe($expected);
+})->with([
+    'owner' => ['owner', [200, 201, 200, 201, 200, 201]],
+    'admin' => ['admin', [200, 201, 200, 201, 200, 201]],
+    'member' => ['member', [200, 201, 200, 201, 200, 201]],
+    'views only' => ['views only', [200, 403, 200, 403, 200, 403]],
+    'attachment.create only' => ['attachment.create only', [403, 403, 403, 403, 403, 403]],
+    'no role' => ['no role', [403, 403, 403, 403, 403, 403]],
+])->group('auth', 'rbac', 'sec');
+
+it('counts the matrix: 55 for the owner, 49 for an admin, 21 for a member, 5 for the custom role', function () {
+    expect(count(MATRIX_PERMISSIONS))->toBe(55)
         ->and(count(MATRIX_OWNER_ONLY))->toBe(6)
-        ->and(count(array_diff(MATRIX_PERMISSIONS, MATRIX_OWNER_ONLY)))->toBe(48)
-        ->and(count(MATRIX_MEMBER_ALLOWED))->toBe(20)
+        ->and(count(array_diff(MATRIX_PERMISSIONS, MATRIX_OWNER_ONLY)))->toBe(49)
+        ->and(count(MATRIX_MEMBER_ALLOWED))->toBe(21)
         ->and(count(MATRIX_CUSTOM_GRANTS))->toBe(5)
         ->and(array_diff(MATRIX_MEMBER_ALLOWED, MATRIX_PERMISSIONS))->toBe([])
         ->and(array_diff(array_keys(MATRIX_CUSTOM_GRANTS), MATRIX_PERMISSIONS))->toBe([]);

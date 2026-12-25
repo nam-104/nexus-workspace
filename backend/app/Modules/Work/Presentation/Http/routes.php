@@ -1,6 +1,7 @@
 <?php
 
 use App\Modules\Work\Presentation\Http\Controllers\ActivityController;
+use App\Modules\Work\Presentation\Http\Controllers\AttachmentController;
 use App\Modules\Work\Presentation\Http\Controllers\CommentController;
 use Illuminate\Support\Facades\Route;
 
@@ -15,6 +16,16 @@ Route::middleware(['auth:sanctum', 'human', 'tenant'])->group(function () {
     Route::post('projects/{project}/comments', [CommentController::class, 'storeOnProject'])->middleware(['permission:project.view', 'permission:comment.create'])->whereUuid('project');
     Route::patch('comments/{comment}', [CommentController::class, 'update'])->middleware('permission:comment.create')->whereUuid('comment');
     Route::delete('comments/{comment}', [CommentController::class, 'destroy'])->whereUuid('comment');
+
+    // Files: who sees the task or the project sees them. Adding one to a comment is changing it: only its writer.
+    Route::get('tasks/{task}/attachments', [AttachmentController::class, 'indexOfTask'])->middleware('permission:task.view')->whereUuid('task');
+    Route::get('projects/{project}/attachments', [AttachmentController::class, 'indexOfProject'])->middleware('permission:project.view')->whereUuid('project');
+    Route::get('comments/{comment}/attachments', [AttachmentController::class, 'indexOfComment'])->whereUuid('comment');
+    Route::middleware('throttle:attachment-uploads')->group(function () {
+        Route::post('tasks/{task}/attachments', [AttachmentController::class, 'storeOnTask'])->middleware(['permission:task.view', 'permission:attachment.create'])->whereUuid('task');
+        Route::post('projects/{project}/attachments', [AttachmentController::class, 'storeOnProject'])->middleware(['permission:project.view', 'permission:attachment.create'])->whereUuid('project');
+        Route::post('comments/{comment}/attachments', [AttachmentController::class, 'storeOnComment'])->middleware('permission:attachment.create')->whereUuid('comment');
+    });
 
     // What was done, by whoever sees the task or the project: only read.
     Route::get('tasks/{task}/activities', [ActivityController::class, 'indexOfTask'])->middleware('permission:task.view')->whereUuid('task');
