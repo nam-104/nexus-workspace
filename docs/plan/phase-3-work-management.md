@@ -10,7 +10,7 @@ Mục tiêu: workspace, project, task, Kanban, sprint, thảo luận, activity l
 | P3-02 | Project | P3-01 | Xong | [bằng chứng](../evidence/P3-02/index.md) (vào `main` 22/12/2026, CI run 51021450538 xanh) |
 | P3-03 | Task | P3-02 | Xong | [bằng chứng](../evidence/P3-03/index.md) (vào `main` 24/12/2026, CI run 51493710960 xanh, Infection MSI 96,23%) |
 | P3-04 | API Kanban (cột, sắp xếp, di chuyển) | P3-03 | Xong | [bằng chứng](../evidence/P3-04/index.md) (vào `main` 24/12/2026, CI run 51509468989 xanh) |
-| P3-05 | Sprint | P3-03 | Xong local, chờ CI | [bằng chứng](../evidence/P3-05/index.md) |
+| P3-05 | Sprint | P3-03 | Xong | [bằng chứng](../evidence/P3-05/index.md) |
 | P3-06 | Thảo luận và bình luận | P3-03 | Chưa làm | |
 | P3-07 | Activity log | P3-03, P3-06 | Chưa làm | |
 | P3-08 | File đính kèm | P3-03 | Chưa làm | |
@@ -56,13 +56,13 @@ Mục tiêu: workspace, project, task, Kanban, sprint, thảo luận, activity l
 - **Xong khi:** test đồng thời xanh lặp lại nhiều lần không flaky.
 - **Tình trạng (24/12/2026):** mọi bước làm xong và đạt trên máy local, test đồng thời xanh 20/20 lần lặp; CI `main` (run 51509468989: Pest 2498) xanh. Luật đã chốt với user, giới hạn và điều P3-07, P3-12 cần biết ở [bằng chứng](../evidence/P3-04/index.md).
 
-### P3-05 · Sprint — `Xong local, chờ CI`
+### P3-05 · Sprint — `Xong`
 - **Phụ thuộc:** P3-03.
 - **Việc làm:** bảng `sprints` (project, tên, ngày bắt đầu/kết thúc, mục tiêu, trạng thái); gán task vào sprint; bắt đầu/đóng sprint; chuyển task chưa xong sang sprint kế; thống kê cơ bản (burndown dữ liệu).
 - **Kiểm tra task:** chỉ một sprint đang chạy mỗi project; đóng sprint chuyển task đúng; ngày không chồng lấp; số liệu burndown khớp tính tay trên dữ liệu mẫu.
 - **Kiểm tra chéo:** `db`, `rls`; Kanban (P3-04) hiển thị task theo sprint không bị lệch thứ tự.
 - **Xong khi:** danh sách bắt buộc mục 6 đạt.
-- **Tình trạng (24/12/2026):** mọi bước làm xong trên máy local, burndown khớp bảng tính tay. CI đầu tiên đỏ 2 ca vì tên múi giờ cũ, đã sửa; chờ CI mới của `main`. Luật đã chốt với user, giới hạn và điều P3-07, P3-12 cần biết ở [bằng chứng](../evidence/P3-05/index.md).
+- **Tình trạng (25/12/2026):** mọi bước làm xong, burndown khớp bảng tính tay, đạt trên máy local và CI `main` (run 51700872347: Pest 2690) xanh sau hai lần sửa lỗi tên múi giờ cũ. Luật đã chốt với user, giới hạn và điều P3-07, P3-12 cần biết ở [bằng chứng](../evidence/P3-05/index.md).
 
 ### P3-06 · Thảo luận và bình luận — `Chưa làm`
 - **Phụ thuộc:** P3-03.
