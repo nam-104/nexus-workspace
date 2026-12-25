@@ -78,7 +78,7 @@ Task có 20.000 bình luận gốc và 60.000 trả lời: khoảng 75 ms, trang
 - **P3-13 (giao diện):** chỉ `v-html` với `body_html`; thẻ nhắc tên là `<bdi class="mention" data-user-id>`; người bị xoá hẳn khỏi tenant còn lại `@{id}`, hiển thị thành "Người dùng đã xoá"; kiểm lại XSS trên trang thật.
 - **Nội dung cố tình viết để làm chậm** có thể khiến lần mở đầu tiên mỗi ngày mất nhiều giây; HTML được lưu theo từng 10 bình luận nên lần sau không làm lại từ đầu. Rà ở P3-15.
 - **Giới hạn của Markdown:** link có `|` hoặc `[` trong đường dẫn bị cắt ở đó; `a.*, b.*` mất dấu sao nếu không đặt trong code.
-- **Infection:** suite `comments` (`infection.comments.json5`, chạy tay bằng `mutation-phase3.yml`), chưa chạy lần nào; không phải điều kiện của task này.
+- **Infection:** suite `comments` (`infection.comments.json5`, chạy tay bằng `mutation-phase3.yml`), không phải điều kiện của task này. Đã chạy sau khi đóng task ([lượt 51713130669](https://github.com/nam-104/nexus-workspace/actions/runs/51713130669), 25/12/2026, commit `8b42d82`): **MSI 99%**; 149 mutant, 131 bị bắt, 1 lọt (`Continue_`, `CommentReader.php:104`), 17 quá thời gian chờ nên không tính.
 
 ## Test
 
