@@ -1,6 +1,6 @@
 # Bằng chứng P3-06 · Thảo luận và bình luận
 
-Trạng thái: **Xong trên máy local (25/12/2026), chờ CI `main`.** Nhánh `feature/p3-06-comments`, nằm trên `main` ở `7d6688f`. Mỗi bước một commit: 6.1 `2ce4920` (bảng, module, quyền), 6.2 `d1afb2e` (bộ làm sạch), 6.3 `f00ce00` (API bình luận, cache HTML), 6.4 `dd2b5da` (nhắc tên); bước 6.5 (ca tấn công, dữ liệu mẫu, Infection, tài liệu, bằng chứng) là commit cuối.
+Trạng thái: **Xong (25/12/2026).** CI `main` ở `70b4155` ([lượt 51708877448](https://github.com/nam-104/nexus-workspace/actions/runs/51708877448)) xanh: Pest 3167 test, 37558 assertion; Vitest 1435; e2e với backend thật 733 (luồng 167, màn hình 115 và 451); e2e 842; Firefox 90; WebKit 89. Nhánh `feature/p3-06-comments` (từ `main` ở `7d6688f`) đã xoá. Mỗi bước một commit: 6.1 `2ce4920` (bảng, module, quyền), 6.2 `d1afb2e` (bộ làm sạch), 6.3 `f00ce00` (API bình luận, cache HTML), 6.4 `dd2b5da` (nhắc tên); bước 6.5 (ca tấn công, dữ liệu mẫu, Infection, tài liệu, bằng chứng) là commit cuối, `70b4155`.
 
 ## Làm gì
 
