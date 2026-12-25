@@ -44,7 +44,8 @@ function sweepWorld(): array
     Fx::sprintTaskEvent($other, $otherProject, $otherSprint, $otherTask);
     $otherLabel = Fx::projectLabel($other, $otherProject, 'sweep');
     Fx::taskLabel($other, $otherProject, $otherTask, $otherLabel);
-    Fx::commentMention($other, Fx::comment($other, $otherProject, ['task_id' => $otherTask, 'created_by' => (string) $member->id]), $otherTenantUser);
+    $otherComment = Fx::comment($other, $otherProject, ['task_id' => $otherTask, 'created_by' => (string) $member->id]);
+    Fx::commentMention($other, $otherComment, $otherTenantUser);
     $device = (string) Http::send('POST', '/api/v1/auth/tokens', [], ['email' => $member->email, 'password' => 'password', 'device_name' => 'phone'])->json('data.token');
 
     return [
@@ -68,6 +69,7 @@ function sweepWorld(): array
             'label' => $otherLabel,
             'column' => Fx::projectColumn($other, $otherProject, 'Sweep'),
             'sprint' => $otherSprint,
+            'comment' => $otherComment,
         ],
     ];
 }
@@ -80,7 +82,7 @@ function sweepWorld(): array
  */
 function sweepPlaceholderIds(): array
 {
-    return array_fill_keys(['role', 'department', 'position', 'employee', 'team', 'invitation', 'import', 'user', 'integration-token', 'device-token', 'workspace', 'project', 'task', 'label', 'column', 'sprint'], 'x');
+    return array_fill_keys(['role', 'department', 'position', 'employee', 'team', 'invitation', 'import', 'user', 'integration-token', 'device-token', 'workspace', 'project', 'task', 'label', 'column', 'sprint', 'comment'], 'x');
 }
 
 /**
@@ -161,6 +163,12 @@ function sweepCases(array $ids): array
         'DELETE api/v1/tasks/{task}' => ["/api/v1/tasks/{$ids['task']}", []],
         'POST api/v1/tasks/{task}/status' => ["/api/v1/tasks/{$ids['task']}/status", ['status' => 'DONE']],
         'POST api/v1/tasks/{task}/move' => ["/api/v1/tasks/{$ids['task']}/move", ['column_id' => '0198a1c2-0000-7000-8000-0000000000fe', 'after_task_id' => null, 'board_version' => 1]],
+        'GET api/v1/tasks/{task}/comments' => ["/api/v1/tasks/{$ids['task']}/comments", []],
+        'POST api/v1/tasks/{task}/comments' => ["/api/v1/tasks/{$ids['task']}/comments", ['body' => 'New']],
+        'GET api/v1/projects/{project}/comments' => ["/api/v1/projects/{$ids['project']}/comments", []],
+        'POST api/v1/projects/{project}/comments' => ["/api/v1/projects/{$ids['project']}/comments", ['body' => 'New']],
+        'PATCH api/v1/comments/{comment}' => ["/api/v1/comments/{$ids['comment']}", ['body' => 'Changed']],
+        'DELETE api/v1/comments/{comment}' => ["/api/v1/comments/{$ids['comment']}", []],
     ];
 }
 

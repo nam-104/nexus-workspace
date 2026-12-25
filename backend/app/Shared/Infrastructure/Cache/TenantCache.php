@@ -62,6 +62,35 @@ final class TenantCache
         return $this->store()->remember($this->entryKey($key), CacheInput::ttlSeconds($ttl), $callback);
     }
 
+    /**
+     * Several entries in one go. A key without an entry is there with null.
+     *
+     * @param  list<string>  $keys
+     * @return array<string, mixed> key => value
+     */
+    public function many(array $keys): array
+    {
+        if ($keys === []) {
+            return [];
+        }
+        $entries = array_combine($keys, $this->entryKeys($keys));
+        $values = $this->store()->many(array_values($entries));
+
+        return array_map(fn (string $entry): mixed => $values[$entry] ?? null, $entries);
+    }
+
+    /**
+     * @param  array<string, mixed>  $values  key => value
+     */
+    public function putMany(array $values, DateInterval|int $ttl): bool
+    {
+        if ($values === []) {
+            return true;
+        }
+
+        return $this->store()->putMany(array_combine($this->entryKeys(array_keys($values)), array_values($values)), CacheInput::ttlSeconds($ttl));
+    }
+
     public function forget(string $key): bool
     {
         return $this->store()->forget($this->entryKey($key));
@@ -82,11 +111,20 @@ final class TenantCache
 
     private function entryKey(string $key): string
     {
-        $key = CacheInput::key($key);
+        return $this->entryKeys([$key])[0];
+    }
+
+    /**
+     * @param  list<string>  $keys
+     * @return list<string> in the same order; the version is read once
+     */
+    private function entryKeys(array $keys): array
+    {
+        $keys = array_map(CacheInput::key(...), $keys);
         $tenantId = $this->tenantId();
         $version = (int) $this->store()->get($this->versionKey($tenantId), 0);
 
-        return "t:{$tenantId}:v{$version}:{$key}";
+        return array_map(fn (string $key): string => "t:{$tenantId}:v{$version}:{$key}", $keys);
     }
 
     private function versionKey(string $tenantId): string

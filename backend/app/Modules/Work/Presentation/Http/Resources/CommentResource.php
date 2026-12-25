@@ -1,0 +1,39 @@
+<?php
+
+namespace App\Modules\Work\Presentation\Http\Resources;
+
+use App\Modules\Work\Infrastructure\Persistence\Models\Comment;
+use Illuminate\Http\Request;
+use Illuminate\Http\Resources\Json\JsonResource;
+
+/**
+ * A comment, as CommentReader reads it. body is the Markdown as written, to edit it; body_html the same made safe, to show
+ * it. A deleted comment keeps the place of its replies and says nothing: both are null.
+ *
+ * @property Comment $resource
+ */
+class CommentResource extends JsonResource
+{
+    /**
+     * @return array<string, mixed>
+     */
+    public function toArray(Request $request): array
+    {
+        $comment = $this->resource;
+        $deleted = $comment->deleted_at !== null;
+
+        return [
+            'id' => $comment->id,
+            'project_id' => $comment->project_id,
+            'task_id' => $comment->task_id,
+            'parent_id' => $comment->parent_comment_id,
+            'body' => $deleted ? null : $comment->body,
+            'body_html' => $deleted ? null : $comment->bodyHtml,
+            'author' => $comment->created_by === null ? null : ['id' => $comment->created_by, 'full_name' => $comment->authorName],
+            'reply_count' => $comment->reply_count,
+            'created_at' => $comment->created_at->toIso8601String(),
+            'edited_at' => $comment->edited_at?->toIso8601String(),
+            'deleted_at' => $comment->deleted_at?->toIso8601String(),
+        ];
+    }
+}

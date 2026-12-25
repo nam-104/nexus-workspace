@@ -1498,6 +1498,60 @@ it('answers the sprint endpoints as documented', function () {
     expectDocumented('DELETE', $one, $deleted);
 })->group('contract');
 
+it('answers the comment endpoints as documented', function () {
+    $tenant = Fx::tenant();
+    $headers = fn (array $grants) => ['Authorization' => 'Bearer '.ScopeFixtures::token(ScopeFixtures::person($tenant, null, $grants)), 'X-Tenant-ID' => $tenant];
+    $writer = $headers(['project.view' => 'TENANT', 'task.view' => 'TENANT', 'comment.create' => 'TENANT', 'comment.moderate' => 'TENANT']);
+    $stranger = $headers([]);
+    $anonymous = ['X-Tenant-ID' => $tenant];
+    $missing = '0198a1c2-0000-7000-8000-0000000000ff';
+    $ws = Fx::workspace($tenant);
+    $project = Fx::project($tenant, $ws, 'P', 'ACTIVE');
+    $archived = Fx::project($tenant, $ws, 'A', 'ARCHIVED', 'ACTIVE');
+    $task = Fx::task($tenant, $project);
+    $oldTask = Fx::task($tenant, $archived);
+    $one = '/api/v1/comments/{comment}';
+
+    $id = '';
+    foreach (['/api/v1/projects/{project}/comments' => ["projects/{$project}", "projects/{$archived}", "projects/{$missing}"], '/api/v1/tasks/{task}/comments' => ["tasks/{$task}", "tasks/{$oldTask}", "tasks/{$missing}"]] as $path => [$live, $old, $gone]) {
+        [$live, $old, $gone] = array_map(fn (string $on): string => "/api/v1/{$on}/comments", [$live, $old, $gone]);
+        foreach ([[$live, $anonymous, 401], [$live, $stranger, 403], [$gone, $writer, 404]] as [$uri, $who, $status]) {
+            foreach (['GET', 'POST'] as $method) {
+                $response = Http::send($method, $uri, $who, $method === 'POST' ? ['body' => 'x'] : []);
+                expect($response->getStatusCode())->toBe($status);
+                expectDocumented($method, $path, $response);
+            }
+        }
+        foreach ([[$old, ['body' => 'x'], 409], [$live, ['body' => 'x', 'parent_id' => $missing], 422], [$live, [], 422]] as [$uri, $body, $status]) {
+            $response = Http::send('POST', $uri, $writer, $body);
+            expect($response->getStatusCode())->toBe($status);
+            expectDocumented('POST', $path, $response);
+        }
+        $made = Http::send('POST', $live, $writer, ['body' => 'Works on **iOS** now.']);
+        expect($made->getStatusCode())->toBe(201);
+        expectDocumented('POST', $path, $made);
+        expectDocumented('GET', $path, Http::send('GET', $live, $writer));
+        expectDocumented('GET', $path, Http::send('GET', $live.'?filter[parent_id]=x', $writer));
+        $id = (string) $made->json('data.id');
+    }
+
+    $locked = Fx::comment($tenant, $archived, ['task_id' => $oldTask, 'created_by' => Fx::db()->table('comments')->where('id', $id)->value('created_by')]);
+    foreach ([[$id, $anonymous, 401], [$id, $stranger, 403], [$missing, $writer, 404], [$locked, $writer, 409]] as [$which, $who, $status]) {
+        foreach (['PATCH', 'DELETE'] as $method) {
+            $response = Http::send($method, "/api/v1/comments/{$which}", $who, $method === 'PATCH' ? ['body' => 'y'] : []);
+            expect($response->getStatusCode())->toBe($status);
+            expectDocumented($method, $one, $response);
+        }
+    }
+    expectDocumented('PATCH', $one, Http::send('PATCH', "/api/v1/comments/{$id}", $writer, []));
+    $changed = Http::send('PATCH', "/api/v1/comments/{$id}", $writer, ['body' => 'Changed']);
+    expect($changed->getStatusCode())->toBe(200);
+    expectDocumented('PATCH', $one, $changed);
+    $deleted = Http::send('DELETE', "/api/v1/comments/{$id}", $writer);
+    expect($deleted->getStatusCode())->toBe(204);
+    expectDocumented('DELETE', $one, $deleted);
+})->group('contract');
+
 it('documents the project workspace that still holds a project as a conflict', function () {
     $tenant = Fx::tenant();
     $owner = ScopeFixtures::person($tenant, null, ['project_workspace.delete' => 'TENANT']);

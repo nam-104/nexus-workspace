@@ -1,0 +1,51 @@
+<?php
+
+namespace App\Modules\Project\Contracts;
+
+use App\Shared\Exceptions\BusinessException;
+use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
+use Illuminate\Http\Request;
+
+/**
+ * What the Project module tells other modules about the tasks and projects their records hang on: whether the caller of a
+ * request sees one, and what their role lets them do there. The rules stay those of the tasks and projects themselves.
+ * Runs inside a tenant context.
+ */
+interface WorkPlaces
+{
+    /**
+     * The task, when the caller sees it (task.view).
+     *
+     * @throws ModelNotFoundException<Model> missing, deleted, of another tenant or of a deleted project (404)
+     * @throws AuthorizationException out of the caller's scope (403)
+     */
+    public function task(Request $request, string $taskId): WorkPlace;
+
+    /**
+     * The project, when the caller sees it (project.view).
+     *
+     * @throws ModelNotFoundException<Model> missing, deleted or of another tenant (404)
+     * @throws AuthorizationException out of the caller's scope (403)
+     */
+    public function project(Request $request, string $projectId): WorkPlace;
+
+    /**
+     * Whether the caller, who sees the place, may add something of their own to it. Not a VIEWER of the project, who only
+     * looks, unless they own its workspace or may change every task (for a project: every project) of the tenant.
+     */
+    public function mayContribute(Request $request, WorkPlace $place): bool;
+
+    /** Whether the caller runs the project of the place: its MANAGER, or an OWNER of its workspace. */
+    public function manages(Request $request, WorkPlace $place): bool;
+
+    /**
+     * Holds the place as it is until the end of the caller's transaction: archiving or deleting the project, deleting the
+     * task and changing the people of the project wait. Call it before locking a row of one's own.
+     *
+     * @throws ModelNotFoundException<Model> gone meanwhile (404)
+     * @throws BusinessException the project is archived, so read-only (409 project_archived)
+     */
+    public function hold(WorkPlace $place): void;
+}

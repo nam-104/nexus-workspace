@@ -65,6 +65,30 @@ it('does not let one tenant read, overwrite or delete the entries of another', f
     asCacheTenant(TENANT_A, fn () => expect(app(TenantCache::class)->get('shared-name'))->toBe('from A'));
 })->group('tenant', 'sec', 'redis');
 
+it('reads and writes several entries in one go, under the same keys, times to live and tenant as one by one', function () {
+    asCacheTenant(TENANT_A, function () {
+        $cache = app(TenantCache::class);
+        $cache->put('one', 'a', 60);
+        $cache->putMany(['two' => ['b'], 'three' => 'c'], 90);
+
+        expect($cache->many(['three', 'none', 'one', 'two']))->toBe(['three' => 'c', 'none' => null, 'one' => 'a', 'two' => ['b']])
+            ->and($cache->get('two'))->toBe(['b'])
+            ->and($cache->many([]))->toBe([])
+            ->and($cache->putMany([], 60))->toBeTrue();
+    });
+
+    expect(RedisFixture::ttl(RedisFixture::prefix(), 't:'.TENANT_A.':v0:three'))->toBeGreaterThan(0)->toBeLessThanOrEqual(90);
+    asCacheTenant(TENANT_B, fn () => expect(app(TenantCache::class)->many(['one', 'two']))->toBe(['one' => null, 'two' => null]));
+
+    asCacheTenant(TENANT_A, function () {
+        app(TenantCache::class)->flush();
+        expect(app(TenantCache::class)->many(['one', 'two']))->toBe(['one' => null, 'two' => null])
+            ->and(fn () => app(TenantCache::class)->many(['ok', 'not ok']))->toThrow(InvalidArgumentException::class)
+            ->and(fn () => app(TenantCache::class)->putMany(['ok' => 1, 'a*' => 2], 60))->toThrow(InvalidArgumentException::class)
+            ->and(fn () => app(TenantCache::class)->putMany(['ok' => 1], 0))->toThrow(InvalidArgumentException::class);
+    });
+})->group('tenant', 'sec', 'redis');
+
 it('cannot be pointed at another tenant by the key', function () {
     asCacheTenant(TENANT_B, fn () => app(TenantCache::class)->put('secret', 'B data', 60));
 
@@ -90,6 +114,8 @@ it('throws when there is no tenant context', function (Closure $call) {
     'put' => [fn (TenantCache $c) => $c->put('k', 'v', 60)],
     'add' => [fn (TenantCache $c) => $c->add('k', 'v', 60)],
     'remember' => [fn (TenantCache $c) => $c->remember('k', 60, fn () => 'v')],
+    'many' => [fn (TenantCache $c) => $c->many(['k'])],
+    'putMany' => [fn (TenantCache $c) => $c->putMany(['k' => 'v'], 60)],
     'forget' => [fn (TenantCache $c) => $c->forget('k')],
     'flush' => [fn (TenantCache $c) => $c->flush()],
 ])->throws(TenantContextNotFoundException::class)->group('tenant', 'sec', 'redis');

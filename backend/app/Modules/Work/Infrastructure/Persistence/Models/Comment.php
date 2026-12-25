@@ -25,6 +25,7 @@ use Illuminate\Support\Carbon;
  * @property Carbon $created_at
  * @property Carbon $updated_at
  * @property Carbon|null $deleted_at
+ * @property int $reply_count live replies, only on a comment read by CommentReader (no column)
  */
 class Comment extends Model
 {
@@ -36,10 +37,18 @@ class Comment extends Model
 
     protected $table = 'comments';
 
+    /** With the fraction of the second, which the default drops: comments are sorted by when they were written. */
+    protected $dateFormat = 'Y-m-d H:i:s.uP';
+
     /** The writer and the time of an edit are set by the use cases, never from input. */
     protected $fillable = ['project_id', 'task_id', 'parent_comment_id', 'body'];
 
-    protected $casts = ['edited_at' => 'datetime'];
+    protected $casts = ['edited_at' => 'datetime', 'reply_count' => 'integer'];
+
+    /** The text as safe HTML and the name of the writer: set by CommentReader, never stored. */
+    public ?string $bodyHtml = null;
+
+    public ?string $authorName = null;
 
     protected static function newFactory(): CommentFactory
     {

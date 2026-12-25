@@ -2,6 +2,8 @@
 
 namespace App\Modules\Project\Infrastructure\Providers;
 
+use App\Modules\Project\Contracts\WorkPlaces;
+use App\Modules\Project\Infrastructure\Services\CheckedWorkPlaces;
 use App\Modules\Project\Infrastructure\Services\DatabaseProjectMembership;
 use App\Modules\Project\Infrastructure\Services\DatabaseWorkspaceMembership;
 use App\Shared\Contracts\ProjectMembership;
@@ -18,5 +20,6 @@ class ModuleServiceProvider extends ServiceProvider
     {
         $this->app->bind(WorkspaceMembership::class, DatabaseWorkspaceMembership::class);
         $this->app->bind(ProjectMembership::class, DatabaseProjectMembership::class);
+        $this->app->bind(WorkPlaces::class, CheckedWorkPlaces::class);
     }
 }

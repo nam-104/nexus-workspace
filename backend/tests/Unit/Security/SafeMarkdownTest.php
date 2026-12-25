@@ -20,6 +20,15 @@ function safeHtml(string $markdown): string
     return $safeMarkdown->toHtml($markdown);
 }
 
+// The HTML is kept in caches under SafeMarkdown::VERSION (comments: CommentHtml). When this fails because the rules or a
+// library changed what comes out, raise VERSION and write the new pair here, or old HTML stays on the page for a day.
+it('raises its version when other HTML comes out for the same text', function () {
+    $text = "**a** *b* ~~c~~ `d <e>` <script>f</script> [g](https://a.test/?h=1&i=2) [j](javascript:k) www.l.test m@n.test\no\n\n"
+        ."> p\n> - q\n>   5. r\n\n```\n<s>\n```\n\n# t\n\n![u](https://a.test/v.png)\n\n20*30*40 D:\\_w \u{202E}x & y";
+
+    expect([SafeMarkdown::VERSION, hash('sha256', safeHtml($text))])->toBe([1, '3ccf3367ebb686bdc217457902fec09b88b0bf4e8d6af608f7de18f4eb6527ab']);
+})->group('sec');
+
 function pageOf(string $html): HTMLDocument
 {
     return HTMLDocument::createFromString("<!DOCTYPE html><body>$html</body>", LIBXML_NOERROR, 'UTF-8');

@@ -1,0 +1,85 @@
+<?php
+
+namespace App\Modules\Project\Infrastructure\Services;
+
+use App\Modules\Project\Application\Projects\ProjectAccess;
+use App\Modules\Project\Application\Tasks\TaskAccess;
+use App\Modules\Project\Contracts\WorkPlace;
+use App\Modules\Project\Contracts\WorkPlaces;
+use App\Modules\Project\Domain\ProjectStatus;
+use App\Modules\Project\Infrastructure\Persistence\Models\Project;
+use App\Modules\Project\Infrastructure\Persistence\Models\ProjectMember;
+use App\Modules\Project\Infrastructure\Persistence\Models\Task;
+use App\Modules\Project\Infrastructure\Persistence\Models\WorkspaceMember;
+use App\Shared\Contracts\DataScopeFilter;
+use App\Shared\Exceptions\BusinessException;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
+use Illuminate\Http\Request;
+
+/**
+ * WorkPlaces by the rules the module has already: TaskAccess and ProjectAccess say who sees what, the rosters who is what.
+ */
+final class CheckedWorkPlaces implements WorkPlaces
+{
+    public function __construct(
+        private readonly TaskReader $tasks,
+        private readonly TaskAccess $taskAccess,
+        private readonly ProjectAccess $projectAccess,
+        private readonly ProjectRoster $roster,
+        private readonly WorkspaceRoster $workspaces,
+        private readonly DataScopeFilter $scope,
+    ) {}
+
+    public function task(Request $request, string $taskId): WorkPlace
+    {
+        $task = $this->tasks->find($taskId) ?? throw (new ModelNotFoundException)->setModel(Task::class);
+        $this->taskAccess->forView($request, $task);
+
+        return new WorkPlace($task->project_id, $task->id);
+    }
+
+    public function project(Request $request, string $projectId): WorkPlace
+    {
+        $project = Project::query()->findOrFail($projectId);
+        $this->projectAccess->forView($request, $project);
+
+        return new WorkPlace($project->id);
+    }
+
+    public function mayContribute(Request $request, WorkPlace $place): bool
+    {
+        return $this->roster->activeRoleOf($place->projectId, self::callerId($request)) !== ProjectMember::VIEWER
+            || $this->scope->coversTenant($request, $place->taskId === null ? 'project.update' : 'task.update')
+            || $this->ownsWorkspace($request, $place);
+    }
+
+    public function manages(Request $request, WorkPlace $place): bool
+    {
+        return $this->roster->activeRoleOf($place->projectId, self::callerId($request)) === ProjectMember::MANAGER
+            || $this->ownsWorkspace($request, $place);
+    }
+
+    public function hold(WorkPlace $place): void
+    {
+        // Project first, then the task, like ManageTasks.
+        $project = Project::query()->whereKey($place->projectId)->sharedLock()->firstOrFail();
+        if ($project->status === ProjectStatus::ARCHIVED) {
+            throw new BusinessException('project_archived', 'This project is archived. Restore it first.', 409);
+        }
+        if ($place->taskId !== null) {
+            Task::query()->whereKey($place->taskId)->sharedLock()->firstOrFail();
+        }
+    }
+
+    private function ownsWorkspace(Request $request, WorkPlace $place): bool
+    {
+        $workspaceId = Project::query()->whereKey($place->projectId)->value('workspace_id');
+
+        return is_string($workspaceId) && $this->workspaces->activeRoleOf($workspaceId, self::callerId($request)) === WorkspaceMember::OWNER;
+    }
+
+    private static function callerId(Request $request): string
+    {
+        return (string) $request->user()?->getAuthIdentifier();
+    }
+}
