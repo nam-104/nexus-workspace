@@ -12,8 +12,11 @@ use App\Modules\Project\Infrastructure\Persistence\Models\ProjectMember;
 use App\Modules\Project\Infrastructure\Persistence\Models\Task;
 use App\Modules\Project\Infrastructure\Persistence\Models\WorkspaceMember;
 use App\Shared\Contracts\DataScopeFilter;
+use App\Shared\Contracts\ScopeColumns;
 use App\Shared\Exceptions\BusinessException;
+use Illuminate\Database\Eloquent\Builder as EloquentBuilder;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
+use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Http\Request;
 
 /**
@@ -44,6 +47,17 @@ final class CheckedWorkPlaces implements WorkPlaces
         $this->projectAccess->forView($request, $project);
 
         return new WorkPlace($project->id);
+    }
+
+    public function narrowToSeenTasks(Request $request, EloquentBuilder|QueryBuilder $query, string $taskIdColumn): void
+    {
+        if ($this->scope->coversTenant($request, 'task.view')) {
+            return;
+        }
+        $seen = Task::withTrashed()->whereColumn('tasks.id', $taskIdColumn);
+        $this->scope->apply($seen, $request, 'task.view', ScopeColumns::tasks());
+
+        $query->where(fn (EloquentBuilder|QueryBuilder $shown) => $shown->whereNull($taskIdColumn)->orWhereExists($seen->toBase()));
     }
 
     public function mayContribute(Request $request, WorkPlace $place): bool

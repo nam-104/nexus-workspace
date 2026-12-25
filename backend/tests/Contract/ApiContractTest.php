@@ -1498,6 +1498,27 @@ it('answers the sprint endpoints as documented', function () {
     expectDocumented('DELETE', $one, $deleted);
 })->group('contract');
 
+it('answers the activity endpoints as documented', function () {
+    $tenant = Fx::tenant();
+    $headers = fn (array $grants) => ['Authorization' => 'Bearer '.ScopeFixtures::token(ScopeFixtures::person($tenant, null, $grants)), 'X-Tenant-ID' => $tenant];
+    $reader = $headers(['project.view' => 'TENANT', 'task.view' => 'TENANT']);
+    $missing = '0198a1c2-0000-7000-8000-0000000000ff';
+    $project = Fx::project($tenant, Fx::workspace($tenant), 'P', 'ACTIVE');
+    $task = Fx::task($tenant, $project);
+    $member = ScopeFixtures::person($tenant, null, []);
+    Fx::activity($tenant, $project, ['task_id' => $task, 'actor_id' => (string) $member->id, 'old_values' => '{"assignee_id": null}', 'new_values' => json_encode(['assignee_id' => $member->id])]);
+
+    foreach (['/api/v1/projects/{project}/activities' => ['projects', $project], '/api/v1/tasks/{task}/activities' => ['tasks', $task]] as $path => [$kind, $id]) {
+        $live = "/api/v1/{$kind}/{$id}/activities";
+        foreach ([[$live, ['X-Tenant-ID' => $tenant], 401], [$live, $headers([]), 403], ["/api/v1/{$kind}/{$missing}/activities", $reader, 404], [$live.'?cursor=x', $reader, 422], [$live, $reader, 200]] as [$uri, $who, $status]) {
+            $response = Http::send('GET', $uri, $who);
+            expect($response->getStatusCode())->toBe($status);
+            expectDocumented('GET', $path, $response);
+        }
+        expect(itemFields($response->json('data.0')))->toBe(OpenApiSpec::dataFields('GET', $path, 200));
+    }
+})->group('contract');
+
 it('answers the comment endpoints as documented', function () {
     $tenant = Fx::tenant();
     $headers = fn (array $grants) => ['Authorization' => 'Bearer '.ScopeFixtures::token(ScopeFixtures::person($tenant, null, $grants)), 'X-Tenant-ID' => $tenant];

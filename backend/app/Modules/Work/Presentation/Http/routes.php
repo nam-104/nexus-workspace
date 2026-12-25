@@ -1,5 +1,6 @@
 <?php
 
+use App\Modules\Work\Presentation\Http\Controllers\ActivityController;
 use App\Modules\Work\Presentation\Http\Controllers\CommentController;
 use Illuminate\Support\Facades\Route;
 
@@ -14,4 +15,8 @@ Route::middleware(['auth:sanctum', 'human', 'tenant'])->group(function () {
     Route::post('projects/{project}/comments', [CommentController::class, 'storeOnProject'])->middleware(['permission:project.view', 'permission:comment.create'])->whereUuid('project');
     Route::patch('comments/{comment}', [CommentController::class, 'update'])->middleware('permission:comment.create')->whereUuid('comment');
     Route::delete('comments/{comment}', [CommentController::class, 'destroy'])->whereUuid('comment');
+
+    // What was done, by whoever sees the task or the project: only read.
+    Route::get('tasks/{task}/activities', [ActivityController::class, 'indexOfTask'])->middleware('permission:task.view')->whereUuid('task');
+    Route::get('projects/{project}/activities', [ActivityController::class, 'indexOfProject'])->middleware('permission:project.view')->whereUuid('project');
 });

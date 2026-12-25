@@ -4,8 +4,10 @@ namespace App\Modules\Project\Contracts;
 
 use App\Shared\Exceptions\BusinessException;
 use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Database\Eloquent\Builder as EloquentBuilder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
+use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Http\Request;
 
 /**
@@ -30,6 +32,15 @@ interface WorkPlaces
      * @throws AuthorizationException out of the caller's scope (403)
      */
     public function project(Request $request, string $projectId): WorkPlace;
+
+    /**
+     * Narrows a query over records that may hang on a task to those of no task and those of tasks the caller sees
+     * (task.view). A deleted task is judged as it was. The condition only removes rows.
+     *
+     * @param  EloquentBuilder<*>|QueryBuilder  $query
+     * @param  string  $taskIdColumn  the task id column of the query, with its table (activities.task_id); null is no task
+     */
+    public function narrowToSeenTasks(Request $request, EloquentBuilder|QueryBuilder $query, string $taskIdColumn): void;
 
     /**
      * Whether the caller, who sees the place, may add something of their own to it. Not a VIEWER of the project, who only

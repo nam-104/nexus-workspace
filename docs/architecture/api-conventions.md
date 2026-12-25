@@ -60,7 +60,7 @@ Mã lỗi nghiệp vụ mới được ghi vào OpenAPI của endpoint tương �
 ```
 
 - `per_page` mặc định 20, **tối đa 100** (vượt thì cắt về 100).
-- Danh sách tăng liên tục (activity, thông báo, audit) ưu tiên cursor pagination; khi không cần tổng thì dùng `simplePaginate`/cursor để tránh `COUNT()` đắt.
+- Danh sách tăng liên tục (activity, thông báo, audit) ưu tiên cursor pagination; khi không cần tổng thì dùng `simplePaginate`/cursor để tránh `COUNT()` đắt. Cursor dùng `ListQuery::paginateByCursor`: mới nhất trước, `?cursor=` lấy từ `meta.next_cursor` (null là hết), `meta` chỉ có `per_page` và `next_cursor`; cursor sai, `sort` và `page` trả 422.
 - Lọc và sắp xếp: `?filter[status]=ACTIVE&sort=-created_at`. Mỗi tài nguyên khai báo **whitelist** cột được lọc/sắp xếp; cột ngoài whitelist trả **422** `validation_failed` (không âm thầm bỏ qua).
 - Tìm theo một phần chữ: tham số riêng `?search=binh` (tối đa 100 ký tự, không phân biệt hoa thường; `%` và `_` là chữ thường, không phải ký tự đại diện), không dùng `filter[...]` vì `filter` chỉ là so sánh bằng. Tài nguyên nào hỗ trợ thì ghi trong tài liệu của endpoint; kết hợp được với `filter` và `sort`.
 

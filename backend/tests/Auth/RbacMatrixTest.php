@@ -425,6 +425,32 @@ it('lets each kind of person through the routes of the tasks, the labels, the co
     'no role' => ['no role', [403, 403, 403, 403, 403, 403, 403, 403, 403, 403, 403, 403, 403, 403, 403, 403, 403, 403, 403, 403, 403, 403, 403, 403]],
 ])->group('auth', 'rbac', 'sec');
 
+/** The two routes of the activities (P3-07): of a task and of a project the caller is a MEMBER of. */
+it('lets each kind of person read activities by the view permission of the task or the project', function (string $who, array $expected) {
+    $tenant = matrixWorkspace();
+    [$user, $token] = match ($who) {
+        'owner' => matrixPerson($tenant, owner: true),
+        'member' => matrixPerson($tenant, ['member']),
+        'task.view only' => matrixPerson($tenant, grants: ['task.view' => 'PARTICIPANT']),
+        'project.view only' => matrixPerson($tenant, grants: ['project.view' => 'PARTICIPANT']),
+        default => matrixPerson($tenant), // no role
+    };
+    $self = (string) Fx::db()->table('tenant_users')->where('tenant_id', $tenant)->where('user_id', $user->id)->value('id');
+    $project = Fx::project($tenant, Fx::workspace($tenant, 'RBAC-WS'), 'RBAC', 'ACTIVE');
+    Fx::projectMember($tenant, $project, $self, 'MEMBER');
+    $task = Fx::task($tenant, $project);
+
+    $answers = array_map(fn (string $uri) => matrixCall($token, $tenant, 'GET', "/api/v1/{$uri}/activities")->getStatusCode(), ["tasks/{$task}", "projects/{$project}"]);
+
+    expect($answers)->toBe($expected);
+})->with([
+    'owner' => ['owner', [200, 200]],
+    'member' => ['member', [200, 200]],
+    'task.view only' => ['task.view only', [200, 403]],
+    'project.view only' => ['project.view only', [403, 200]],
+    'no role' => ['no role', [403, 403]],
+])->group('auth', 'rbac', 'sec');
+
 /**
  * The six real routes of the comments (P3-06), on a project the caller is a MEMBER of. In the order: list of a task, write
  * on it, list of a project, write on it, change one's own, delete one's own, delete another's.

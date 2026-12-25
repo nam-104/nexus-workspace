@@ -157,10 +157,12 @@ it('finds the newest activities of a project and of a task by an index, without 
     DB::connection('pgsql_migrate')->statement('analyze activities');
 
     $plan = fn (string $where, array $bindings) => implode("\n", array_map(fn (object $row): string => implode(' ', (array) $row), Fx::asTenant($tenant, fn (ConnectionInterface $db) => $db->select(
-        "explain select * from activities where tenant_id = ? and project_id = ? and {$where} order by occurred_at desc, id desc limit 21", [$tenant, $project, ...$bindings]))));
+        "explain select * from activities where tenant_id = ? and project_id = ? and {$where} and (occurred_at, id) < (now(), '0198a1c2-0000-7000-8000-0000000000fe') order by occurred_at desc, id desc limit 21", [$tenant, $project, ...$bindings]))));
 
     foreach (['idx_activities_project' => ['batch_id is null', []], 'idx_activities_task' => ['task_id = ?', [$task]]] as $index => [$where, $bindings]) {
         $found = $plan($where, $bindings);
-        expect($found)->toContain($index)->and(str_contains($found, 'Sort'))->toBeFalse($found);
+        // The cursor is a bound of the index, not a filter over what it reads.
+        expect($found)->toContain($index)->and(str_contains($found, 'Sort'))->toBeFalse($found)
+            ->and(preg_match('/Index Cond: .*ROW\(occurred_at, id\) </', $found))->toBe(1, $found);
     }
 })->group('db', 'perf');

@@ -169,6 +169,8 @@ function sweepCases(array $ids): array
         'POST api/v1/projects/{project}/comments' => ["/api/v1/projects/{$ids['project']}/comments", ['body' => 'New']],
         'PATCH api/v1/comments/{comment}' => ["/api/v1/comments/{$ids['comment']}", ['body' => 'Changed']],
         'DELETE api/v1/comments/{comment}' => ["/api/v1/comments/{$ids['comment']}", []],
+        'GET api/v1/tasks/{task}/activities' => ["/api/v1/tasks/{$ids['task']}/activities", []],
+        'GET api/v1/projects/{project}/activities' => ["/api/v1/projects/{$ids['project']}/activities", []],
     ];
 }
 

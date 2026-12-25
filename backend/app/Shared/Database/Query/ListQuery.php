@@ -2,9 +2,13 @@
 
 namespace App\Shared\Database\Query;
 
+use DateTimeImmutable;
+use DateTimeInterface;
+use DateTimeZone;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder as EloquentBuilder;
 use Illuminate\Database\Query\Builder as QueryBuilder;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use InvalidArgumentException;
 
@@ -18,12 +22,16 @@ use InvalidArgumentException;
  *   validation_failed (never silently ignored). per_page above MAX_PER_PAGE is cut down to it.
  * - Filters are equality on one value. Public names map to columns, so the client never names a column.
  * - The order always ends with the tie-breaker column, so pages do not overlap or skip rows when sort values repeat.
+ * - A list that only grows is read with a cursor instead (paginateByCursor): newest first, no sort, no page, no total.
  */
 final readonly class ListQuery
 {
     public const DEFAULT_PER_PAGE = 20;
 
     public const MAX_PER_PAGE = 100;
+
+    /** The time in a cursor, in UTC with all its digits. */
+    private const CURSOR_TIME = 'Y-m-d H:i:s.uP';
 
     /**
      * @param  array<string, string>  $sortable  public name => column
@@ -62,6 +70,68 @@ final readonly class ListQuery
         $this->narrow($query, $filters, $order);
 
         return $query->paginate($perPage, ['*'], 'page', $page);
+    }
+
+    /**
+     * One page of a list that only grows, newest first, after the cursor of the input (none: the newest). The order is the
+     * time, then the tie-breaker, both descending, and the cursor holds the two of the last row: rows of the same time are
+     * neither skipped nor repeated, and rows added meanwhile move nothing. An index on (…, time, tie-breaker) serves it.
+     *
+     * A cursor that paginateByCursor did not give, and `sort` or `page`, are 422.
+     *
+     * @param  EloquentBuilder<*>|QueryBuilder  $query
+     * @param  array<array-key, mixed>  $input
+     * @param  string  $timeColumn  a column that is never null
+     */
+    public function paginateByCursor(EloquentBuilder|QueryBuilder $query, array $input, string $timeColumn): CursorPage
+    {
+        $filters = $this->filters($input['filter'] ?? []);
+        foreach (['sort', 'page'] as $field) {
+            if (array_key_exists($field, $input)) {
+                $this->fail($field, "This list takes no {$field}: it is read newest first, with a cursor.");
+            }
+        }
+        $perPage = $this->perPage($input['per_page'] ?? null);
+
+        foreach ($filters as $column => $value) {
+            $query->where($column, '=', $value);
+        }
+        if (array_key_exists('cursor', $input)) {
+            $query->whereRowValues([$timeColumn, $this->tieBreaker], '<', $this->after($input['cursor']));
+        }
+        $rows = array_values($query->orderByDesc($timeColumn)->orderByDesc($this->tieBreaker)->limit($perPage + 1)->get()->all());
+
+        $more = count($rows) > $perPage;
+        $rows = array_slice($rows, 0, $perPage);
+        $last = $more ? $rows[$perPage - 1] : null;
+
+        return new CursorPage($rows, $perPage, $last === null ? null : $this->cursor(
+            $last->{Str::afterLast($timeColumn, '.')}, (string) $last->{Str::afterLast($this->tieBreaker, '.')},
+        ));
+    }
+
+    private function cursor(DateTimeInterface|string $time, string $id): string
+    {
+        $time = is_string($time) ? new DateTimeImmutable($time) : DateTimeImmutable::createFromInterface($time);
+        $text = $time->setTimezone(new DateTimeZone('UTC'))->format(self::CURSOR_TIME).'|'.$id;
+
+        return rtrim(strtr(base64_encode($text), '+/', '-_'), '=');
+    }
+
+    /** @return array{string, string} the time and the id a cursor holds */
+    private function after(mixed $cursor): array
+    {
+        $text = is_string($cursor) && strlen($cursor) <= 200 && preg_match('/^[A-Za-z0-9_-]+$/D', $cursor) === 1
+            ? base64_decode(strtr($cursor, '-_', '+/'), true) : false;
+        if ($text !== false && preg_match('/^([1-9][0-9]{3}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]{6}\+00:00)\|([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})$/D', $text, $found) === 1) {
+            // Written back the same: a day or hour that does not exist would roll over into another.
+            $time = DateTimeImmutable::createFromFormat(self::CURSOR_TIME, $found[1]);
+            if ($time !== false && $time->format(self::CURSOR_TIME) === $found[1]) {
+                return [$found[1], $found[2]];
+            }
+        }
+
+        $this->fail('cursor', 'The cursor is not one this list gave. Start again without it.');
     }
 
     /**

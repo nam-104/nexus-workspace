@@ -179,3 +179,24 @@ class ListQueryProbeResource extends JsonResource
         return ['label' => $this->resource->name];
     }
 }
+
+it('reads newest first with a cursor, over a plain query too, and ends without one', function () {
+    namedTenants('A', 'B', 'C');
+    Fx::db()->table('tenants')->update(['created_at' => '2026-12-01 10:00:00.5+07']);
+    $list = new ListQuery(sortable: [], filterable: ['state' => 'status']);
+    $read = fn (array $input) => $list->paginateByCursor(Fx::db()->table('tenants'), $input, 'tenants.created_at');
+    $ids = Fx::db()->table('tenants')->orderByDesc('id')->pluck('id')->all();
+    // The times come back in the zone of the session; the cursor holds them in UTC.
+    Fx::db()->statement("set time zone 'Asia/Ho_Chi_Minh'");
+
+    $first = $read(['per_page' => '2']);
+    $second = $read(['per_page' => '2', 'cursor' => $first->nextCursor]);
+
+    expect(array_column($first->items, 'id'))->toBe(array_slice($ids, 0, 2))
+        ->and(array_column($second->items, 'id'))->toBe(array_slice($ids, 2))
+        ->and([$first->perPage, $second->nextCursor])->toBe([2, null])
+        ->and(base64_decode(strtr((string) $first->nextCursor, '-_', '+/')))->toBe('2026-12-01 03:00:00.500000+00:00|'.$ids[1])
+        ->and($read(['filter' => ['state' => 'SUSPENDED']])->items)->toHaveCount(1)
+        ->and(fn () => $read(['sort' => '']))->toThrow(ValidationException::class);
+    Fx::db()->statement('reset time zone');
+})->group('db');
