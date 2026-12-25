@@ -59,6 +59,22 @@ final class CheckedWorkPlaces implements WorkPlaces
             || $this->ownsWorkspace($request, $place);
     }
 
+    public function peopleAt(WorkPlace $place, array $userIds): array
+    {
+        if ($userIds === []) {
+            return [];
+        }
+        $found = [];
+        $members = $this->roster->members($place->projectId)->whereIn('tenant_users.user_id', $userIds)->where('tenant_users.status', 'ACTIVE')->get();
+        $owners = $this->workspaces->members($this->workspaceIdOf($place))->whereIn('tenant_users.user_id', $userIds)
+            ->where('tenant_users.status', 'ACTIVE')->where('workspace_members.role', WorkspaceMember::OWNER)->get();
+        foreach ([...$members, ...$owners] as $person) {
+            $found[(string) $person->user_id] = $person->tenant_user_id;
+        }
+
+        return $found;
+    }
+
     public function hold(WorkPlace $place): void
     {
         // Project first, then the task, like ManageTasks.
@@ -73,9 +89,13 @@ final class CheckedWorkPlaces implements WorkPlaces
 
     private function ownsWorkspace(Request $request, WorkPlace $place): bool
     {
-        $workspaceId = Project::query()->whereKey($place->projectId)->value('workspace_id');
+        return $this->workspaces->activeRoleOf($this->workspaceIdOf($place), self::callerId($request)) === WorkspaceMember::OWNER;
+    }
 
-        return is_string($workspaceId) && $this->workspaces->activeRoleOf($workspaceId, self::callerId($request)) === WorkspaceMember::OWNER;
+    /** The place was checked, so its project is live; gone in between is a 404 like any other. */
+    private function workspaceIdOf(WorkPlace $place): string
+    {
+        return Project::query()->findOrFail($place->projectId)->workspace_id;
     }
 
     private static function callerId(Request $request): string

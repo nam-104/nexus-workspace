@@ -14,7 +14,7 @@ use Tests\Support\ScopeFixtures;
 use Tests\Support\TenantRun;
 use Tests\Support\XssPayloads;
 
-// Task P3-06, step 6.3: comments on tasks and projects (list, write, reply, change, delete), over HTTP as people with a
+// Task P3-06, steps 6.3 and 6.4: comments on tasks and projects (list, write, reply, mention, change, delete), over HTTP as people with a
 // phone token, so the middleware, the validation, the scope and the roles all count. Expectations are typed in.
 
 const CMT_MISSING = '0198a1c2-0000-7000-8000-0000000000fe';
@@ -105,6 +105,23 @@ function cmtActions(string $id): array
     return array_values(array_map('strval', Fx::db()->table('audit_logs')->where('resource_type', 'comment')->where('resource_id', $id)->orderBy('created_at')->pluck('action')->all()));
 }
 
+/** @return list<string> the memberships mentioned by a comment, sorted */
+function cmtMentions(string $id): array
+{
+    return cmtSorted(array_values(array_map('strval', Fx::db()->table('comment_mentions')->where('comment_id', $id)->pluck('tenant_user_id')->all())));
+}
+
+/**
+ * @param  list<string>  $ids
+ * @return list<string>
+ */
+function cmtSorted(array $ids): array
+{
+    sort($ids);
+
+    return $ids;
+}
+
 // --- Write -----------------------------------------------------------------------------------------------------
 
 it('writes a comment on a task and on a project, as Markdown and as safe HTML, with its writer', function () {
@@ -119,7 +136,7 @@ it('writes a comment on a task and on a project, as Markdown and as safe HTML, w
         expect(array_diff_key((array) $response->json('data'), ['id' => 1, 'created_at' => 1]))->toBe([
             'project_id' => $w['p']['P'], 'task_id' => $task, 'parent_id' => null,
             'body' => 'Works on **iOS** <b>now</b>', 'body_html' => "<p>Works on <strong>iOS</strong> &lt;b&gt;now&lt;/b&gt;</p>\n",
-            'author' => ['id' => $mem['user'], 'full_name' => $name], 'reply_count' => 0, 'edited_at' => null, 'deleted_at' => null,
+            'mentions' => [], 'author' => ['id' => $mem['user'], 'full_name' => $name], 'reply_count' => 0, 'edited_at' => null, 'deleted_at' => null,
         ])->and([cmtRow($id)->created_by, cmtRow($id)->task_id, cmtRow($id)->body])->toBe([$mem['user'], $task, 'Works on **iOS** <b>now</b>']);
     }
 })->group('auth');
@@ -348,7 +365,7 @@ it('shows the comments to who sees the task or the project, and to nobody else',
     'owner of the workspace' => ['own', 200, 200, 200],
 ])->group('auth', 'scope');
 
-it('reads a page in the same number of statements, however many comments and writers', function () {
+it('reads a page in the same number of statements, however many comments, writers and people mentioned', function () {
     $w = cmtWorld();
     $count = function () use ($w): int {
         DB::flushQueryLog();
@@ -358,7 +375,10 @@ it('reads a page in the same number of statements, however many comments and wri
 
         return count(DB::getQueryLog());
     };
-    $add = fn (int $i, string $by) => Fx::comment($w['tenant'], $w['p']['P'], ['task_id' => $w['t']['P1'], 'body' => "c{$i}", 'created_by' => $w['who'][$by]['user']]);
+    $add = function (int $i, string $by) use ($w): void {
+        $id = Fx::comment($w['tenant'], $w['p']['P'], ['task_id' => $w['t']['P1'], 'body' => "c{$i} @{{$w['who'][$by]['user']}}", 'created_by' => $w['who']['mem']['user']]);
+        Fx::commentMention($w['tenant'], $id, $w['who'][$by]['tu']);
+    };
     $add(0, 'mem');
     $count(); // warms the permissions
     $one = $count();
@@ -506,6 +526,151 @@ it('shows a comment whose writer is gone, without a name', function () {
     Fx::comment($w['tenant'], $w['p']['P'], ['task_id' => $w['t']['P1'], 'created_by' => null]);
 
     cmtCall($w['who']['mem']['token'], $w['tenant'], 'GET', "/api/v1/tasks/{$w['t']['P1']}/comments")->assertOk()->assertJsonPath('data.0.author', null)->assertJsonPath('data.0.body', 'A comment');
+})->group('auth');
+
+// --- Mentions --------------------------------------------------------------------------------------------------
+
+it('mentions people by their id and shows their names, also a new one, though the HTML is cached', function () {
+    RedisFixture::useRealCache();
+    $w = cmtWorld();
+    [$mem, $mgr, $own] = [$w['who']['mem'], $w['who']['mgr'], $w['who']['own']];
+    Fx::db()->table('users')->where('id', $mgr['user'])->update(['full_name' => 'Ann <b>']);
+    Fx::db()->table('users')->where('id', $own['user'])->update(['full_name' => 'Owen']);
+    $body = "@{{$own['user']}} and **@{{$mgr['user']}}**, @{{$own['user']}}";
+    $tag = fn (string $id, string $name) => "<bdi class=\"mention\" data-user-id=\"{$id}\">@{$name}</bdi>";
+
+    foreach (["tasks/{$w['t']['P1']}", "projects/{$w['p']['P']}"] as $on) {
+        $made = cmtCall($mem['token'], $w['tenant'], 'POST', "/api/v1/{$on}/comments", ['body' => $body])->assertCreated();
+        expect($made->json('data.body'))->toBe($body)
+            ->and($made->json('data.mentions'))->toBe([['id' => $own['user'], 'full_name' => 'Owen'], ['id' => $mgr['user'], 'full_name' => 'Ann <b>']])
+            ->and($made->json('data.body_html'))->toBe("<p>{$tag($own['user'], 'Owen')} and <strong>{$tag($mgr['user'], 'Ann &lt;b&gt;')}</strong>, {$tag($own['user'], 'Owen')}</p>\n")
+            ->and(cmtMentions((string) $made->json('data.id')))->toBe(cmtSorted([$own['tu'], $mgr['tu']]));
+    }
+
+    Fx::db()->table('users')->where('id', $own['user'])->update(['full_name' => 'Olga']);
+    $read = cmtCall($mem['token'], $w['tenant'], 'GET', "/api/v1/tasks/{$w['t']['P1']}/comments");
+    expect($read->json('data.0.mentions.0.full_name'))->toBe('Olga')
+        ->and((string) $read->json('data.0.body_html'))->toContain('@Olga')
+        ->and(str_contains((string) $read->getContent(), 'Owen'))->toBeFalse();
+})->group('auth', 'redis');
+
+it('lets only active members of the project and owners of its workspace be mentioned, and says the same of all others', function (string $name, bool $allowed) {
+    $w = cmtWorld();
+    $w['who']['elsewhere'] = cmtWorld()['who']['mem'];
+    $w['who']['nobody'] = ['user' => CMT_MISSING, 'tu' => '', 'token' => ''];
+    $w['who']['gone'] = cmtPerson($w['tenant']);
+    Fx::projectMember($w['tenant'], $w['p']['P'], $w['who']['gone']['tu'], 'MEMBER');
+    $w['who']['exowner'] = cmtPerson($w['tenant']);
+    $workspace = (string) Fx::db()->table('projects')->where('id', $w['p']['P'])->value('workspace_id');
+    Fx::workspaceMember($w['tenant'], $workspace, $w['who']['exowner']['tu'], 'OWNER');
+    Fx::db()->table('tenant_users')->whereIn('id', [$w['who']['gone']['tu'], $w['who']['exowner']['tu']])->update(['status' => 'SUSPENDED']);
+    $w['who']['wsmember'] = cmtPerson($w['tenant']);
+    Fx::workspaceMember($w['tenant'], $workspace, $w['who']['wsmember']['tu'], 'MEMBER');
+    $user = $w['who'][$name]['user'];
+    $mgr = $w['who']['mgr'];
+    $kept = Fx::comment($w['tenant'], $w['p']['P'], ['task_id' => $w['t']['P1'], 'created_by' => $mgr['user']]);
+
+    foreach ([['POST', "tasks/{$w['t']['P1']}/comments"], ['POST', "projects/{$w['p']['P']}/comments"], ['PATCH', "comments/{$kept}"]] as [$method, $uri]) {
+        $response = cmtCall($mgr['token'], $w['tenant'], $method, "/api/v1/{$uri}", ['body' => "@{{$user}} @{{$mgr['user']}}"]);
+        if ($allowed) {
+            expect($response->getStatusCode())->toBe($method === 'POST' ? 201 : 200);
+        } else {
+            $response->assertUnprocessable();
+            expect($response->json('error.code'))->toBe('comment_mention_invalid')->and($response->json('error.details'))->toBe(['user_ids' => [$user]]);
+        }
+    }
+    // Refused, nothing is kept: no comment, no change, no one of the mentions.
+    expect(Fx::db()->table('comments')->where('tenant_id', $w['tenant'])->count())->toBe($allowed ? 3 : 1)
+        ->and(Fx::db()->table('comment_mentions')->where('tenant_id', $w['tenant'])->count())->toBe($allowed ? ($name === 'mgr' ? 3 : 6) : 0)
+        ->and(cmtRow($kept)->body === 'A comment')->toBe(! $allowed);
+})->with([
+    'manager, themselves' => ['mgr', true],
+    'member' => ['mem', true],
+    'viewer' => ['vie', true],
+    'owner of the workspace' => ['own', true],
+    'member of the workspace only' => ['wsmember', false],
+    'in the tenant only' => ['out', false],
+    'sees the whole tenant but is no member' => ['see', false],
+    'suspended member' => ['gone', false],
+    'suspended owner' => ['exowner', false],
+    'in another tenant' => ['elsewhere', false],
+    'nobody' => ['nobody', false],
+])->group('auth', 'tenant');
+
+it('follows the text when it changes, and asks only about the people added', function () {
+    $w = cmtWorld();
+    [$mem, $mem2, $mgr, $vie] = [$w['who']['mem'], $w['who']['mem2'], $w['who']['mgr'], $w['who']['vie']];
+    $id = (string) cmtCall($mem['token'], $w['tenant'], 'POST', "/api/v1/tasks/{$w['t']['P1']}/comments", ['body' => "@{{$mem2['user']}} @{{$mgr['user']}}"])->assertCreated()->json('data.id');
+    $since = Fx::db()->table('comment_mentions')->where('comment_id', $id)->where('tenant_user_id', $mem2['tu'])->value('created_at');
+    Fx::db()->table('project_members')->where('project_id', $w['p']['P'])->where('tenant_user_id', $mem2['tu'])->delete();
+    $change = fn (string $body) => cmtCall($mem['token'], $w['tenant'], 'PATCH', "/api/v1/comments/{$id}", ['body' => $body]);
+
+    // mem2 has left: still named where they were mentioned, and the text can still be corrected.
+    $changed = $change("Hi @{{$mem2['user']}} @{{$vie['user']}}")->assertOk();
+    expect(array_column((array) $changed->json('data.mentions'), 'id'))->toBe([$mem2['user'], $vie['user']])
+        ->and(cmtMentions($id))->toBe(cmtSorted([$mem2['tu'], $vie['tu']]))
+        ->and(Fx::db()->table('comment_mentions')->where('comment_id', $id)->where('tenant_user_id', $mem2['tu'])->value('created_at'))->toBe($since);
+
+    // Taken out, they cannot come back.
+    $change('Hi')->assertOk()->assertJsonPath('data.mentions', []);
+    expect(cmtMentions($id))->toBe([]);
+    $change("@{{$mem2['user']}}")->assertUnprocessable();
+    expect(cmtRow($id)->body)->toBe('Hi');
+})->group('auth');
+
+it('goes on naming somebody whose place in the tenant has ended, until the text drops them', function (array $end) {
+    $w = cmtWorld();
+    [$mem, $mgr] = [$w['who']['mem'], $w['who']['mgr']];
+    $uri = "/api/v1/tasks/{$w['t']['P1']}/comments";
+    $id = (string) cmtCall($mem['token'], $w['tenant'], 'POST', $uri, ['body' => "@{{$mgr['user']}}"])->assertCreated()->json('data.id');
+    Fx::db()->table('tenant_users')->where('id', $mgr['tu'])->update($end);
+
+    $read = cmtCall($mem['token'], $w['tenant'], 'GET', $uri)->assertOk()->assertJsonPath('data.0.mentions.0.id', $mgr['user']);
+    expect((string) $read->json('data.0.body_html'))->toContain('class="mention"');
+
+    cmtCall($mem['token'], $w['tenant'], 'PATCH', "/api/v1/comments/{$id}", ['body' => 'x'])->assertOk();
+    expect(cmtMentions($id))->toBe([]);
+})->with([
+    'suspended' => [['status' => 'SUSPENDED']],
+    'removed' => [['deleted_at' => '2026-12-25 00:00:00+00']],
+])->group('auth');
+
+it('forgets the mentions of a deleted comment, and shows none in its place', function () {
+    $w = cmtWorld();
+    $mem = $w['who']['mem'];
+    $uri = "/api/v1/tasks/{$w['t']['P1']}/comments";
+    $write = fn (array $more = []) => (string) cmtCall($mem['token'], $w['tenant'], 'POST', $uri, ['body' => "@{{$w['who']['mgr']['user']}}"] + $more)->assertCreated()->json('data.id');
+    $root = $write();
+    $reply = $write(['parent_id' => $root]);
+
+    cmtCall($mem['token'], $w['tenant'], 'DELETE', "/api/v1/comments/{$root}")->assertNoContent();
+    expect([cmtMentions($root), cmtMentions($reply)])->toBe([[], [$w['who']['mgr']['tu']]]);
+    cmtCall($mem['token'], $w['tenant'], 'GET', $uri)->assertJsonPath('data.0.id', $root)->assertJsonPath('data.0.mentions', [])->assertJsonPath('data.0.body_html', null);
+})->group('auth');
+
+it('names nobody for an id that was never allowed as a mention, and each person only in the comments that mention them', function () {
+    $w = cmtWorld();
+    [$mem, $out, $mgr] = [$w['who']['mem'], $w['who']['out'], $w['who']['mgr']];
+    $body = "@{{$out['user']}} @{{$mgr['user']}}";
+    $at = fn (int $minute) => ['task_id' => $w['t']['P1'], 'body' => $body, 'created_by' => $mem['user'], 'created_at' => now()->subMinutes($minute)];
+    $first = Fx::comment($w['tenant'], $w['p']['P'], $at(2));
+    Fx::comment($w['tenant'], $w['p']['P'], $at(1));
+    Fx::commentMention($w['tenant'], $first, $mgr['tu']);
+
+    $read = cmtCall($mem['token'], $w['tenant'], 'GET', "/api/v1/tasks/{$w['t']['P1']}/comments");
+    expect(array_column((array) $read->json('data.0.mentions'), 'id'))->toBe([$mgr['user']])
+        ->and((string) $read->json('data.0.body_html'))->toContain("&#64;{{$out['user']}}")
+        ->and($read->json('data.1.mentions'))->toBe([])
+        ->and($read->json('data.1.body_html'))->toBe('<p>'.str_replace('@', '&#64;', $body)."</p>\n");
+})->group('auth');
+
+it('keeps the names out of the audit log and the text too', function () {
+    $w = cmtWorld();
+    $mgr = $w['who']['mgr'];
+    $id = (string) cmtCall($w['who']['mem']['token'], $w['tenant'], 'POST', "/api/v1/tasks/{$w['t']['P1']}/comments", ['body' => "secret @{{$mgr['user']}}"])->json('data.id');
+    $row = (string) json_encode(Fx::db()->table('audit_logs')->where('resource_id', $id)->sole());
+
+    expect($row)->not->toContain('secret')->and($row)->not->toContain($mgr['user'])->and($row)->not->toContain($mgr['tu']);
 })->group('auth');
 
 // --- The cache of the HTML -------------------------------------------------------------------------------------

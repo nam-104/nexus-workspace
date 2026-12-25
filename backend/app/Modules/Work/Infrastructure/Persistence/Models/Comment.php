@@ -50,6 +50,9 @@ class Comment extends Model
 
     public ?string $authorName = null;
 
+    /** @var array<string, string> the people mentioned, user id => name, in the order of the text; set by CommentReader too */
+    public array $mentioned = [];
+
     protected static function newFactory(): CommentFactory
     {
         return CommentFactory::new();

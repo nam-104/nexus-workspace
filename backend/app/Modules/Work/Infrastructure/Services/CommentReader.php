@@ -4,16 +4,19 @@ namespace App\Modules\Work\Infrastructure\Services;
 
 use App\Modules\Project\Contracts\WorkPlace;
 use App\Modules\Work\Infrastructure\Persistence\Models\Comment;
+use App\Modules\Work\Infrastructure\Persistence\Models\CommentMention;
 use App\Shared\Contracts\MemberProfiles;
 use App\Shared\Database\Query\ListQuery;
+use App\Shared\Security\Sanitization\Mentions;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Query\Builder as QueryBuilder;
 
 /**
- * How comments are read for the API: each with the number of its live replies (reply_count), its writer and its text as
- * HTML; the writers of a page in one statement, the HTML from the cache (CommentHtml). A deleted comment is only read while
- * it still has live replies, to keep their place, and its text is not made into HTML. Runs inside the tenant context.
+ * How comments are read for the API: each with the number of its live replies (reply_count), its writer, the people it
+ * mentions and its text as HTML; the names of a page in one statement, the HTML from the cache (CommentHtml).
+ * A deleted comment is only read while it still has live replies, to keep their place, and its text is not made into HTML.
+ * Runs inside the tenant context.
  */
 final class CommentReader
 {
@@ -92,10 +95,38 @@ final class CommentReader
         }
 
         $html = $this->html->of($bodies);
-        $profiles = $writers === [] ? [] : $this->profiles->profiles(array_values($writers));
+        $mentioned = $this->mentioned(array_keys($bodies));
+        $people = array_values(array_unique([...array_values($writers), ...array_merge(...array_values($mentioned))]));
+        $profiles = $people === [] ? [] : $this->profiles->profiles($people);
         foreach ($comments as $comment) {
-            $comment->bodyHtml = $html[$comment->id] ?? null;
             $comment->authorName = $profiles[$comment->created_by ?? '']['full_name'] ?? null;
+            if (! isset($bodies[$comment->id])) {
+                continue;
+            }
+            foreach (array_intersect(Mentions::in($comment->body), $mentioned[$comment->id] ?? []) as $userId) {
+                if (isset($profiles[$userId])) {
+                    $comment->mentioned[$userId] = $profiles[$userId]['full_name'];
+                }
+            }
+            // After the cache, which holds no name: a new one shows at once.
+            $comment->bodyHtml = Mentions::fill($html[$comment->id], $comment->mentioned);
         }
+    }
+
+    /**
+     * The people each comment was allowed to mention, in one statement: also those who have left since. An id in a text that
+     * is not among them says nothing, or the names of people elsewhere could be read by typing their ids.
+     *
+     * @param  list<string>  $commentIds
+     * @return array<string, list<string>> comment id => user ids
+     */
+    private function mentioned(array $commentIds): array
+    {
+        $found = [];
+        foreach (CommentMention::withPeople()->whereIn('comment_mentions.comment_id', $commentIds)->get() as $mention) {
+            $found[$mention->comment_id][] = (string) $mention->user_id;
+        }
+
+        return $found;
     }
 }

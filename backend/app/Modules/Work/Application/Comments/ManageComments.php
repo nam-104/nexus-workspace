@@ -5,9 +5,11 @@ namespace App\Modules\Work\Application\Comments;
 use App\Modules\Project\Contracts\WorkPlace;
 use App\Modules\Project\Contracts\WorkPlaces;
 use App\Modules\Work\Infrastructure\Persistence\Models\Comment;
+use App\Modules\Work\Infrastructure\Persistence\Models\CommentMention;
 use App\Modules\Work\Infrastructure\Services\CommentReader;
 use App\Shared\Contracts\AuditLogger;
 use App\Shared\Exceptions\BusinessException;
+use App\Shared\Security\Sanitization\Mentions;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -16,7 +18,11 @@ use Illuminate\Support\Facades\DB;
  * - The place is held first (WorkPlaces::hold: 404 when it is gone, 409 when the project is archived), then the comment.
  * - A reply goes under a live comment of the same task or project that is no reply itself (422 comment_parent_invalid
  *   otherwise), locked for share, which deleting it waits for.
- * - The same text again changes nothing. Deleting is soft; the replies stay.
+ * - The people mentioned in the text (@{user id}) must be ones who can be addressed there (WorkPlaces::peopleAt; 422
+ *   comment_mention_invalid otherwise, the same answer whether they exist or not). A change is only asked about the people
+ *   it adds: somebody mentioned before may have left. comment_mentions follows the text, for the names and the
+ *   notifications.
+ * - The same text again changes nothing. Deleting is soft and takes the mentions away; the replies stay.
  *
  * Every change writes one audit entry, which says who did what to which comment and never what the comment says.
  */
@@ -36,6 +42,7 @@ final class ManageComments
 
             $comment = new Comment(['project_id' => $place->projectId, 'task_id' => $place->taskId, 'parent_comment_id' => $parent?->id, 'body' => $body]);
             $comment->forceFill(['created_by' => $writerId])->save();
+            $this->mention($place, $comment, Mentions::in($body));
             $this->audit->record('comment.created', 'comment', $comment->id, newValues: self::whereabouts($comment));
 
             return $comment->id;
@@ -51,7 +58,11 @@ final class ManageComments
             if ($comment->body === $body) {
                 return;
             }
+            $before = Mentions::in($comment->body);
+            $after = Mentions::in($body);
             $comment->forceFill(['body' => $body, 'edited_at' => now()])->save();
+            $this->forget($comment, array_values(array_diff($before, $after)));
+            $this->mention($place, $comment, array_values(array_diff($after, $before)));
             $this->audit->record('comment.updated', 'comment', $comment->id, newValues: self::whereabouts($comment));
         });
 
@@ -63,9 +74,34 @@ final class ManageComments
         DB::transaction(function () use ($place, $comment): void {
             $comment = $this->lock($place, $comment);
             $comment->delete();
+            CommentMention::query()->where('comment_id', $comment->id)->delete();
             // Whose it was: it may be another person's.
             $this->audit->record('comment.deleted', 'comment', $comment->id, self::whereabouts($comment) + ['created_by' => $comment->created_by]);
         });
+    }
+
+    /** @param  list<string>  $userIds  people the comment does not mention yet */
+    private function mention(WorkPlace $place, Comment $comment, array $userIds): void
+    {
+        $people = $this->places->peopleAt($place, $userIds);
+        $unknown = array_values(array_diff($userIds, array_keys($people)));
+        if ($unknown !== []) {
+            throw new BusinessException('comment_mention_invalid', 'Only active members of the project and owners of its workspace can be mentioned.', 422, ['user_ids' => $unknown]);
+        }
+        // In one statement, which the model does not fill the tenant in for: it is that of the comment.
+        CommentMention::query()->insert(array_map(fn (string $membership): array => [
+            'tenant_id' => $comment->tenant_id, 'comment_id' => $comment->id, 'tenant_user_id' => $membership,
+        ], array_values($people)));
+    }
+
+    /** @param  list<string>  $userIds  people the comment mentions no more */
+    private function forget(Comment $comment, array $userIds): void
+    {
+        $gone = $userIds === [] ? [] : CommentMention::withPeople()->where('comment_mentions.comment_id', $comment->id)
+            ->whereIn('tenant_users.user_id', $userIds)->pluck('comment_mentions.tenant_user_id')->all();
+        if ($gone !== []) {
+            CommentMention::query()->where('comment_id', $comment->id)->whereIn('tenant_user_id', $gone)->delete();
+        }
     }
 
     /** The comment read again under its lock; deleted meanwhile is a 404 like any other. */

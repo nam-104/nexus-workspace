@@ -71,12 +71,16 @@ final class MarkdownSyntax implements ConfigurableExtensionInterface
         '(' => "\u{FDD6}",
         '\\' => "\u{FDD7}",
         '-' => "\u{FDD8}",
+        '@' => "\u{FDD9}",
     ];
 
     private const AS_TYPED = <<<'REGEX'
         {
-            (?:https?://|www\.|mailto:)\S++(*SKIP)(*FAIL)               # an address is left whole
+            \]\(\s*+<?(?:https?://|mailto:)\S++(*SKIP)(*FAIL)           # an address is left whole
+          | <(?:https?://|mailto:)\S++(*SKIP)(*FAIL)
+          | (?:https?://|www\.|mailto:)(?:(?!@\{[0-9a-f-]{36}\})\S)++(*SKIP)(*FAIL)
           | (?<![\w.+-])[\w.+-]++@(*SKIP)(*FAIL)                        # so is that of a mail
+          | @(?=\{[0-9a-f-]{36}\})                                      # but it ends where a person is mentioned (Mentions)
           | (?<![^\s"'(\[:=])(?:[a-z]:\\|\\\\(?=[\pL\pN])|\.\.?\\|%\w++%\\)
             (?:[^\\/:*?"<>|@\r\n]*+\\)*+\S*+                            # D:\_Old\(2026), \\server\New files\_a
           | (?<=[\pL\pM\pN)\]%])\*++(?=[\pL\pN(\[])                     # 20*30*40, (a+b)*c*(d+e)

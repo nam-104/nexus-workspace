@@ -22,7 +22,8 @@ use Illuminate\Support\Facades\Validator;
  *
  * What people say about a task, or about a project itself, with replies one level deep. Who sees the task (`task.view`) or
  * the project (`project.view`) sees its comments. The text is Markdown; show `body_html`, which is made safe, and keep
- * `body` for editing.
+ * `body` for editing. `@{user id}` in the text mentions a person: an active member of the project or an active `OWNER` of its
+ * workspace. `mentions` has their names, and `body_html` shows each as `<bdi class="mention" data-user-id="…">@Name</bdi>`.
  */
 class CommentController
 {
@@ -41,7 +42,7 @@ class CommentController
      * @queryParam page integer Page number. Example: 1
      * @queryParam per_page integer Comments per page, at most 100. Example: 20
      *
-     * @response 200 {"data": [{"id": "0198a1c2-0000-7000-8000-0000000000c0", "project_id": "0198a1c2-0000-7000-8000-000000000070", "task_id": "0198a1c2-0000-7000-8000-000000000080", "parent_id": null, "body": "Works on **iOS** now.", "body_html": "<p>Works on <strong>iOS</strong> now.</p>", "author": {"id": "0198a1c2-0000-7000-8000-000000000010", "full_name": "Jane Doe"}, "reply_count": 2, "created_at": "2026-12-25T00:00:00+00:00", "edited_at": null, "deleted_at": null}], "meta": {"current_page": 1, "per_page": 20, "total": 1}}
+     * @response 200 {"data": [{"id": "0198a1c2-0000-7000-8000-0000000000c0", "project_id": "0198a1c2-0000-7000-8000-000000000070", "task_id": "0198a1c2-0000-7000-8000-000000000080", "parent_id": null, "body": "Works on **iOS** now, @{0198a1c2-0000-7000-8000-000000000011}.", "body_html": "<p>Works on <strong>iOS</strong> now, <bdi class=\"mention\" data-user-id=\"0198a1c2-0000-7000-8000-000000000011\">@John Roe</bdi>.</p>", "mentions": [{"id": "0198a1c2-0000-7000-8000-000000000011", "full_name": "John Roe"}], "author": {"id": "0198a1c2-0000-7000-8000-000000000010", "full_name": "Jane Doe"}, "reply_count": 2, "created_at": "2026-12-25T00:00:00+00:00", "edited_at": null, "deleted_at": null}], "meta": {"current_page": 1, "per_page": 20, "total": 1}}
      * @response 401 {"error": {"code": "unauthenticated", "message": "Authentication is required."}}
      * @response 403 {"error": {"code": "forbidden", "message": "This action is not permitted."}}
      * @response 404 {"error": {"code": "not_found", "message": "The resource was not found."}}
@@ -60,12 +61,13 @@ class CommentController
      *
      * @urlParam task string required The task id. Example: 0198a1c2-0000-7000-8000-000000000080
      *
-     * @response 201 {"data": {"id": "0198a1c2-0000-7000-8000-0000000000c0", "project_id": "0198a1c2-0000-7000-8000-000000000070", "task_id": "0198a1c2-0000-7000-8000-000000000080", "parent_id": null, "body": "Works on **iOS** now.", "body_html": "<p>Works on <strong>iOS</strong> now.</p>", "author": {"id": "0198a1c2-0000-7000-8000-000000000010", "full_name": "Jane Doe"}, "reply_count": 0, "created_at": "2026-12-25T00:00:00+00:00", "edited_at": null, "deleted_at": null}}
+     * @response 201 {"data": {"id": "0198a1c2-0000-7000-8000-0000000000c0", "project_id": "0198a1c2-0000-7000-8000-000000000070", "task_id": "0198a1c2-0000-7000-8000-000000000080", "parent_id": null, "body": "Works on **iOS** now, @{0198a1c2-0000-7000-8000-000000000011}.", "body_html": "<p>Works on <strong>iOS</strong> now, <bdi class=\"mention\" data-user-id=\"0198a1c2-0000-7000-8000-000000000011\">@John Roe</bdi>.</p>", "mentions": [{"id": "0198a1c2-0000-7000-8000-000000000011", "full_name": "John Roe"}], "author": {"id": "0198a1c2-0000-7000-8000-000000000010", "full_name": "Jane Doe"}, "reply_count": 0, "created_at": "2026-12-25T00:00:00+00:00", "edited_at": null, "deleted_at": null}}
      * @response 401 {"error": {"code": "unauthenticated", "message": "Authentication is required."}}
      * @response 403 {"error": {"code": "forbidden", "message": "This action is not permitted."}}
      * @response 404 {"error": {"code": "not_found", "message": "The resource was not found."}}
      * @response 409 {"error": {"code": "project_archived", "message": "This project is archived. Restore it first."}}
      * @response 422 {"error": {"code": "comment_parent_invalid", "message": "A reply needs a comment of the same task or project that is not a reply itself."}}
+     * @response 422 {"error": {"code": "comment_mention_invalid", "message": "Only active members of the project and owners of its workspace can be mentioned.", "details": {"user_ids": ["0198a1c2-0000-7000-8000-000000000011"]}}}
      * @response 422 {"error": {"code": "validation_failed", "message": "The given data was invalid.", "details": {"fields": {"body": ["The body field is required."]}}}}
      */
     public function storeOnTask(StoreCommentRequest $request, string $task, WorkPlaces $places, CommentAccess $access, ManageComments $comments): JsonResponse
@@ -88,7 +90,7 @@ class CommentController
      * @queryParam page integer Page number. Example: 1
      * @queryParam per_page integer Comments per page, at most 100. Example: 20
      *
-     * @response 200 {"data": [{"id": "0198a1c2-0000-7000-8000-0000000000c0", "project_id": "0198a1c2-0000-7000-8000-000000000070", "task_id": null, "parent_id": null, "body": "Works on **iOS** now.", "body_html": "<p>Works on <strong>iOS</strong> now.</p>", "author": {"id": "0198a1c2-0000-7000-8000-000000000010", "full_name": "Jane Doe"}, "reply_count": 2, "created_at": "2026-12-25T00:00:00+00:00", "edited_at": null, "deleted_at": null}], "meta": {"current_page": 1, "per_page": 20, "total": 1}}
+     * @response 200 {"data": [{"id": "0198a1c2-0000-7000-8000-0000000000c0", "project_id": "0198a1c2-0000-7000-8000-000000000070", "task_id": null, "parent_id": null, "body": "Works on **iOS** now, @{0198a1c2-0000-7000-8000-000000000011}.", "body_html": "<p>Works on <strong>iOS</strong> now, <bdi class=\"mention\" data-user-id=\"0198a1c2-0000-7000-8000-000000000011\">@John Roe</bdi>.</p>", "mentions": [{"id": "0198a1c2-0000-7000-8000-000000000011", "full_name": "John Roe"}], "author": {"id": "0198a1c2-0000-7000-8000-000000000010", "full_name": "Jane Doe"}, "reply_count": 2, "created_at": "2026-12-25T00:00:00+00:00", "edited_at": null, "deleted_at": null}], "meta": {"current_page": 1, "per_page": 20, "total": 1}}
      * @response 401 {"error": {"code": "unauthenticated", "message": "Authentication is required."}}
      * @response 403 {"error": {"code": "forbidden", "message": "This action is not permitted."}}
      * @response 404 {"error": {"code": "not_found", "message": "The resource was not found."}}
@@ -107,12 +109,13 @@ class CommentController
      *
      * @urlParam project string required The project id. Example: 0198a1c2-0000-7000-8000-000000000070
      *
-     * @response 201 {"data": {"id": "0198a1c2-0000-7000-8000-0000000000c0", "project_id": "0198a1c2-0000-7000-8000-000000000070", "task_id": null, "parent_id": null, "body": "Works on **iOS** now.", "body_html": "<p>Works on <strong>iOS</strong> now.</p>", "author": {"id": "0198a1c2-0000-7000-8000-000000000010", "full_name": "Jane Doe"}, "reply_count": 0, "created_at": "2026-12-25T00:00:00+00:00", "edited_at": null, "deleted_at": null}}
+     * @response 201 {"data": {"id": "0198a1c2-0000-7000-8000-0000000000c0", "project_id": "0198a1c2-0000-7000-8000-000000000070", "task_id": null, "parent_id": null, "body": "Works on **iOS** now, @{0198a1c2-0000-7000-8000-000000000011}.", "body_html": "<p>Works on <strong>iOS</strong> now, <bdi class=\"mention\" data-user-id=\"0198a1c2-0000-7000-8000-000000000011\">@John Roe</bdi>.</p>", "mentions": [{"id": "0198a1c2-0000-7000-8000-000000000011", "full_name": "John Roe"}], "author": {"id": "0198a1c2-0000-7000-8000-000000000010", "full_name": "Jane Doe"}, "reply_count": 0, "created_at": "2026-12-25T00:00:00+00:00", "edited_at": null, "deleted_at": null}}
      * @response 401 {"error": {"code": "unauthenticated", "message": "Authentication is required."}}
      * @response 403 {"error": {"code": "forbidden", "message": "This action is not permitted."}}
      * @response 404 {"error": {"code": "not_found", "message": "The resource was not found."}}
      * @response 409 {"error": {"code": "project_archived", "message": "This project is archived. Restore it first."}}
      * @response 422 {"error": {"code": "comment_parent_invalid", "message": "A reply needs a comment of the same task or project that is not a reply itself."}}
+     * @response 422 {"error": {"code": "comment_mention_invalid", "message": "Only active members of the project and owners of its workspace can be mentioned.", "details": {"user_ids": ["0198a1c2-0000-7000-8000-000000000011"]}}}
      * @response 422 {"error": {"code": "validation_failed", "message": "The given data was invalid.", "details": {"fields": {"body": ["The body field is required."]}}}}
      */
     public function storeOnProject(StoreCommentRequest $request, string $project, WorkPlaces $places, CommentAccess $access, ManageComments $comments): JsonResponse
@@ -128,11 +131,12 @@ class CommentController
      *
      * @urlParam comment string required The comment id. Example: 0198a1c2-0000-7000-8000-0000000000c0
      *
-     * @response 200 {"data": {"id": "0198a1c2-0000-7000-8000-0000000000c0", "project_id": "0198a1c2-0000-7000-8000-000000000070", "task_id": "0198a1c2-0000-7000-8000-000000000080", "parent_id": null, "body": "Works on **iOS** now.", "body_html": "<p>Works on <strong>iOS</strong> now.</p>", "author": {"id": "0198a1c2-0000-7000-8000-000000000010", "full_name": "Jane Doe"}, "reply_count": 2, "created_at": "2026-12-25T00:00:00+00:00", "edited_at": "2026-12-25T00:05:00+00:00", "deleted_at": null}}
+     * @response 200 {"data": {"id": "0198a1c2-0000-7000-8000-0000000000c0", "project_id": "0198a1c2-0000-7000-8000-000000000070", "task_id": "0198a1c2-0000-7000-8000-000000000080", "parent_id": null, "body": "Works on **iOS** now, @{0198a1c2-0000-7000-8000-000000000011}.", "body_html": "<p>Works on <strong>iOS</strong> now, <bdi class=\"mention\" data-user-id=\"0198a1c2-0000-7000-8000-000000000011\">@John Roe</bdi>.</p>", "mentions": [{"id": "0198a1c2-0000-7000-8000-000000000011", "full_name": "John Roe"}], "author": {"id": "0198a1c2-0000-7000-8000-000000000010", "full_name": "Jane Doe"}, "reply_count": 2, "created_at": "2026-12-25T00:00:00+00:00", "edited_at": "2026-12-25T00:05:00+00:00", "deleted_at": null}}
      * @response 401 {"error": {"code": "unauthenticated", "message": "Authentication is required."}}
      * @response 403 {"error": {"code": "forbidden", "message": "This action is not permitted."}}
      * @response 404 {"error": {"code": "not_found", "message": "The resource was not found."}}
      * @response 409 {"error": {"code": "project_archived", "message": "This project is archived. Restore it first."}}
+     * @response 422 {"error": {"code": "comment_mention_invalid", "message": "Only active members of the project and owners of its workspace can be mentioned.", "details": {"user_ids": ["0198a1c2-0000-7000-8000-000000000011"]}}}
      * @response 422 {"error": {"code": "validation_failed", "message": "The given data was invalid.", "details": {"fields": {"body": ["The body field is required."]}}}}
      */
     public function update(UpdateCommentRequest $request, string $comment, CommentAccess $access, ManageComments $comments): JsonResponse

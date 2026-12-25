@@ -8,7 +8,8 @@ use Illuminate\Http\Resources\Json\JsonResource;
 
 /**
  * A comment, as CommentReader reads it. body is the Markdown as written, to edit it; body_html the same made safe, to show
- * it. A deleted comment keeps the place of its replies and says nothing: both are null.
+ * it, with the names of the people mentioned (@{user id} in body). A deleted comment keeps the place of its replies and says
+ * nothing: both are null, and nobody is mentioned.
  *
  * @property Comment $resource
  */
@@ -29,6 +30,7 @@ class CommentResource extends JsonResource
             'parent_id' => $comment->parent_comment_id,
             'body' => $deleted ? null : $comment->body,
             'body_html' => $deleted ? null : $comment->bodyHtml,
+            'mentions' => array_map(fn (string $id, string $name): array => ['id' => $id, 'full_name' => $name], array_keys($comment->mentioned), $comment->mentioned),
             'author' => $comment->created_by === null ? null : ['id' => $comment->created_by, 'full_name' => $comment->authorName],
             'reply_count' => $comment->reply_count,
             'created_at' => $comment->created_at->toIso8601String(),

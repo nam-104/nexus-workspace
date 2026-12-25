@@ -41,7 +41,7 @@ class StoreCommentRequest extends FormRequest
     public function bodyParameters(): array
     {
         return [
-            'body' => ['description' => 'The text, in Markdown, at most 10000 characters. HTML typed in it is shown as typed.', 'example' => 'Works on **iOS** now.'],
+            'body' => ['description' => 'The text, in Markdown, at most 10000 characters. HTML typed in it is shown as typed. Mention a person with their user id: @{0198a1c2-0000-7000-8000-000000000011}.', 'example' => 'Works on **iOS** now.'],
             'parent_id' => ['description' => 'The comment this one replies to, for good: of the same task or project and no reply itself. Null or left out: none.', 'example' => null],
         ];
     }

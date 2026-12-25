@@ -41,6 +41,15 @@ interface WorkPlaces
     public function manages(Request $request, WorkPlace $place): bool;
 
     /**
+     * Those of the users named who can be addressed about the place: active members of the project, whatever their role,
+     * and active OWNERs of its workspace. The others are missing from the answer, whatever the reason.
+     *
+     * @param  list<string>  $userIds
+     * @return array<string, string> user id => tenant membership id
+     */
+    public function peopleAt(WorkPlace $place, array $userIds): array;
+
+    /**
      * Holds the place as it is until the end of the caller's transaction: archiving or deleting the project, deleting the
      * task and changing the people of the project wait. Call it before locking a row of one's own.
      *

@@ -1510,6 +1510,8 @@ it('answers the comment endpoints as documented', function () {
     $archived = Fx::project($tenant, $ws, 'A', 'ARCHIVED', 'ACTIVE');
     $task = Fx::task($tenant, $project);
     $oldTask = Fx::task($tenant, $archived);
+    $member = ScopeFixtures::person($tenant, null, []);
+    Fx::projectMember($tenant, $project, (string) Fx::db()->table('tenant_users')->where('user_id', $member->id)->value('id'), 'MEMBER');
     $one = '/api/v1/comments/{comment}';
 
     $id = '';
@@ -1527,7 +1529,10 @@ it('answers the comment endpoints as documented', function () {
             expect($response->getStatusCode())->toBe($status);
             expectDocumented('POST', $path, $response);
         }
-        $made = Http::send('POST', $live, $writer, ['body' => 'Works on **iOS** now.']);
+        $refused = Http::send('POST', $live, $writer, ['body' => "@{{$missing}}"]);
+        expect($refused->json('error.code'))->toBe('comment_mention_invalid');
+        expectDocumented('POST', $path, $refused);
+        $made = Http::send('POST', $live, $writer, ['body' => "Works on **iOS** now, @{{$member->id}}."]);
         expect($made->getStatusCode())->toBe(201);
         expectDocumented('POST', $path, $made);
         expectDocumented('GET', $path, Http::send('GET', $live, $writer));
@@ -1544,7 +1549,8 @@ it('answers the comment endpoints as documented', function () {
         }
     }
     expectDocumented('PATCH', $one, Http::send('PATCH', "/api/v1/comments/{$id}", $writer, []));
-    $changed = Http::send('PATCH', "/api/v1/comments/{$id}", $writer, ['body' => 'Changed']);
+    expectDocumented('PATCH', $one, Http::send('PATCH', "/api/v1/comments/{$id}", $writer, ['body' => "@{{$missing}}"]));
+    $changed = Http::send('PATCH', "/api/v1/comments/{$id}", $writer, ['body' => "Changed @{{$member->id}}"]);
     expect($changed->getStatusCode())->toBe(200);
     expectDocumented('PATCH', $one, $changed);
     $deleted = Http::send('DELETE', "/api/v1/comments/{$id}", $writer);
