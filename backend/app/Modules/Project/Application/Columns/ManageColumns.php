@@ -3,10 +3,11 @@
 namespace App\Modules\Project\Application\Columns;
 
 use App\Modules\Project\Domain\ProjectStatus;
+use App\Modules\Project\Events\TasksChanged;
 use App\Modules\Project\Infrastructure\Persistence\Models\Project;
 use App\Modules\Project\Infrastructure\Persistence\Models\ProjectColumn;
 use App\Modules\Project\Infrastructure\Services\ProjectBoard;
-use App\Shared\Contracts\AuditLogger;
+use App\Modules\Project\Infrastructure\Services\ProjectJournal;
 use App\Shared\Exceptions\BusinessException;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\QueryException;
@@ -28,7 +29,7 @@ use Illuminate\Support\Facades\DB;
  */
 final class ManageColumns
 {
-    public function __construct(private readonly AuditLogger $audit, private readonly ProjectBoard $board) {}
+    public function __construct(private readonly ProjectJournal $journal, private readonly ProjectBoard $board) {}
 
     /** A new column, after the ones there are. */
     public function create(Project $project, string $name, string $status): ProjectColumn
@@ -45,7 +46,7 @@ final class ManageColumns
                 'project_id' => $project->id, 'name' => $name, 'status' => $status, 'position' => ($columns->last()->position ?? 0) + 1,
             ]);
             $this->save($column);
-            $this->audit->record('project_column.created', 'project_column', $column->id, newValues: [
+            $this->journal->record('project_column.created', $project->id, $column->id, new: [
                 'project_id' => $project->id, 'name' => $name, 'status' => $status,
             ]);
 
@@ -66,7 +67,7 @@ final class ManageColumns
             $this->refuseTaken($project, $name, $column->id);
 
             $this->save($column->fill(['name' => $name]));
-            $this->audit->record('project_column.updated', 'project_column', $column->id, ['name' => $from], ['name' => $name]);
+            $this->journal->record('project_column.updated', $project->id, $column->id, ['name' => $from], ['name' => $name]);
 
             return $column;
         });
@@ -94,7 +95,7 @@ final class ManageColumns
             }
 
             $this->board->orderColumns($project->id, $ids);
-            $this->audit->record('project.columns_reordered', 'project', $project->id, ['column_ids' => $from], ['column_ids' => $ids]);
+            $this->journal->record('project.columns_reordered', $project->id, $project->id, ['column_ids' => $from], ['column_ids' => $ids]);
 
             return $this->board->columns($project->id);
         });
@@ -111,16 +112,19 @@ final class ManageColumns
                 ?? throw new BusinessException('project_column_last_of_status', 'This is the last column of its status. Every status keeps at least one.', 409);
             $target = $targetId === null ? null : $others->firstWhere('id', strtolower($targetId))
                 ?? throw new BusinessException('project_column_target_invalid', 'The tasks can only go to another column of this project with the same status.', 422);
-            if ($target === null && $this->board->hasCards($column)) {
+            $cards = $this->board->cardIds($column);
+            if ($target === null && $cards !== []) {
                 throw new BusinessException('project_column_not_empty', 'This column still has tasks. Name a column of the same status to take them.', 409);
             }
 
             $moved = $this->board->empty($column, $target ?? $first);
             $column->delete();
-            $this->audit->record('project_column.deleted', 'project_column', $column->id, [
+            $this->journal->record('project_column.deleted', $project->id, $column->id, [
                 'project_id' => $project->id, 'name' => $column->name, 'status' => $column->status,
                 'task_count' => $moved, 'moved_to_column_id' => $target?->id,
-            ]);
+            ], about: $target === null ? [] : ['moved_to_column' => $target->name], tasks: $target === null ? null : new TasksChanged(
+                'task.moved', $cards, ['column_id' => $column->id, 'column' => $column->name], ['column_id' => $target->id, 'column' => $target->name],
+            ));
         });
     }
 

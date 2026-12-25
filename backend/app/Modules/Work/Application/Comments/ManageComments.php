@@ -4,12 +4,15 @@ namespace App\Modules\Work\Application\Comments;
 
 use App\Modules\Project\Contracts\WorkPlace;
 use App\Modules\Project\Contracts\WorkPlaces;
+use App\Modules\Work\Events\CommentActivityRecorded;
 use App\Modules\Work\Infrastructure\Persistence\Models\Comment;
 use App\Modules\Work\Infrastructure\Persistence\Models\CommentMention;
 use App\Modules\Work\Infrastructure\Services\CommentReader;
 use App\Shared\Contracts\AuditLogger;
 use App\Shared\Exceptions\BusinessException;
+use App\Shared\Http\Middleware\RequireHumanUser;
 use App\Shared\Security\Sanitization\Mentions;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -24,7 +27,8 @@ use Illuminate\Support\Facades\DB;
  *   notifications.
  * - The same text again changes nothing. Deleting is soft and takes the mentions away; the replies stay.
  *
- * Every change writes one audit entry, which says who did what to which comment and never what the comment says.
+ * Every change writes one audit entry and dispatches CommentActivityRecorded, which say who did what to which comment and
+ * never what the comment says.
  */
 final class ManageComments
 {
@@ -32,6 +36,7 @@ final class ManageComments
         private readonly WorkPlaces $places,
         private readonly CommentReader $reader,
         private readonly AuditLogger $audit,
+        private readonly Request $request,
     ) {}
 
     public function create(WorkPlace $place, string $body, ?string $parentId, string $writerId): Comment
@@ -43,7 +48,7 @@ final class ManageComments
             $comment = new Comment(['project_id' => $place->projectId, 'task_id' => $place->taskId, 'parent_comment_id' => $parent?->id, 'body' => $body]);
             $comment->forceFill(['created_by' => $writerId])->save();
             $this->mention($place, $comment, Mentions::in($body));
-            $this->audit->record('comment.created', 'comment', $comment->id, newValues: self::whereabouts($comment));
+            $this->record('comment.created', $comment);
 
             return $comment->id;
         });
@@ -63,7 +68,7 @@ final class ManageComments
             $comment->forceFill(['body' => $body, 'edited_at' => now()])->save();
             $this->forget($comment, array_values(array_diff($before, $after)));
             $this->mention($place, $comment, array_values(array_diff($after, $before)));
-            $this->audit->record('comment.updated', 'comment', $comment->id, newValues: self::whereabouts($comment));
+            $this->record('comment.updated', $comment);
         });
 
         return $this->reader->read($comment->id);
@@ -76,7 +81,7 @@ final class ManageComments
             $comment->delete();
             CommentMention::query()->where('comment_id', $comment->id)->delete();
             // Whose it was: it may be another person's.
-            $this->audit->record('comment.deleted', 'comment', $comment->id, self::whereabouts($comment) + ['created_by' => $comment->created_by]);
+            $this->record('comment.deleted', $comment, ['created_by' => $comment->created_by]);
         });
     }
 
@@ -120,9 +125,14 @@ final class ManageComments
             ?? throw new BusinessException('comment_parent_invalid', 'A reply needs a comment of the same task or project that is not a reply itself.', 422);
     }
 
-    /** @return array{project_id: string, task_id: string|null, parent_id: string|null} */
-    private static function whereabouts(Comment $comment): array
+    /** @param  array<string, mixed>  $gone  what to keep of a comment that is deleted, besides where it was */
+    private function record(string $action, Comment $comment, array $gone = []): void
     {
-        return ['project_id' => $comment->project_id, 'task_id' => $comment->task_id, 'parent_id' => $comment->parent_comment_id];
+        $place = ['project_id' => $comment->project_id, 'task_id' => $comment->task_id];
+        $values = ['parent_id' => $comment->parent_comment_id, ...$gone];
+        [$old, $new] = $gone === [] ? [[], $values] : [$values, []];
+
+        $this->audit->record($action, 'comment', $comment->id, $old === [] ? [] : $place + $old, $new === [] ? [] : $place + $new);
+        event(new CommentActivityRecorded($action, $comment->project_id, $comment->task_id, $comment->id, RequireHumanUser::personId($this->request), $old, $new));
     }
 }

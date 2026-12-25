@@ -2,15 +2,14 @@
 
 namespace App\Modules\Project\Application\Projects;
 
-use App\Modules\Project\Application\Tasks\UnassignTasks;
 use App\Modules\Project\Domain\ProjectStatus;
 use App\Modules\Project\Infrastructure\Persistence\Models\Project;
 use App\Modules\Project\Infrastructure\Persistence\Models\ProjectMember;
 use App\Modules\Project\Infrastructure\Persistence\Models\Workspace;
 use App\Modules\Project\Infrastructure\Services\ProjectBoard;
+use App\Modules\Project\Infrastructure\Services\ProjectJournal;
 use App\Modules\Project\Infrastructure\Services\ProjectRoster;
 use App\Modules\Project\Infrastructure\Services\WorkspaceRoster;
-use App\Shared\Contracts\AuditLogger;
 use App\Shared\Exceptions\BusinessException;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Database\QueryException;
@@ -38,10 +37,10 @@ use Illuminate\Support\Facades\DB;
 final class ManageProjects
 {
     public function __construct(
-        private readonly AuditLogger $audit,
+        private readonly ProjectJournal $journal,
         private readonly WorkspaceRoster $workspaces,
         private readonly ProjectRoster $roster,
-        private readonly UnassignTasks $unassign,
+        private readonly LeaveProject $leave,
         private readonly ProjectBoard $board,
     ) {}
 
@@ -74,7 +73,7 @@ final class ManageProjects
                 $manager = $creatorId;
             }
 
-            $this->audit->record('project.created', 'project', $project->id, newValues: [
+            $this->journal->record('project.created', $project->id, $project->id, new: [
                 'workspace_id' => $workspace->id, 'code' => $code, 'name' => $name, 'description' => $description, 'manager_user_id' => $manager,
             ]);
 
@@ -105,7 +104,7 @@ final class ManageProjects
             }
 
             $project->update($new);
-            $this->audit->record('project.updated', 'project', $project->id, $old, $new);
+            $this->journal->record('project.updated', $project->id, $project->id, $old, $new);
 
             return $project;
         });
@@ -124,7 +123,7 @@ final class ManageProjects
             }
 
             $project->forceFill(['status' => $status])->save();
-            $this->audit->record('project.status_changed', 'project', $project->id, ['status' => $from], ['status' => $status]);
+            $this->journal->record('project.status_changed', $project->id, $project->id, ['status' => $from], ['status' => $status]);
 
             return $project;
         });
@@ -137,7 +136,7 @@ final class ManageProjects
 
             $from = $project->status;
             $project->forceFill(['status' => ProjectStatus::ARCHIVED, 'status_before_archive' => $from])->save();
-            $this->audit->record('project.archived', 'project', $project->id, ['status' => $from], ['status' => ProjectStatus::ARCHIVED]);
+            $this->journal->record('project.archived', $project->id, $project->id, ['status' => $from], ['status' => ProjectStatus::ARCHIVED]);
 
             return $project;
         });
@@ -153,7 +152,7 @@ final class ManageProjects
 
             $to = (string) $project->status_before_archive;
             $project->forceFill(['status' => $to, 'status_before_archive' => null])->save();
-            $this->audit->record('project.restored', 'project', $project->id, ['status' => ProjectStatus::ARCHIVED], ['status' => $to]);
+            $this->journal->record('project.restored', $project->id, $project->id, ['status' => ProjectStatus::ARCHIVED], ['status' => $to]);
 
             return $project;
         });
@@ -166,7 +165,7 @@ final class ManageProjects
             $project = $this->lock($project);
 
             $project->delete();
-            $this->audit->record('project.deleted', 'project', $project->id, [
+            $this->journal->record('project.deleted', $project->id, $project->id, [
                 'workspace_id' => $project->workspace_id, 'code' => $project->code, 'name' => $project->name, 'status' => $project->status,
             ]);
         });
@@ -190,7 +189,7 @@ final class ManageProjects
             }
 
             ProjectMember::query()->create(['project_id' => $project->id, 'tenant_user_id' => $inWorkspace->tenant_user_id, 'role' => $role]);
-            $this->audit->record('project.member_added', 'project', $project->id, newValues: ['user_id' => $userId, 'role' => $role]);
+            $this->journal->record('project.member_added', $project->id, $project->id, new: ['user_id' => $userId, 'role' => $role]);
 
             // Read back for created_at, which the database sets, and the status of the membership.
             return $this->roster->member($project->id, $userId) ?? throw new ModelNotFoundException;
@@ -212,7 +211,7 @@ final class ManageProjects
             ProjectMember::query()->where('project_id', $project->id)->where('tenant_user_id', $member->tenant_user_id)->update(['role' => $role]);
             $member->role = $role;
 
-            $this->audit->record('project.member_role_changed', 'project', $project->id, ['user_id' => $userId, 'role' => $old], ['user_id' => $userId, 'role' => $role]);
+            $this->journal->record('project.member_role_changed', $project->id, $project->id, ['user_id' => $userId, 'role' => $old], ['user_id' => $userId, 'role' => $role]);
 
             return $member;
         });
@@ -228,9 +227,7 @@ final class ManageProjects
             $project = $this->lockWithWorkspace($project);
             $member = $this->memberOrFail($project, $userId);
 
-            ProjectMember::query()->where('project_id', $project->id)->where('tenant_user_id', $member->tenant_user_id)->delete();
-            $this->audit->record('project.member_removed', 'project', $project->id, ['user_id' => $userId, 'role' => $member->role]);
-            ($this->unassign)($project->id, $member->tenant_user_id, $userId, UnassignTasks::LEFT_PROJECT);
+            ($this->leave)($project->id, $member->tenant_user_id, $userId, $member->role, LeaveProject::LEFT_PROJECT);
         });
     }
 

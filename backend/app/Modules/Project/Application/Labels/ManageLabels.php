@@ -3,10 +3,12 @@
 namespace App\Modules\Project\Application\Labels;
 
 use App\Modules\Project\Domain\ProjectStatus;
+use App\Modules\Project\Events\TasksChanged;
 use App\Modules\Project\Infrastructure\Persistence\Models\Project;
 use App\Modules\Project\Infrastructure\Persistence\Models\ProjectLabel;
+use App\Modules\Project\Infrastructure\Persistence\Models\Task;
 use App\Modules\Project\Infrastructure\Persistence\Models\TaskLabel;
-use App\Shared\Contracts\AuditLogger;
+use App\Modules\Project\Infrastructure\Services\ProjectJournal;
 use App\Shared\Exceptions\BusinessException;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
@@ -23,7 +25,7 @@ use Illuminate\Support\Facades\DB;
  */
 final class ManageLabels
 {
-    public function __construct(private readonly AuditLogger $audit) {}
+    public function __construct(private readonly ProjectJournal $journal) {}
 
     public function create(Project $project, string $name, string $color): ProjectLabel
     {
@@ -33,7 +35,7 @@ final class ManageLabels
 
             $label = new ProjectLabel(['project_id' => $project->id, 'name' => $name, 'color' => strtoupper($color)]);
             $this->save($label);
-            $this->audit->record('project_label.created', 'project_label', $label->id, newValues: [
+            $this->journal->record('project_label.created', $project->id, $label->id, new: [
                 'project_id' => $project->id, 'name' => $label->name, 'color' => $label->color,
             ]);
 
@@ -71,7 +73,7 @@ final class ManageLabels
             }
 
             $this->save($label->fill($new));
-            $this->audit->record('project_label.updated', 'project_label', $label->id, $old, $new);
+            $this->journal->record('project_label.updated', $project->id, $label->id, $old, $new, about: ['name' => $label->name]);
 
             return $label;
         });
@@ -84,10 +86,11 @@ final class ManageLabels
             $label = $this->find($project, $labelId);
 
             $tasks = TaskLabel::query()->where('project_id', $project->id)->where('label_id', $label->id)->count();
+            $live = Task::query()->where('project_id', $project->id)->whereIn('id', TaskLabel::query()->where('label_id', $label->id)->select('task_id'))->pluck('id')->all();
             $label->delete(); // its rows in task_labels go with it (foreign key)
-            $this->audit->record('project_label.deleted', 'project_label', $label->id, [
+            $this->journal->record('project_label.deleted', $project->id, $label->id, [
                 'project_id' => $project->id, 'name' => $label->name, 'color' => $label->color, 'task_count' => $tasks,
-            ]);
+            ], tasks: new TasksChanged('task.updated', array_values(array_map(strval(...), $live)), ['label' => $label->name], ['label' => null]));
         });
     }
 

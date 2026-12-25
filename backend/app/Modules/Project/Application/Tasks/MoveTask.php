@@ -7,9 +7,9 @@ use App\Modules\Project\Infrastructure\Persistence\Models\Project;
 use App\Modules\Project\Infrastructure\Persistence\Models\ProjectColumn;
 use App\Modules\Project\Infrastructure\Persistence\Models\Task;
 use App\Modules\Project\Infrastructure\Services\ProjectBoard;
+use App\Modules\Project\Infrastructure\Services\ProjectJournal;
 use App\Modules\Project\Infrastructure\Services\SprintLog;
 use App\Modules\Project\Infrastructure\Services\TaskReader;
-use App\Shared\Contracts\AuditLogger;
 use App\Shared\Exceptions\BusinessException;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\DB;
@@ -29,7 +29,7 @@ use Illuminate\Support\Facades\DB;
 final class MoveTask
 {
     public function __construct(
-        private readonly AuditLogger $audit,
+        private readonly ProjectJournal $journal,
         private readonly ProjectBoard $board,
         private readonly TaskReader $reader,
         private readonly SprintLog $sprints,
@@ -69,7 +69,7 @@ final class MoveTask
             if ($from['column_id'] !== $to->id) {
                 // With the names, as a column can be renamed or deleted later.
                 $name = ProjectColumn::query()->whereKey($from['column_id'])->value('name');
-                $this->audit->record('task.moved', 'task', $task->id, [...$from, 'column' => $name], ['column_id' => $to->id, 'status' => $to->status, 'column' => $to->name]);
+                $this->journal->record('task.moved', $project->id, $task->id, [...$from, 'column' => $name], ['column_id' => $to->id, 'status' => $to->status, 'column' => $to->name]);
             }
         });
 

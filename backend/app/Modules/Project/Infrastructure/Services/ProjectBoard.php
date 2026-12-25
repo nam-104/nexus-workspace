@@ -81,10 +81,10 @@ final class ProjectBoard
         );
     }
 
-    /** Whether live tasks are in the column. */
-    public function hasCards(ProjectColumn $column): bool
+    /** @return list<string> the live tasks in the column */
+    public function cardIds(ProjectColumn $column): array
     {
-        return Task::query()->where('project_id', $column->project_id)->where('column_id', $column->id)->exists();
+        return array_values(array_map(strval(...), Task::query()->where('project_id', $column->project_id)->where('column_id', $column->id)->pluck('id')->all()));
     }
 
     /**

@@ -9,10 +9,10 @@ use App\Modules\Project\Infrastructure\Persistence\Models\Sprint;
 use App\Modules\Project\Infrastructure\Persistence\Models\Task;
 use App\Modules\Project\Infrastructure\Persistence\Models\TaskLabel;
 use App\Modules\Project\Infrastructure\Services\ProjectBoard;
+use App\Modules\Project\Infrastructure\Services\ProjectJournal;
 use App\Modules\Project\Infrastructure\Services\ProjectRoster;
 use App\Modules\Project\Infrastructure\Services\SprintLog;
 use App\Modules\Project\Infrastructure\Services\TaskReader;
-use App\Shared\Contracts\AuditLogger;
 use App\Shared\Exceptions\BusinessException;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
@@ -49,7 +49,7 @@ use Illuminate\Support\Facades\DB;
 final class ManageTasks
 {
     public function __construct(
-        private readonly AuditLogger $audit,
+        private readonly ProjectJournal $journal,
         private readonly ProjectRoster $roster,
         private readonly TaskReader $reader,
         private readonly ProjectBoard $board,
@@ -90,7 +90,7 @@ final class ManageTasks
             $this->writeLabels($task, [], $labels->modelKeys());
             $this->sprints->change($task, null, SprintLog::stateOf($task));
 
-            $this->audit->record('task.created', 'task', $task->id, newValues: [
+            $this->journal->record('task.created', $task->project_id, $task->id, new: [
                 'project_id' => $project->id, 'code' => $task->code, 'title' => $task->title, 'description' => $task->description,
                 'priority' => $task->priority, 'due_date' => $fields['due_date'] ?? null, 'assignee_id' => $assigneeUserId,
                 'parent_task_id' => $parentId, 'sprint_id' => $sprint?->id, 'sprint' => $sprint?->name, 'labels' => self::names($labels),
@@ -155,7 +155,7 @@ final class ManageTasks
             // Other labels change the task too: updated_at moves although no column of the task does.
             $write === [] ? $task->touch() : $task->forceFill($write)->save();
             $this->sprints->change($task, $was, SprintLog::stateOf($task));
-            $this->audit->record('task.updated', 'task', $task->id, $old, $new);
+            $this->journal->record('task.updated', $task->project_id, $task->id, $old, $new);
         });
 
         return $this->read($task->id);
@@ -175,7 +175,7 @@ final class ManageTasks
                 'status' => $status, ...$this->board->endOf($project->id, $status), 'board_version' => $task->board_version + 1,
             ])->save();
             $this->sprints->change($task, $was, SprintLog::stateOf($task));
-            $this->audit->record('task.status_changed', 'task', $task->id, ['status' => $from], ['status' => $status]);
+            $this->journal->record('task.status_changed', $task->project_id, $task->id, ['status' => $from], ['status' => $status]);
         });
 
         return $this->read($task->id);
@@ -193,7 +193,7 @@ final class ManageTasks
 
             $task->delete();
             $this->sprints->change($task, SprintLog::stateOf($task), null);
-            $this->audit->record('task.deleted', 'task', $task->id, [
+            $this->journal->record('task.deleted', $task->project_id, $task->id, [
                 'project_id' => $task->project_id, 'code' => $task->code, 'title' => $task->title, 'status' => $task->status,
             ]);
         });

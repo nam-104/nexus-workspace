@@ -2,7 +2,7 @@
 
 namespace App\Modules\Project\Application\Workspaces;
 
-use App\Modules\Project\Application\Tasks\UnassignTasks;
+use App\Modules\Project\Application\Projects\LeaveProject;
 use App\Modules\Project\Infrastructure\Persistence\Models\Project;
 use App\Modules\Project\Infrastructure\Persistence\Models\ProjectMember;
 use App\Modules\Project\Infrastructure\Persistence\Models\Workspace;
@@ -36,7 +36,7 @@ final class ManageWorkspaces
     public function __construct(
         private readonly AuditLogger $audit,
         private readonly WorkspaceRoster $roster,
-        private readonly UnassignTasks $unassign,
+        private readonly LeaveProject $leave,
     ) {}
 
     public function create(string $code, string $name, ?string $description, string $creatorId): Workspace
@@ -210,9 +210,7 @@ final class ManageWorkspaces
             ->get(['project_id', 'role']);
 
         foreach ($rows as $row) {
-            ProjectMember::query()->where('project_id', $row->project_id)->where('tenant_user_id', $tenantUserId)->delete();
-            $this->audit->record('project.member_removed', 'project', $row->project_id, ['user_id' => $userId, 'role' => $row->role], ['reason' => UnassignTasks::LEFT_WORKSPACE]);
-            ($this->unassign)($row->project_id, $tenantUserId, $userId, UnassignTasks::LEFT_WORKSPACE);
+            ($this->leave)($row->project_id, $tenantUserId, $userId, $row->role, LeaveProject::LEFT_WORKSPACE);
         }
     }
 

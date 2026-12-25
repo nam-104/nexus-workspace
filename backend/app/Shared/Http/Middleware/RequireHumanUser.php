@@ -38,4 +38,12 @@ class RequireHumanUser
     {
         return $caller instanceof Authenticatable;
     }
+
+    /** The user who sent the request; null for an integration token, which acts for a workspace, and for nobody. */
+    public static function personId(Request $request): ?string
+    {
+        $caller = $request->user();
+
+        return $caller !== null && self::isPerson($caller) ? (string) $caller->getAuthIdentifier() : null;
+    }
 }

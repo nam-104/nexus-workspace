@@ -3,12 +3,14 @@
 namespace App\Modules\Project\Application\Sprints;
 
 use App\Modules\Project\Domain\ProjectStatus;
+use App\Modules\Project\Events\TasksChanged;
 use App\Modules\Project\Infrastructure\Persistence\Models\Project;
 use App\Modules\Project\Infrastructure\Persistence\Models\Sprint;
 use App\Modules\Project\Infrastructure\Persistence\Models\Task;
+use App\Modules\Project\Infrastructure\Services\ProjectJournal;
 use App\Modules\Project\Infrastructure\Services\SprintLog;
-use App\Shared\Contracts\AuditLogger;
 use App\Shared\Exceptions\BusinessException;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 
@@ -33,7 +35,7 @@ use Illuminate\Support\Facades\DB;
  */
 final class ManageSprints
 {
-    public function __construct(private readonly AuditLogger $audit, private readonly SprintLog $log) {}
+    public function __construct(private readonly ProjectJournal $journal, private readonly SprintLog $log) {}
 
     /**
      * @param  array{name: string, goal?: string|null, start_date: string, end_date: string}  $data  days as YYYY-MM-DD
@@ -46,7 +48,7 @@ final class ManageSprints
             $sprint = new Sprint([...$data, 'project_id' => $project->id]);
             $this->checkDates($sprint);
             $this->save($sprint);
-            $this->audit->record('sprint.created', 'sprint', $sprint->id, newValues: ['project_id' => $project->id, ...self::values($sprint)]);
+            $this->journal->record('sprint.created', $project->id, $sprint->id, new: ['project_id' => $project->id, ...self::values($sprint)]);
 
             return $sprint->refresh();
         });
@@ -80,7 +82,7 @@ final class ManageSprints
             }
 
             $this->save($sprint);
-            $this->audit->record('sprint.updated', 'sprint', $sprint->id, array_intersect_key($before, $new), $new);
+            $this->journal->record('sprint.updated', $project->id, $sprint->id, array_intersect_key($before, $new), $new, about: ['name' => $sprint->name]);
 
             return $sprint;
         });
@@ -101,7 +103,7 @@ final class ManageSprints
             $now = now()->startOfSecond();
             $sprint->forceFill(['status' => Sprint::ACTIVE, 'started_at' => $now])->save();
             $this->log->start($sprint, $now);
-            $this->audit->record('sprint.started', 'sprint', $sprint->id, ['status' => Sprint::PLANNED], ['status' => Sprint::ACTIVE]);
+            $this->journal->record('sprint.started', $project->id, $sprint->id, ['status' => Sprint::PLANNED], ['status' => Sprint::ACTIVE], about: ['name' => $sprint->name]);
 
             return $sprint->refresh();
         });
@@ -119,15 +121,13 @@ final class ManageSprints
             $target = $targetId === null ? null : Sprint::query()->where('project_id', $project->id)->where('status', Sprint::PLANNED)->whereKey($targetId)->first()
                 ?? throw new BusinessException('sprint_target_invalid', 'The tasks can only go to a planned sprint of this project.', 422);
 
-            $moved = Task::query()
-                ->where('project_id', $project->id)
-                ->where('sprint_id', $sprint->id)
-                ->whereNotIn('status', Task::FINISHED)
-                ->update(['sprint_id' => $target?->id]);
+            $toDo = Task::query()->where('project_id', $project->id)->where('sprint_id', $sprint->id)->whereNotIn('status', Task::FINISHED);
+            $ids = self::ids($toDo);
+            $moved = $toDo->update(['sprint_id' => $target?->id]);
             $sprint->forceFill(['status' => Sprint::COMPLETED, 'completed_at' => now()])->save();
-            $this->audit->record('sprint.completed', 'sprint', $sprint->id, ['status' => Sprint::ACTIVE], [
+            $this->journal->record('sprint.completed', $project->id, $sprint->id, ['status' => Sprint::ACTIVE], [
                 'status' => Sprint::COMPLETED, 'task_count' => $moved, 'moved_to_sprint_id' => $target?->id,
-            ]);
+            ], about: ['name' => $sprint->name, 'moved_to_sprint' => $target?->name], tasks: self::taken($sprint, $ids, $target));
 
             return $sprint->refresh();
         });
@@ -138,11 +138,28 @@ final class ManageSprints
         DB::transaction(function () use ($project, $sprintId): void {
             $project = $this->lock($project);
             $sprint = $this->planned($project, $sprintId);
-            $tasks = Task::query()->where('project_id', $project->id)->where('sprint_id', $sprint->id)->count();
+            $ids = self::ids(Task::query()->where('project_id', $project->id)->where('sprint_id', $sprint->id));
 
             $sprint->delete();
-            $this->audit->record('sprint.deleted', 'sprint', $sprint->id, ['project_id' => $project->id, ...self::values($sprint), 'task_count' => $tasks]);
+            $this->journal->record('sprint.deleted', $project->id, $sprint->id, ['project_id' => $project->id, ...self::values($sprint), 'task_count' => count($ids)], tasks: self::taken($sprint, $ids, null));
         });
+    }
+
+    /**
+     * The tasks of a query. Nobody else moves them before the end of the transaction: that takes the lock of the project.
+     *
+     * @param  Builder<Task>  $tasks
+     * @return list<string>
+     */
+    private static function ids(Builder $tasks): array
+    {
+        return array_values(array_map(strval(...), $tasks->pluck('id')->all()));
+    }
+
+    /** @param  list<string>  $ids  the tasks that went from the sprint to another, or to the backlog */
+    private static function taken(Sprint $from, array $ids, ?Sprint $to): TasksChanged
+    {
+        return new TasksChanged('task.updated', $ids, ['sprint_id' => $from->id, 'sprint' => $from->name], ['sprint_id' => $to?->id, 'sprint' => $to?->name]);
     }
 
     /** The project read again with its row locked, live (404 otherwise) and not archived. */

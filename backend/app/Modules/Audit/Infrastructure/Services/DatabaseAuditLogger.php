@@ -32,13 +32,11 @@ class DatabaseAuditLogger implements AuditLogger
         ?string $connection = null,
         ?string $actorId = null,
     ): void {
-        $caller = $this->request->user();
-
         DB::connection($connection)->table('audit_logs')->insert([
             'id' => (string) Str::uuid7(),
             'tenant_id' => $this->context->current(),
             // An integration token acts for the workspace, not for a person: no actor.
-            'actor_id' => $actorId ?? ($caller !== null && RequireHumanUser::isPerson($caller) ? (string) $caller->getAuthIdentifier() : null),
+            'actor_id' => $actorId ?? RequireHumanUser::personId($this->request),
             'action' => $action,
             'resource_type' => $resourceType,
             'resource_id' => $resourceId,
