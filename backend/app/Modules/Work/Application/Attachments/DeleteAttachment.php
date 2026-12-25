@@ -19,6 +19,7 @@ final class DeleteAttachment
     public function __construct(
         private readonly WorkPlaces $places,
         private readonly TenantStorage $storage,
+        private readonly AttachmentJournal $journal,
     ) {}
 
     public function delete(WorkPlace $place, Attachment $attachment): void
@@ -28,6 +29,7 @@ final class DeleteAttachment
             // Deleted meanwhile is a 404 like any other.
             $found = Attachment::query()->whereKey($attachment->id)->lockForUpdate()->firstOrFail();
             $found->delete();
+            $this->journal->record('attachment.deleted', $found);
 
             DB::afterCommit(function () use ($found): void {
                 try {

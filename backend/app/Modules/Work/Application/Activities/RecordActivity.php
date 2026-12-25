@@ -4,6 +4,7 @@ namespace App\Modules\Work\Application\Activities;
 
 use App\Modules\Project\Events\ProjectActivityRecorded;
 use App\Modules\Project\Events\TasksChanged;
+use App\Modules\Work\Events\AttachmentActivityRecorded;
 use App\Modules\Work\Events\CommentActivityRecorded;
 use App\Modules\Work\Infrastructure\Persistence\Models\Activity;
 use Illuminate\Support\Facades\DB;
@@ -11,7 +12,7 @@ use RuntimeException;
 use Throwable;
 
 /**
- * Listens to what is done in projects and writes it to the activities, in the transaction of the action: an action that
+ * Listens to what is done in projects (comments and files included) and writes it to the activities, in the transaction of the action: an action that
  * is rolled back leaves no activity.
  *
  * The rows are written in a savepoint of their own. When that fails, the action goes on without them and the failure is
@@ -38,6 +39,17 @@ final class RecordActivity
             'action' => $event->action,
             'subject_type' => 'comment',
             'subject_id' => $event->commentId,
+        ], $event->actorId, $event->old, $event->new);
+    }
+
+    public function ofAttachment(AttachmentActivityRecorded $event): void
+    {
+        $this->write([
+            'project_id' => $event->projectId,
+            'task_id' => $event->taskId,
+            'action' => $event->action,
+            'subject_type' => 'attachment',
+            'subject_id' => $event->attachmentId,
         ], $event->actorId, $event->old, $event->new);
     }
 

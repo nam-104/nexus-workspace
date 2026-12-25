@@ -34,6 +34,7 @@ Quy tắc: dữ liệu Confidential và Sensitive **không** được bảo vệ
 | `personal_access_tokens.token` | Sensitive | Sanctum lưu hash; hiện token đúng một lần lúc tạo |
 | `invitations.token_hash` | Sensitive | Chỉ lưu SHA-256 của token 32 byte ngẫu nhiên (`Shared/Security/Token`); token rõ chỉ nằm trong mail gửi qua job có payload mã hoá (`ShouldBeEncrypted`), không vào response/log/audit (P2-05) |
 | File CSV import nhân viên (tải lên) | Confidential (chứa cột nhạy cảm nếu người nhập có quyền điền) | Lưu tạm qua `TenantStorage` ở `tenants/{tenant_id}/...`, chỉ dùng cho job nền; xoá khi job kết thúc (`ImportJobs` đặt `file_path` về null và xoá file), và job bị bỏ dở quá `IMPORT_STALE_AFTER_MINUTES` (worker chết, hết giờ) bị kết thúc `FAILED` kèm xoá file khi một lần nhập mới của workspace bắt đầu (`StartEmployeeImport`, `ImportJobs::abandon`); mọi cột nhạy cảm phải có quyền `.update` tương ứng, thiếu thì từ chối 403 `import_columns_forbidden` ngay lúc tải lên và không giữ gì (P2-08) |
+| File đính kèm (P3-08) | Internal (nội dung do người tải quyết định, hệ thống không phân loại được; **không** mã hoá ở tầng ứng dụng) | Lưu qua `TenantStorage` ở `tenants/{tenant_id}/attachments/` bằng tên ngẫu nhiên; chỉ ai thấy task hoặc project mới xin được link; link ký bởi framework sống 5 phút, mọi quyền được hỏi lại lúc tải; xoá file thì file rời đĩa sau khi commit |
 | `import_jobs.errors` (báo cáo lỗi import) | Internal | Chỉ ghi dòng, cột và mã lỗi, **không bao giờ ghi giá trị ô** (kể cả ô nhạy cảm sai định dạng); tối đa `max_errors` dòng (P2-08) |
 | File CSV export nhân viên (tải về) | Confidential | Chỉ dòng trong data scope của người xuất; cột nhạy cảm theo quyền và theo từng dòng; ô bắt đầu bằng `=`, `+`, `-`, `@`, tab, CR, LF được thêm `'` (`CsvCell`); tối đa `EXPORT_MAX_ROWS`; dựng hoàn chỉnh trong bộ nhớ, không ghi ra đĩa, và audit `employee.exported` (cột, số dòng, trường nhạy cảm đã lộ) ghi **trước** khi trả file (P2-08) |
 | Secret webhook, khoá cổng thanh toán (Phase 5) | Sensitive | Mã hoá có thể giải mã, che khi hiển thị |
@@ -128,6 +129,14 @@ Ví dụ mass assignment: body `{"full_name":"A","tenant_id":"khác","salary":10
 - Lưu ở private storage hoặc private bucket, không để trong thư mục public.
 - Kiểm tra quyền trước khi tải xuống; dùng signed URL có hạn.
 - Đường dẫn có tiền tố tenant (xem tenant-isolation).
+
+**File đính kèm (P3-08), cách đang làm:**
+
+- Loại cho phép: PNG, JPEG, GIF, WebP, PDF, TXT, CSV, DOCX, XLSX, PPTX; đuôi và nội dung phải khớp. File Office được đọc danh sách thành phần để chặn macro. Không SVG, HTML, file chạy, file nén.
+- Tối đa 10 MB (`ATTACHMENT_MAX_BYTES`; PHP cần `upload_max_filesize`, `post_max_size` không nhỏ hơn); 30 lượt tải lên mỗi phút cho một người, 60 lượt tải xuống mỗi phút cho một địa chỉ.
+- Tải xuống luôn là `attachment` kèm `nosniff`, `no-referrer`, `Cache-Control: private, no-store`.
+- Link tải nằm trong URL, nên ai có link đều tải được trong 5 phút: **máy chủ web khi triển khai phải che tham số `signature` trong log truy cập**.
+- **Chưa quét virus** (xem backlog).
 
 ---
 

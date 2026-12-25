@@ -5,6 +5,7 @@ use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Exceptions;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use Symfony\Component\HttpFoundation\Response;
@@ -32,6 +33,7 @@ function actWorld(string $sprint = 'PLANNED'): array
     $caller = ScopeFixtures::person($tenant, null, array_fill_keys([
         'project.view', 'project.create', 'project.update', 'project.delete', 'project.manage_members', 'project_workspace.view', 'project_workspace.manage_members',
         'task.view', 'task.create', 'task.update', 'task.delete', 'comment.create', 'comment.moderate',
+        'attachment.create', 'attachment.moderate',
     ], 'TENANT'));
     $mem = ScopeFixtures::person($tenant, null, []);
     $tu = (string) Fx::db()->table('tenant_users')->where('tenant_id', $tenant)->where('user_id', $mem->id)->value('id');
@@ -283,6 +285,19 @@ function actTable(): array
 
             return [actRow($w['p'], 'comment.deleted', $id, ['parent_id' => null, 'created_by' => $w['mem']], null, $w['t1'])];
         },
+        'attachment.created' => function (array $w): array {
+            Storage::fake(config('filesystems.default'));
+            $id = (string) Http::upload("/api/v1/tasks/{$w['t1']}/attachments", ['Authorization' => 'Bearer '.$w['token'], 'X-Tenant-ID' => $w['tenant']], [], 'hello', 'plan.txt')
+                ->assertCreated()->json('data.id');
+
+            return [actRow($w['p'], 'attachment.created', $id, null, ['comment_id' => null, 'file_name' => 'plan.txt', 'size_bytes' => 5], $w['t1'])];
+        },
+        'attachment.deleted' => function (array $w): array {
+            $id = Fx::attachment($w['tenant'], $w['p'], ['task_id' => $w['t1'], 'created_by' => $w['mem']]);
+            actCall($w, 'DELETE', "attachments/{$id}");
+
+            return [actRow($w['p'], 'attachment.deleted', $id, ['comment_id' => null, 'file_name' => 'file.pdf', 'size_bytes' => 1, 'created_by' => $w['mem']], null, $w['t1'])];
+        },
     ];
 }
 
@@ -328,9 +343,9 @@ it('knows every action the source records about a project, and nothing records o
     sort($known);
     sort($auditors);
 
-    expect($actions)->toBe($known)->and($known)->toHaveCount(29)
+    expect($actions)->toBe($known)->and($known)->toHaveCount(31)
         // LeaveProject: the audit entry of each task, whose activities are parts of the one of the project.
-        ->and($auditors)->toBe(['LeaveProject', 'ManageComments', 'ManageWorkspaces', 'ProjectJournal']);
+        ->and($auditors)->toBe(['AttachmentJournal', 'LeaveProject', 'ManageComments', 'ManageWorkspaces', 'ProjectJournal']);
 })->group('arch');
 
 it('writes the activity of every action, once, with who did it and without the long texts', function (string $action) {

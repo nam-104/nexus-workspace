@@ -28,6 +28,7 @@ use Throwable;
  *   The request's own transaction is around all of it: should that one fail at its commit, the file stays behind, for the
  *   cleanup of files without a row.
  * - A file of a comment hangs where the comment does.
+ * - Attaching is written down (AttachmentJournal).
  */
 final class ManageAttachments
 {
@@ -36,6 +37,7 @@ final class ManageAttachments
         private readonly AttachmentReader $reader,
         private readonly FileInspector $inspector,
         private readonly TenantStorage $storage,
+        private readonly AttachmentJournal $journal,
     ) {}
 
     public function upload(WorkPlace $place, ?Comment $comment, UploadedFile $file, string $uploaderId): Attachment
@@ -70,6 +72,7 @@ final class ManageAttachments
                     'original_name' => $name, 'mime_type' => $type->mimeType(), 'size_bytes' => strlen($contents),
                     'storage_path' => $path, 'created_by' => $uploaderId,
                 ])->save();
+                $this->journal->record('attachment.created', $attachment);
 
                 return $attachment->id;
             });

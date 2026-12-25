@@ -5,6 +5,7 @@ use Database\Seeders\DatabaseSeeder;
 use Database\Seeders\DemoDataSeeder;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Tests\Support\SchemaFixtures as Fx;
 
 // Task P1-04: the seeder works when run outside any transaction (db:seed), which is where a session-level
@@ -12,6 +13,7 @@ use Tests\Support\SchemaFixtures as Fx;
 
 it('seeds tenants with their tree, employees and roles, running outside a transaction', function () {
     expect(DB::connection('pgsql')->transactionLevel())->toBe(0);
+    Storage::fake(config('filesystems.default'));
 
     expect(Artisan::call('db:seed', ['--class' => DemoDataSeeder::class, '--force' => true]))->toBe(0);
 
@@ -52,10 +54,12 @@ it('seeds tenants with their tree, employees and roles, running outside a transa
                 ->where('cm.tenant_id', $tenant)->count())->toBe(2, 'people mentioned, all in the project')
             // What the use cases did, each by a person of the project; the rows the factories made leave none.
             ->and($db->table('activities')->where('tenant_id', $tenant)->orderBy('occurred_at')->pluck('action')->all())
-            ->toBe(['sprint.started', 'task.status_changed', 'task.updated', 'comment.created', 'comment.created', 'comment.created'], 'activities')
+            ->toBe(['sprint.started', 'task.status_changed', 'task.updated', 'comment.created', 'comment.created', 'comment.created', 'attachment.created'], 'activities')
             ->and($db->table('activities as a')->join('tenant_users as tu', fn ($j) => $j->on('tu.tenant_id', '=', 'a.tenant_id')->on('tu.user_id', '=', 'a.actor_id'))
                 ->join('project_members as pm', fn ($j) => $j->on('pm.project_id', '=', 'a.project_id')->on('pm.tenant_user_id', '=', 'tu.id'))
-                ->where('a.tenant_id', $tenant)->count())->toBe(6, 'activities done by a person of the project');
+                ->where('a.tenant_id', $tenant)->count())->toBe(7, 'activities done by a person of the project')
+            ->and($db->table('attachments')->where('tenant_id', $tenant)->pluck('original_name')->all())->toBe(['ghi-chu-passkey.txt'], 'the attached file')
+            ->and(Storage::disk()->allFiles("tenants/{$tenant}/attachments"))->toHaveCount(1, 'its content');
     }
 })->group('db', 'tenant');
 

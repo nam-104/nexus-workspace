@@ -3,6 +3,7 @@
 use App\Modules\Identity\Infrastructure\Persistence\Models\User;
 use App\Shared\Support\Csv\CsvLimits;
 use App\Shared\Support\Csv\CsvReader;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use Symfony\Component\HttpFoundation\Response;
@@ -1899,4 +1900,40 @@ it('treats SQL in the cursor, the filters and the address of a timeline as plain
     }
 
     expect(Fx::db()->table('activities')->count())->toBe(1);
+})->group('sec');
+
+// --- Attached files (P3-08) ------------------------------------------------------------------------------------
+
+it('takes nothing about an attached file from the request but the file', function () {
+    Storage::fake(config('filesystems.default'));
+    $tenant = Fx::tenant();
+    $user = ScopeFixtures::person($tenant, null, ['task.view' => 'TENANT', 'attachment.create' => 'TENANT']);
+    $project = Fx::project($tenant, Fx::workspace($tenant), 'P', 'ACTIVE');
+    $task = Fx::task($tenant, $project);
+    $forged = [
+        'tenant_id' => Fx::tenant(), 'project_id' => (string) Str::uuid(), 'task_id' => (string) Str::uuid(), 'comment_id' => (string) Str::uuid(),
+        'created_by' => (string) Str::uuid(), 'storage_path' => '../../secrets', 'mime_type' => 'text/html', 'size_bytes' => 1, 'original_name' => 'evil.html',
+    ];
+
+    Http::upload("/api/v1/tasks/{$task}/attachments", ['Authorization' => 'Bearer '.ScopeFixtures::token($user), 'X-Tenant-ID' => $tenant], $forged, 'hello', 'a.txt')->assertCreated();
+
+    $row = Fx::db()->table('attachments')->sole();
+    expect([$row->tenant_id, $row->project_id, $row->task_id, $row->comment_id, $row->created_by, $row->mime_type, $row->size_bytes, $row->original_name])
+        ->toBe([$tenant, $project, $task, null, (string) $user->id, 'text/plain', 5, 'a.txt'])
+        ->and($row->storage_path)->toStartWith('attachments/');
+})->group('sec');
+
+it('lets no token of an integration attach, link or delete a file', function () {
+    Storage::fake(config('filesystems.default'));
+    $tenant = Fx::tenant();
+    $project = Fx::project($tenant, Fx::workspace($tenant), 'P', 'ACTIVE');
+    $file = Fx::attachment($tenant, $project);
+    $id = Fx::integrationToken($tenant, 'bot', null, 'secret-files');
+    $headers = ['Authorization' => 'Bearer '.$id.'|secret-files', 'X-Tenant-ID' => $tenant];
+
+    foreach ([['GET', "attachments/{$file}/link"], ['DELETE', "attachments/{$file}"], ['GET', "projects/{$project}/attachments"]] as [$method, $uri]) {
+        Http::send($method, "/api/v1/{$uri}", $headers)->assertForbidden();
+    }
+    Http::upload("/api/v1/projects/{$project}/attachments", $headers, [], 'hello', 'a.txt')->assertForbidden();
+    expect(Storage::disk()->allFiles())->toBe([])->and(Fx::db()->table('attachments')->whereNull('deleted_at')->count())->toBe(1);
 })->group('sec');

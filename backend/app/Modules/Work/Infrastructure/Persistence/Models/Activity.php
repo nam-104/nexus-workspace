@@ -37,7 +37,7 @@ class Activity extends Model
     public ?array $task = null;
 
     /** What can be acted on; the database holds the same list. */
-    public const SUBJECTS = ['project', 'project_column', 'project_label', 'sprint', 'task', 'comment'];
+    public const SUBJECTS = ['project', 'project_column', 'project_label', 'sprint', 'task', 'comment', 'attachment'];
 
     protected $table = 'activities';
 

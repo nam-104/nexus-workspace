@@ -23,7 +23,7 @@ final class ActivityReader
     /** The kinds of subject by the name the API gives them. */
     public const SUBJECTS = [
         'project' => 'project', 'column' => 'project_column', 'label' => 'project_label',
-        'sprint' => 'sprint', 'task' => 'task', 'comment' => 'comment',
+        'sprint' => 'sprint', 'task' => 'task', 'comment' => 'comment', 'attachment' => 'attachment',
     ];
 
     /** The fields of old_values and new_values that hold a user id. */

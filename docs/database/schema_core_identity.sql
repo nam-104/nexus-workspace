@@ -502,7 +502,7 @@ CREATE TABLE activities (
     CONSTRAINT fk_activities_project FOREIGN KEY (tenant_id, project_id) REFERENCES projects(tenant_id, id) ON DELETE CASCADE,
     CONSTRAINT fk_activities_task FOREIGN KEY (tenant_id, project_id, task_id) REFERENCES tasks(tenant_id, project_id, id) ON DELETE CASCADE,
     CONSTRAINT fk_activities_batch FOREIGN KEY (tenant_id, project_id, batch_id) REFERENCES activities(tenant_id, project_id, id),
-    CONSTRAINT chk_activities_subject_type CHECK (subject_type IN ('project', 'project_column', 'project_label', 'sprint', 'task', 'comment')),
+    CONSTRAINT chk_activities_subject_type CHECK (subject_type IN ('project', 'project_column', 'project_label', 'sprint', 'task', 'comment', 'attachment')),
     CONSTRAINT chk_activities_batch CHECK (batch_id IS NULL OR (task_id IS NOT NULL AND batch_id <> id))
 );
 CREATE INDEX idx_activities_task ON activities (tenant_id, project_id, task_id, occurred_at, id);

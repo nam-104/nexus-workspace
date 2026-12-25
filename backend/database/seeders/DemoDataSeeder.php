@@ -19,14 +19,16 @@ use App\Modules\Project\Infrastructure\Persistence\Models\Workspace;
 use App\Modules\Project\Infrastructure\Persistence\Models\WorkspaceMember;
 use App\Modules\Tenant\Infrastructure\Persistence\Models\Tenant;
 use App\Modules\Tenant\Infrastructure\Persistence\Models\TenantUser;
+use App\Modules\Work\Application\Attachments\ManageAttachments;
 use App\Modules\Work\Application\Comments\ManageComments;
 use App\Shared\MultiTenancy\TenantContext;
 use Closure;
 use Illuminate\Database\Seeder;
+use Illuminate\Http\UploadedFile;
 
 /**
  * Development and test data: several tenants, each with an owner, a three-level department tree, employees, roles,
- * two project workspaces and two projects with tasks, labels, sprints, comments and activities. Tenant-bound rows are created inside
+ * two project workspaces and two projects with tasks, labels, sprints, comments, an attached file and activities. Tenant-bound rows are created inside
  * TenantContext::run(), which sets the tenant for the container and for row-level security in one transaction, so the
  * seeder also works when run outside any transaction (db:seed).
  */
@@ -37,6 +39,7 @@ class DemoDataSeeder extends Seeder
         private readonly ManageSprints $sprints,
         private readonly ManageTasks $tasks,
         private readonly ManageComments $comments,
+        private readonly ManageAttachments $attachments,
     ) {}
 
     public function run(int $tenants = 3): void
@@ -109,6 +112,10 @@ class DemoDataSeeder extends Seeder
                 $question = $this->as($owner, fn () => $this->comments->create($onTask, "@{{$memberUser}} passkey chạy được trên **iOS** chưa?\n\n- iPhone\n- iPad", null, $owner->id));
                 $this->as($member, fn () => $this->comments->create($onTask, "@{{$owner->id}} iPhone chạy rồi, iPad còn lỗi `NotAllowedError`.", $question->id, $memberUser));
                 $this->as($owner, fn () => $this->comments->create(new WorkPlace($app->id, null), 'Bản thử đầu tiên phát hành cuối Sprint 1.', null, $owner->id));
+
+                // A file on the task talked about.
+                $notes = UploadedFile::fake()->createWithContent('ghi-chu-passkey.txt', "iPhone: chạy được.\niPad: còn lỗi NotAllowedError.\n");
+                $this->as($member, fn () => $this->attachments->upload($onTask, null, $notes, $memberUser));
             });
         }
     }

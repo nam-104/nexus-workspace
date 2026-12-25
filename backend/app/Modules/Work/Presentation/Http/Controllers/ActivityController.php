@@ -32,7 +32,7 @@ class ActivityController
      *
      * @urlParam task string required The task id. Example: 0198a1c2-0000-7000-8000-000000000080
      *
-     * @queryParam filter[subject] string Only what was done to this kind: project, column, label, sprint, task or comment. Example: task
+     * @queryParam filter[subject] string Only what was done to this kind: project, column, label, sprint, task, comment or attachment. Example: task
      * @queryParam cursor string The next_cursor of the page before.
      * @queryParam per_page integer Activities per page, at most 100. Example: 20
      *
@@ -56,7 +56,7 @@ class ActivityController
      *
      * @urlParam project string required The project id. Example: 0198a1c2-0000-7000-8000-000000000070
      *
-     * @queryParam filter[subject] string Only what was done to this kind: project, column, label, sprint, task or comment. Example: task
+     * @queryParam filter[subject] string Only what was done to this kind: project, column, label, sprint, task, comment or attachment. Example: task
      * @queryParam cursor string The next_cursor of the page before.
      * @queryParam per_page integer Activities per page, at most 100. Example: 20
      *
