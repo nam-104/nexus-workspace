@@ -17,5 +17,8 @@ if ($LASTEXITCODE -ne 0) { throw "Không khởi động được postgres" }
 
 & (Join-Path $PSScriptRoot "provision-db.ps1")
 
-docker compose up -d --wait
+# Reverb chạy từ mã nguồn backend, nên phải có backend\vendor.
+if (Test-Path "backend\vendor\autoload.php") { docker compose up -d --wait }
+else { docker compose up -d --wait --scale reverb=0; Write-Host "Chưa bật reverb: chạy composer install trong backend rồi chạy lại script này" }
+if ($LASTEXITCODE -ne 0) { throw "Có dịch vụ không khởi động được (xem docker compose ps, docker compose logs)" }
 docker compose ps --format "table {{.Service}}\t{{.Status}}\t{{.Ports}}"

@@ -12,14 +12,14 @@ Tài liệu: [kế hoạch xây dựng](docs/plan/README.md), [kiến trúc](doc
 | Composer | 2.11.1 | Tải `composer.phar` từ getcomposer.org, kiểm SHA-256 |
 | Node.js | 24.x | |
 | Docker Engine + Compose | 29.9.2 / 5.6.1 | Chạy **trong WSL2 (Ubuntu)**, không dùng Docker Desktop |
-| PostgreSQL / Redis / Mailpit | 18 / 8 / mới nhất | Chạy bằng Docker Compose |
+| PostgreSQL / Redis / Mailpit / Reverb | 18 / 8 / mới nhất / 1.15 | Chạy bằng Docker Compose |
 
 Docker Engine trong WSL2 (một lần): `wsl --install --no-distribution` (cần quyền admin, khởi động lại máy), `wsl --install -d Ubuntu --no-launch`, rồi cài `docker-ce`, `docker-compose-plugin` từ kho apt chính thức của Docker trong Ubuntu, bật systemd trong `/etc/wsl.conf` (`[boot] systemd=true`). Để gọi `docker` từ terminal Windows, tạo `docker.cmd` có nội dung `wsl -d Ubuntu -u root -e docker %*` trong một thư mục nằm trong PATH. Đặt `vmIdleTimeout=86400000` trong `%USERPROFILE%\.wslconfig` (mục `[wsl2]`) để WSL không tự tắt khi rảnh.
 
 ## Dựng và dùng môi trường
 
 ```powershell
-powershell -File scripts\dev-up.ps1     # sinh mật khẩu (.env, backend\.env), bật PostgreSQL, tạo role CSDL, bật PgBouncer, Redis, Mailpit
+powershell -File scripts\dev-up.ps1     # sinh mật khẩu (.env, backend\.env), bật PostgreSQL, tạo role CSDL, bật PgBouncer, Redis, Mailpit, Reverb
 powershell -File scripts\check-env.ps1  # kiểm tra toàn bộ môi trường
 powershell -File scripts\dev-down.ps1   # tắt (thêm -Volumes để xoá dữ liệu PostgreSQL)
 ```
@@ -32,6 +32,7 @@ Lần đầu `dev-up` tự tạo `.env` từ `.env.example` và sinh mật khẩ
 | PgBouncer | `127.0.0.1:6432` | Transaction mode, chỉ nhận 3 role ứng dụng (không nhận superuser); dùng để test tenant không rò qua connection pool |
 | Redis | `127.0.0.1:6379` | Không lưu đĩa (chỉ cho dev) |
 | Mailpit | SMTP `127.0.0.1:1025`, giao diện `http://127.0.0.1:8025` | Hộp thư giả cho mail dev |
+| Reverb (WebSocket) | `127.0.0.1:8080` | Cần `backend\vendor`; sửa mã backend liên quan thì `docker compose restart reverb`. Không dùng Docker: `php artisan reverb:start`. Backend chỉ phát qua đây khi `BROADCAST_CONNECTION=reverb` |
 
 Tất cả chỉ mở trên `127.0.0.1`. Mật khẩu nằm trong `.env`.
 
@@ -51,7 +52,7 @@ composer migrate         # chạy migration bằng role nexus_owner (--database=
 php artisan scribe:generate   # sinh tài liệu OpenAPI vào public/docs (không commit)
 ```
 
-Các nhóm test (`test:db`, `test:rls`, `test:tenant`, `test:sec`, `test:auth`, `test:rbac`, `test:scope`, `test:contract`) và ý nghĩa của chúng: [docs/plan/00-nguyen-tac-va-kiem-thu.md](docs/plan/00-nguyen-tac-va-kiem-thu.md). Quy ước API: [docs/architecture/api-conventions.md](docs/architecture/api-conventions.md). CI: [.github/workflows/ci.yml](.github/workflows/ci.yml).
+Các nhóm test (`test:db`, `test:rls`, `test:tenant`, `test:sec`, `test:auth`, `test:rbac`, `test:scope`, `test:contract`, `test:realtime`) và ý nghĩa của chúng: [docs/plan/00-nguyen-tac-va-kiem-thu.md](docs/plan/00-nguyen-tac-va-kiem-thu.md). Quy ước API: [docs/architecture/api-conventions.md](docs/architecture/api-conventions.md). CI: [.github/workflows/ci.yml](.github/workflows/ci.yml).
 
 ## Xử lý sự cố
 

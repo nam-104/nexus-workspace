@@ -1,4 +1,4 @@
-# Môi trường dev của Nexus Workspace: PostgreSQL, PgBouncer (transaction mode), Redis, Mailpit.
+# Môi trường dev của Nexus Workspace: PostgreSQL, PgBouncer (transaction mode), Redis, Mailpit, Reverb (WebSocket).
 # Tất cả chỉ lắng nghe trên 127.0.0.1. Mật khẩu lấy từ file .env (không commit), xem .env.example.
 
 name: nexus
@@ -74,6 +74,31 @@ services:
     ports:
       - "127.0.0.1:${MAILPIT_SMTP_PORT:-1025}:1025"
       - "127.0.0.1:${MAILPIT_UI_PORT:-8025}:8025"
+
+  # The WebSocket server, from the code and the settings (backend/.env) of this machine. It loads the code once: after a
+  # change to it run "docker compose restart reverb". Needs backend/vendor (composer install).
+  reverb:
+    build: ./docker/reverb
+    restart: unless-stopped
+    depends_on:
+      redis:
+        condition: service_healthy
+    volumes:
+      - ./backend:/app:ro
+    # These win over backend/.env, which names the addresses as Windows sees them.
+    environment:
+      REVERB_SERVER_HOST: 0.0.0.0
+      REVERB_SERVER_PORT: "8080"
+      REDIS_HOST: redis
+      REDIS_PORT: "6379"
+      LOG_CHANNEL: stderr
+    ports:
+      - "127.0.0.1:${REVERB_PORT:-8080}:8080"
+    healthcheck:
+      test: ["CMD", "php", "-r", "exit(@file_get_contents('http://127.0.0.1:8080/up') === false ? 1 : 0);"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
 
 volumes:
   postgres-data:

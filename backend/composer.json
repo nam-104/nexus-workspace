@@ -10,6 +10,7 @@
         "ext-intl": "*",
         "lib-icu": ">=74",
         "laravel/framework": "^13.17",
+        "laravel/reverb": "^1.15",
         "laravel/sanctum": "^4.3",
         "laravel/tinker": "^3.0",
         "league/commonmark": "^2.11",
@@ -63,6 +64,7 @@
         "test:rbac": "pest --group=rbac",
         "test:scope": "pest --group=scope",
         "test:contract": "pest --group=contract",
+        "test:realtime": "pest --group=realtime",
         "test:all": [
             "Composer\\Config::disableProcessTimeout",
             "pest"

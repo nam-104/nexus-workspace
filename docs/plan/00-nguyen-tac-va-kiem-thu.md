@@ -9,7 +9,7 @@
 | A2 | CSDL | PostgreSQL 16+, RLS, PgBouncer (transaction mode), Redis |
 | A3 | Xác thực | Laravel Sanctum, xem mục 2 |
 | A4 | Frontend | SPA riêng trong `frontend/`: Vue 3 + TypeScript (strict) + Vite + Tailwind + Pinia + Vue Router, icon Lucide. Quy chuẩn UI/UX ở [docs/ui-ux/ui-guidelines.md](../ui-ux/ui-guidelines.md), quy tắc cho AI agent ở [AGENTS.md](../../AGENTS.md) |
-| A5 | Môi trường dev | Docker Compose (postgres, pgbouncer, redis, mailpit) |
+| A5 | Môi trường dev | Docker Compose (postgres, pgbouncer, redis, mailpit, reverb) |
 | A6 | Test backend | Pest, Larastan, Pint, Deptrac, Infection |
 | A7 | Test giao diện | Playwright (E2E, ảnh chụp, visual regression), axe, Vitest |
 | A8 | Ngôn ngữ UI | Tiếng Việt, chuẩn bị i18n |

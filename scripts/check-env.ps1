@@ -56,6 +56,7 @@ Check "Role CSDL đúng thiết kế" {
 Check "uuidv7() có sẵn" { $r = docker compose exec -T postgres psql -U $pgUser -d $pgDb -tAc "select length(uuidv7()::text)"; if ($r.Trim() -ne '36') { throw "uuidv7 không dùng được" }; "có (PostgreSQL 18)" }
 Check "Redis PING" { $r = docker compose exec -T redis redis-cli ping; if ($r.Trim() -ne 'PONG') { throw $r }; $r.Trim() }
 Check "Mailpit UI" { $s = (Invoke-WebRequest -UseBasicParsing "http://127.0.0.1:$(Cfg 'MAILPIT_UI_PORT' '8025')/").StatusCode; "HTTP $s" }
+Check "Reverb (WebSocket)" { $s = (Invoke-WebRequest -UseBasicParsing "http://127.0.0.1:$(Cfg 'REVERB_PORT' '8080')/up").StatusCode; "HTTP $s" }
 Check "Khoá dữ liệu nhạy cảm (backend\.env)" {
   $beEnv = @{}
   [IO.File]::ReadAllLines((Join-Path $root "backend\.env"), [Text.Encoding]::UTF8) | Where-Object { $_ -match '^\s*[^#=]+=' } | ForEach-Object { $k, $v = $_ -split '=', 2; $beEnv[$k.Trim()] = $v.Trim() }

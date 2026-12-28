@@ -42,6 +42,7 @@ $map = [ordered]@{
   DB_MIGRATE_USERNAME = 'nexus_owner'; DB_MIGRATE_PASSWORD = $cfg['NEXUS_OWNER_PASSWORD']
   DB_ADMIN_USERNAME = 'nexus_rls_bypass'; DB_ADMIN_PASSWORD = $cfg['NEXUS_ADMIN_PASSWORD']
   DB_POOL_PORT = $(if ($cfg['PGBOUNCER_PORT']) { $cfg['PGBOUNCER_PORT'] } else { '6432' })
+  REVERB_PORT = $(if ($cfg['REVERB_PORT']) { $cfg['REVERB_PORT'] } else { '8080' })
 }
 foreach ($k in $map.Keys) { Set-EnvValue $backendEnv $k $map[$k] }
 
@@ -54,6 +55,12 @@ foreach ($key in 'DATA_KEY_V1', 'BLIND_INDEX_KEY_V1') {
 }
 foreach ($key in 'DATA_KEY_CURRENT', 'BLIND_INDEX_KEY_CURRENT') {
   if (-not $backendCfg.Contains($key) -or -not $backendCfg[$key]) { Set-EnvValue $backendEnv $key '1' }
+}
+
+# 4. Khoá của máy chủ realtime (config/reverb.php). KEY gửi cho trình duyệt, SECRET thì không; sinh lại chỉ làm client phải kết nối lại.
+if (-not $backendCfg.Contains('REVERB_APP_ID') -or -not $backendCfg['REVERB_APP_ID']) { Set-EnvValue $backendEnv 'REVERB_APP_ID' 'nexus' }
+foreach ($key in 'REVERB_APP_KEY', 'REVERB_APP_SECRET') {
+  if (-not $backendCfg.Contains($key) -or -not $backendCfg[$key]) { Set-EnvValue $backendEnv $key (New-Secret); $generated += $key }
 }
 
 if ($generated.Count) { Write-Host ("Đã tạo/ghi: " + ($generated -join ', ')) } else { Write-Host "Môi trường đã đủ, không đổi gì" }
