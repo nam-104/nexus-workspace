@@ -53,6 +53,15 @@ final class SchemaFixtures
         return $id;
     }
 
+    /** The key of the realtime channels of the tenant; it has one at most. */
+    public static function channelKey(string $tenantId): string
+    {
+        $key = (string) Str::uuid();
+        self::db()->table('realtime_channel_keys')->insert(['tenant_id' => $tenantId, 'channel_key' => $key]);
+
+        return $key;
+    }
+
     public static function team(string $tenantId, string $departmentId, string $name = 'Alpha'): string
     {
         $id = (string) Str::uuid();

@@ -537,6 +537,18 @@ CREATE INDEX idx_attachments_task ON attachments (tenant_id, project_id, task_id
 CREATE INDEX idx_attachments_comment ON attachments (tenant_id, project_id, comment_id, created_at);
 CREATE INDEX idx_attachments_created_by ON attachments (created_by);
 
+-- 9a. REALTIME CHANNEL KEYS (P3-09): in the names of the channels of the tenant; a new key moves them all, which is how
+-- access is taken away (a signature for a channel never expires). Belongs to the Notification module.
+CREATE TABLE realtime_channel_keys (
+    id UUID PRIMARY KEY DEFAULT uuidv7(),
+    tenant_id UUID NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+    channel_key UUID NOT NULL DEFAULT gen_random_uuid(),
+    created_at TIMESTAMP(6) WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP(6) WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT uq_realtime_channel_keys_tenant_id_id UNIQUE (tenant_id, id),
+    CONSTRAINT uq_realtime_channel_keys_tenant UNIQUE (tenant_id)
+);
+
 -- 9b. INVITATIONS (P2-05): one per invited member, open until accepted or revoked; only the SHA-256 of the token is kept.
 -- The roles to give are written to user_roles when the invitation is accepted.
 CREATE TABLE invitations (
@@ -665,6 +677,9 @@ ALTER TABLE activities FORCE ROW LEVEL SECURITY;
 ALTER TABLE attachments ENABLE ROW LEVEL SECURITY;
 ALTER TABLE attachments FORCE ROW LEVEL SECURITY;
 
+ALTER TABLE realtime_channel_keys ENABLE ROW LEVEL SECURITY;
+ALTER TABLE realtime_channel_keys FORCE ROW LEVEL SECURITY;
+
 ALTER TABLE tenant_users ENABLE ROW LEVEL SECURITY;
 ALTER TABLE tenant_users FORCE ROW LEVEL SECURITY;
 
@@ -739,6 +754,9 @@ CREATE POLICY tenant_isolation_activities ON activities
     USING (tenant_id = NULLIF(current_setting('app.current_tenant_id', true), '')::uuid);
 
 CREATE POLICY tenant_isolation_attachments ON attachments
+    USING (tenant_id = NULLIF(current_setting('app.current_tenant_id', true), '')::uuid);
+
+CREATE POLICY tenant_isolation_realtime_channel_keys ON realtime_channel_keys
     USING (tenant_id = NULLIF(current_setting('app.current_tenant_id', true), '')::uuid);
 
 CREATE POLICY tenant_isolation_task_labels ON task_labels

@@ -1661,6 +1661,26 @@ it('answers the file endpoints as documented', function () {
     expectDocumented('POST', '/api/v1/tasks/{task}/attachments', $slowed);
 })->group('contract');
 
+it('answers the realtime endpoint as documented', function () {
+    $tenant = Fx::tenant();
+    $project = Fx::project($tenant, Fx::workspace($tenant), 'P', 'ACTIVE');
+    $headers = fn (array $grants): array => ['Authorization' => 'Bearer '.ScopeFixtures::token(ScopeFixtures::person($tenant, null, $grants)), 'X-Tenant-ID' => $tenant];
+    $viewer = $headers(['project.view' => 'TENANT', 'task.view' => 'TENANT']);
+    $path = '/api/v1/realtime/subscriptions';
+    $open = fn (array $as, ?string $of = null, string $socket = '1.2') => Http::send('POST', $path, $as, ['socket_id' => $socket, 'project_id' => $of]);
+
+    $answers = [
+        200 => $open($viewer, $project), 401 => $open(['X-Tenant-ID' => $tenant]), 403 => $open($headers([]), $project),
+        404 => $open($viewer, '0198a1c2-0000-7000-8000-0000000000ff'), 422 => $open($viewer, null, 'x'),
+    ];
+    config(['realtime.subscriptions_per_minute' => 1]);
+    $answers[429] = $open($viewer);
+    foreach ($answers as $status => $response) {
+        expect($response->getStatusCode())->toBe($status);
+        expectDocumented('POST', $path, $response);
+    }
+})->group('contract');
+
 it('documents the project workspace that still holds a project as a conflict', function () {
     $tenant = Fx::tenant();
     $owner = ScopeFixtures::person($tenant, null, ['project_workspace.delete' => 'TENANT']);

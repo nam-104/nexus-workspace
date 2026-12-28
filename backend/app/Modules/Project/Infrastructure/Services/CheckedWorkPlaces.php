@@ -60,6 +60,12 @@ final class CheckedWorkPlaces implements WorkPlaces
         $query->where(fn (EloquentBuilder|QueryBuilder $shown) => $shown->whereNull($taskIdColumn)->orWhereExists($seen->toBase()));
     }
 
+    public function seesEveryTask(Request $request, WorkPlace $place): bool
+    {
+        // Asked about a task that is nobody's: OWN does not reach it.
+        return $this->scope->covers($request, 'task.view', new Task(['project_id' => $place->projectId]));
+    }
+
     public function namesOfTasks(array $taskIds): array
     {
         if ($taskIds === []) {

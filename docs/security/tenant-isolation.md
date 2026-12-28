@@ -55,7 +55,7 @@ Ba lớp chồng lên nhau; không lớp nào được coi là đủ một mình
 | Command, scheduler | Lặp từng tenant, set context tường minh | Context của lần lặp trước không rò sang lần sau |
 | Seeder, factory | Set context từng tenant **trong transaction** | `set_config(..., true)` mất ngay nếu không có transaction |
 | Webhook, trang công khai | Tenant lấy từ dữ liệu đã xác thực (giao dịch, tin tuyển dụng), không từ input thô | Giả mạo định danh tenant |
-| Realtime | Kênh riêng tư theo tenant, xác thực kênh kiểm tra membership | Đăng ký kênh tenant khác |
+| Realtime | Kênh riêng tư, tên có tenant và mã kênh (`realtime_channel_keys`); ký kênh đọc mã trước rồi mới kiểm membership và quyền; ai mất quyền thì đổi mã trong cùng transaction | Đăng ký kênh tenant khác; mất quyền giữa lúc xin kênh |
 | Cache, storage | Tiền tố `t:{tenant_id}` | Đoán đường dẫn/khoá |
 
 ## 7. Kiểm thử bắt buộc (thẻ `tenant` và `sec`)

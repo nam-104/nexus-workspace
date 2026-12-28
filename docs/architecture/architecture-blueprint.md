@@ -63,7 +63,7 @@ Mỗi bảng thuộc **đúng một** module; chỉ module đó ghi vào bảng 
 | **HRM** | `employees`, liên kết User - Employee, offboarding | 2 |
 | **Project** | `workspaces`, `workspace_members`, `projects`, `project_members`, `project_columns`, `tasks`, `project_labels`, `task_labels`, `sprints`, `sprint_task_events` | 3 |
 | **Work** | `comments`, `comment_mentions`, `activities`, `attachments` (file đính kèm) | 3 |
-| **Notification** | thông báo, cài đặt thông báo, kênh realtime | 3 |
+| **Notification** | `realtime_channel_keys` (mã trong tên kênh realtime); thông báo, cài đặt thông báo (P3-10) | 3 |
 | **Subscription** | `plans`, `plan_limits`, `subscriptions`, hoá đơn, thanh toán, feature flag | 5 |
 | Attendance, Payroll, Recruitment, Analytics | thêm khi tới phase tương ứng (4, 6) | 4, 6 |
 

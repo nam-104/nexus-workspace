@@ -48,6 +48,9 @@
         <env name="DB_URL" value=""/>
         <env name="MAIL_MAILER" value="array"/>
         <env name="QUEUE_CONNECTION" value="sync"/>
+        <env name="REVERB_APP_ID" value="test"/>
+        <env name="REVERB_APP_KEY" value="test-key"/>
+        <env name="REVERB_APP_SECRET" value="test-only-reverb-secret-not-a-real-one"/>
         <env name="SESSION_DRIVER" value="array"/>
         <!-- Throwaway keys for the suite (not real secrets): the base64 of "test-only-..." padded to 32 bytes. -->
         <env name="DATA_KEY_V1" value="dGVzdC1vbmx5LWRhdGEta2V5LXYxISEhISEhISEhISE="/>

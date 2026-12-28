@@ -2,8 +2,12 @@
 
 namespace App\Modules\Notification\Infrastructure\Providers;
 
+use App\Shared\Http\Middleware\RequireHumanUser;
+use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Console\Events\CommandStarting;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
 use RuntimeException;
 
@@ -18,6 +22,10 @@ class ModuleServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
+        // Runs before the route refuses a token of an integration, whose caller is no person and has no id to count by.
+        RateLimiter::for('realtime-subscriptions', fn (Request $request) => Limit::perMinute((int) config('realtime.subscriptions_per_minute'))
+            ->by(RequireHumanUser::personId($request) ?? (string) $request->ip()));
+
         Event::listen(CommandStarting::class, function (CommandStarting $event): void {
             if ($event->command === 'reverb:start') {
                 $this->requireSecret();

@@ -43,6 +43,12 @@ interface WorkPlaces
     public function narrowToSeenTasks(Request $request, EloquentBuilder|QueryBuilder $query, string $taskIdColumn): void;
 
     /**
+     * Whether the caller, who sees the project of the place, sees every task of it (task.view), whoever made it or has it:
+     * those there are and those to come. False for who sees only their own.
+     */
+    public function seesEveryTask(Request $request, WorkPlace $place): bool;
+
+    /**
      * The code and the title, as they are now, of the tasks named, deleted ones too. Ask only for tasks the caller was
      * found to see: this checks nothing. Ids of no task of the tenant are missing from the answer.
      *
