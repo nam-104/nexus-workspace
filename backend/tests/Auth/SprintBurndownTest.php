@@ -9,6 +9,8 @@ use App\Modules\Project\Infrastructure\Persistence\Models\Project;
 use App\Modules\Project\Infrastructure\Persistence\Models\Task;
 use Illuminate\Support\Carbon;
 use Illuminate\Testing\TestResponse;
+use Random\Engine\Mt19937;
+use Random\Randomizer;
 use Symfony\Component\HttpFoundation\Response;
 use Tests\Support\Http;
 use Tests\Support\SchemaFixtures as Fx;
@@ -262,8 +264,9 @@ it('ends the days at midnight also where the clock goes forward at midnight', fu
 
 it('adds up to the live tasks whatever happens to them, in any order', function () {
     $world = burnWorld();
-    mt_srand(20261224);
-    $pick = fn (array $from) => $from[mt_rand(0, count($from) - 1)];
+    // A generator of its own: mt_rand() is shared by the whole process, so any other call would change the steps.
+    $random = new Randomizer(new Mt19937(20261224));
+    $pick = fn (array $from) => $from[$random->getInt(0, count($from) - 1)];
     $tasks = array_map(fn () => Fx::task($world['tenant'], $world['project'], ['sprint_id' => $pick([null, $world['sprint'], $world['next']]), 'status' => $pick(Task::STATUSES)]), range(1, 8));
     burnDo($world, 'start');
 
