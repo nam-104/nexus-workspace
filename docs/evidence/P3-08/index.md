@@ -1,6 +1,6 @@
 # Bằng chứng P3-08 · File đính kèm
 
-Trạng thái: **Đang làm.** Đã đạt trên máy local; chờ CI `main`. Nhánh `feature/p3-08-attachments` (từ `main` ở `85136b9` sau khi rebase). Mỗi bước một commit: 8.1 `7856695` (bảng, quyền), 8.2 `b506c58` (tải lên, liệt kê), 8.3 `34e0ed5` (link tải, xoá, dọn file); bước 8.4 (log, ca tấn công, dữ liệu mẫu, tài liệu, bằng chứng) là commit cuối.
+Trạng thái: **Xong.** Đạt trên máy local và CI `main`. Nhánh `feature/p3-08-attachments` (từ `main` ở `85136b9` sau khi rebase). Mỗi bước một commit: 8.1 `7856695` (bảng, quyền), 8.2 `b506c58` (tải lên, liệt kê), 8.3 `34e0ed5` (link tải, xoá, dọn file); bước 8.4 (log, ca tấn công, dữ liệu mẫu, tài liệu, bằng chứng) là commit cuối.
 
 ## Làm gì
 
@@ -77,3 +77,5 @@ Trạng thái: **Đang làm.** Đã đạt trên máy local; chờ CI `main`. Nh
 | 8.4 | 6 | 6 | ghi log, người tải lên, bộ giới hạn gặp token |
 
 **Kết quả (25/12/2026, máy local):** kiểm chéo, tấn công, hợp đồng và lưu trữ 469; `tests/Schema` 502; kiến trúc và Unit 503; test file, activity, dữ liệu mẫu và các phần bị ảnh hưởng 398; tất cả đều qua, `composer lint` sạch. Pest đầy đủ để CI chạy.
+
+**CI `main` (28/12/2026):** [run 52256065949](https://github.com/nam-104/nexus-workspace/actions/runs/52256065949) trên `686c088` xanh: Pest 3388 (39.119 assertion), e2e với backend thật (luồng) 167. Các job frontend được bỏ qua vì P3-08 không đụng `frontend/`. Hai lượt trước đỏ không do P3-08: `SprintBurndownTest` (P3-05) dùng chung bộ sinh số ngẫu nhiên với cả tiến trình, sửa ở `cf3ca89`; `composer audit` báo `nesbot/carbon` 3.16.0, nâng lên 3.17.0 ở `686c088`.
