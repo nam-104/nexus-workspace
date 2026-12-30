@@ -1,6 +1,6 @@
 # Bằng chứng P3-10 · Thông báo
 
-Trạng thái: **chờ CI.** Đạt trên máy local. Nhánh `feature/p3-10-notifications` (từ `main` ở `885afac`). Mỗi bước một commit: 10.1 `26440fb` (bảng, giới hạn nhắc tên), 10.2 `fd1f391` (giao task, nhắc tên, realtime), 10.3 `4aa67f9` (API), 10.4 `7f04ce5` (email gom nhóm, nhắc đến hạn), 10.5 (worker thật, tấn công, bằng chứng). Chỉ backend; giao diện ở P3-14.
+Trạng thái: **Xong.** Đạt trên máy local và CI `main`. Nhánh `feature/p3-10-notifications` (từ `main` ở `885afac`). Mỗi bước một commit: 10.1 `26440fb` (bảng, giới hạn nhắc tên), 10.2 `fd1f391` (giao task, nhắc tên, realtime), 10.3 `4aa67f9` (API), 10.4 `7f04ce5` (email gom nhóm, nhắc đến hạn), 10.5 `d20df83` (worker thật, tấn công, bằng chứng). Chỉ backend; giao diện ở P3-14.
 
 ## Làm gì
 
@@ -161,4 +161,6 @@ Email đã gửi đi thì không sửa được, nên các đường dẫn này 
 
 - Lượt cuối: thông báo, queue và kiến trúc 249 test xanh; `composer lint` sạch.
 - Chạy ở bước 10.4, từ đó code trong `app/` không đổi: 1.844 test liên quan (task, sprint, bình luận, activity, realtime, tấn công, chéo tenant, RBAC, hợp đồng API, Unit, kiến trúc) xanh.
-- **Chưa chạy:** Pest đầy đủ và phần lớn `tests/Schema` sau 10.1 (để CI); Infection cho phần mới (để P3-15).
+- **Chưa chạy:** Infection cho phần mới (để P3-15).
+
+**CI `main` (30/12/2026):** [run 52701859451](https://github.com/nam-104/nexus-workspace/actions/runs/52701859451) trên `d20df83` xanh: Pest 3675 (41.075 assertion), độ phủ 97,7%, e2e với backend thật (luồng) 167. Các job frontend được bỏ qua vì P3-10 không đụng `frontend/`.
