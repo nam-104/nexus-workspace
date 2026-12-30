@@ -76,6 +76,16 @@ interface WorkPlaces
     public function peopleAt(WorkPlace $place, array $userIds): array;
 
     /**
+     * The users who follow any of the tasks named, all of one project and deleted ones too: who made it and who has it. Only
+     * those who see it (task.view) as things are now; nobody when the project is deleted. For a job, where there is no caller.
+     *
+     * @param  list<string>  $taskIds
+     * @param  list<string>  $alsoUserIds  more who follow them, such as who had them before, under the same condition
+     * @return list<string>
+     */
+    public function followersOf(string $projectId, array $taskIds, array $alsoUserIds = []): array;
+
+    /**
      * Holds the place as it is until the end of the caller's transaction: archiving or deleting the project, deleting the
      * task and changing the people of the project wait. Call it before locking a row of one's own.
      *

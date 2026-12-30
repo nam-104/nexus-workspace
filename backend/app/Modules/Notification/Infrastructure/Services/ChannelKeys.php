@@ -14,7 +14,7 @@ final class ChannelKeys
     /** The key as it is now, made when the tenant has none yet. */
     public function current(): string
     {
-        return $this->read() ?? $this->make();
+        return $this->existing() ?? $this->make();
     }
 
     /**
@@ -35,7 +35,8 @@ final class ChannelKeys
         return $left;
     }
 
-    private function read(): ?string
+    /** The key as it is now, or null when nobody in the tenant has asked for a channel yet. */
+    public function existing(): ?string
     {
         $key = ChannelKey::query()->value('channel_key');
 

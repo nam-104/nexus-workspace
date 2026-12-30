@@ -11,12 +11,15 @@ use App\Modules\Project\Infrastructure\Persistence\Models\Project;
 use App\Modules\Project\Infrastructure\Persistence\Models\ProjectMember;
 use App\Modules\Project\Infrastructure\Persistence\Models\Task;
 use App\Modules\Project\Infrastructure\Persistence\Models\WorkspaceMember;
+use App\Shared\Contracts\DataScope;
 use App\Shared\Contracts\DataScopeFilter;
+use App\Shared\Contracts\PermissionChecker;
 use App\Shared\Contracts\ScopeColumns;
 use App\Shared\Exceptions\BusinessException;
 use Illuminate\Database\Eloquent\Builder as EloquentBuilder;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Database\Query\Builder as QueryBuilder;
+use Illuminate\Database\Query\JoinClause;
 use Illuminate\Http\Request;
 
 /**
@@ -31,6 +34,7 @@ final class CheckedWorkPlaces implements WorkPlaces
         private readonly ProjectRoster $roster,
         private readonly WorkspaceRoster $workspaces,
         private readonly DataScopeFilter $scope,
+        private readonly PermissionChecker $permissions,
     ) {}
 
     public function task(Request $request, string $taskId): WorkPlace
@@ -104,6 +108,26 @@ final class CheckedWorkPlaces implements WorkPlaces
         }
 
         return $found;
+    }
+
+    public function followersOf(string $projectId, array $taskIds, array $alsoUserIds = []): array
+    {
+        if (Project::query()->whereKey($projectId)->doesntExist()) {
+            return [];
+        }
+        $tasks = Task::withTrashed()
+            ->leftJoin('tenant_users', fn (JoinClause $join) => $join->on('tenant_users.id', '=', 'tasks.assignee_tenant_user_id')->on('tenant_users.tenant_id', '=', 'tasks.tenant_id'))
+            ->where('tasks.project_id', $projectId)->whereIn('tasks.id', $taskIds)
+            ->distinct()->toBase()->get(['tasks.created_by', 'tenant_users.user_id']);
+        $users = array_values(array_unique(array_filter([...$tasks->pluck('created_by'), ...$tasks->pluck('user_id'), ...$alsoUserIds], is_string(...))));
+        $there = $this->peopleAt(new WorkPlace($projectId), $users);
+
+        // Whoever made or has a task sees it by any scope of task.view, once they are in the project; by TENANT also outside it.
+        return array_values(array_filter($users, function (string $user) use ($there): bool {
+            $scope = $this->permissions->scope($user, 'task.view');
+
+            return $scope === DataScope::Tenant || ($scope !== null && isset($there[$user]));
+        }));
     }
 
     public function hold(WorkPlace $place): void

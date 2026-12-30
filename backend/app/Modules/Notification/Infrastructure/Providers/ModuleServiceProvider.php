@@ -2,7 +2,11 @@
 
 namespace App\Modules\Notification\Infrastructure\Providers;
 
+use App\Modules\Notification\Application\Activities\AnnounceActivity;
 use App\Modules\Notification\Infrastructure\Services\ChannelMoves;
+use App\Modules\Project\Events\ProjectActivityRecorded;
+use App\Modules\Work\Events\AttachmentActivityRecorded;
+use App\Modules\Work\Events\CommentActivityRecorded;
 use App\Shared\Contracts\RealtimeAccess;
 use App\Shared\Http\Middleware\RequireHumanUser;
 use Illuminate\Cache\RateLimiting\Limit;
@@ -46,6 +50,10 @@ class ModuleServiceProvider extends ServiceProvider
                 $this->app->make(ChannelMoves::class)->forget();
             }
         });
+
+        Event::listen(ProjectActivityRecorded::class, [AnnounceActivity::class, 'ofProject']);
+        Event::listen(CommentActivityRecorded::class, [AnnounceActivity::class, 'ofComment']);
+        Event::listen(AttachmentActivityRecorded::class, [AnnounceActivity::class, 'ofAttachment']);
 
         // Runs before the route refuses a token of an integration, whose caller is no person and has no id to count by.
         RateLimiter::for('realtime-subscriptions', fn (Request $request) => Limit::perMinute((int) config('realtime.subscriptions_per_minute'))
