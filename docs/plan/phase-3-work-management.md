@@ -1,4 +1,4 @@
-# Phase 3 - Work Management, MVP (15 task)
+# Phase 3 - Work Management, MVP (16 task)
 
 Mục tiêu: workspace, project, task, Kanban, sprint, thảo luận, activity log, file đính kèm, realtime, thông báo; mở khoá scope `PARTICIPANT`. Đây là mốc MVP. Điều kiện bắt đầu: đã qua Gate Phase 2. Quy tắc chung: [00-nguyen-tac-va-kiem-thu.md](00-nguyen-tac-va-kiem-thu.md).
 
@@ -16,8 +16,9 @@ Mục tiêu: workspace, project, task, Kanban, sprint, thảo luận, activity l
 | P3-08 | File đính kèm | P3-03 | Xong | [bằng chứng](../evidence/P3-08/index.md) (vào `main` 28/12/2026, CI run 52256065949 xanh) |
 | P3-09 | Realtime (WebSocket) theo tenant | P3-04, P3-06 | Xong | [bằng chứng](../evidence/P3-09/index.md) (vào `main` 30/12/2026, CI run 52673034782 xanh) |
 | P3-10 | Thông báo | P3-06, P3-09 | Xong | [bằng chứng](../evidence/P3-10/index.md) (vào `main` 30/12/2026, CI run 52701859451 xanh) |
-| P3-11 | Giao diện workspace và project | P3-01, P3-02 | Đang làm | |
-| P3-12 | Giao diện Kanban | P3-04, P3-05 | Chưa làm | |
+| P3-11 | Giao diện workspace và project | P3-01, P3-02 | Xong | [bằng chứng](../evidence/P3-11/index.md) (vào `main` 30/12/2026, CI run 52723190723 xanh) |
+| P3-12 | Giao diện danh sách công việc, Kanban và Sprint | P3-04, P3-05 | Chưa làm | |
+| P3-16 | Nhập công việc từ Excel (làm ngay sau P3-12) | P3-12 | Chưa làm | |
 | P3-13 | Giao diện chi tiết task, thảo luận, activity, file | P3-06, P3-07, P3-08 | Chưa làm | |
 | P3-14 | Giao diện realtime và thông báo | P3-09, P3-10 | Chưa làm | |
 | P3-15 | Gate Phase 3 (MVP) | tất cả | Chưa làm | |
@@ -104,20 +105,53 @@ Mục tiêu: workspace, project, task, Kanban, sprint, thảo luận, activity l
 - **Xong khi:** test idempotent cho job thông báo xanh.
 - **Tình trạng (30/12/2026):** 10.1 xong (bảng `notifications`, `notification_preferences`; tối đa 20 người nhắc trong một bình luận). 10.2 xong (thông báo khi giao task và nhắc tên, ghi trong transaction của thao tác; realtime sau commit). 10.3 xong (API danh sách, số chưa đọc, đánh dấu đã đọc, cài đặt; lọc quyền trong truy vấn). 10.4 xong (email gom nhóm sau 10 phút, đánh dấu trước rồi mới gửi, kiểm lại quyền và cài đặt lúc gửi; lệnh `notifications:remind-due-tasks`). Link trong email là `/projects/{id}/tasks/{id}?tenant={id}` và `/projects/{id}?tenant={id}`: P3-11, P3-13, P3-14 phải mở được. 10.5 xong (nhiều tenant, worker và máy chủ thư thật, ca tấn công). CI `main` (run 52701859451: Pest 3675, e2e với backend thật 167) xanh. Kết quả, giới hạn và điều task sau cần biết ở [bằng chứng](../evidence/P3-10/index.md).
 
-### P3-11 · Giao diện workspace và project — `Đang làm`
+### P3-11 · Giao diện workspace và project — `Xong`
 - **Phụ thuộc:** P3-01, P3-02.
 - **Việc làm:** danh sách và chi tiết workspace, thành viên workspace, danh sách project (lọc, trạng thái), tạo/sửa project, lưu trữ.
 - **Kiểm tra task:** ảnh đủ trạng thái (rỗng, nhiều project, lỗi, 403) ở 4 khung; E2E tạo workspace và project, mời thành viên; axe.
 - **Kiểm tra chéo:** khớp API P3-01/P3-02; hiển thị đúng theo scope `PARTICIPANT`; khung app P1-13.
 - **Xong khi:** `docs/evidence/P3-11/`.
-- **Tình trạng (30/12/2026):** 11.1 xong (backend cho giao diện: `abilities` trên không gian dự án và dự án theo đúng luật của endpoint; `full_name` của thành viên, không có email; `filter[q]` theo mã và tên; `filter[archived]`; `GET /project-workspaces/{id}/member-candidates` chỉ trả id và họ tên, tìm theo tên, dùng quyền `project_workspace.manage_members`). 11.2 xong (`?tenant=` xử lý một chỗ ở router guard: chuyển workspace trước khi tải dữ liệu, giữ qua đăng nhập, xoá khỏi URL; không vào được thì trang 403 có lời giải thích riêng; route và nhóm menu "Dự án", trang tạm; link task chuyển về trang dự án tới P3-13). 11.3 xong (màn không gian dự án: danh sách, tạo, sửa, xoá, trang chi tiết với tab dự án và thành viên; thêm người, đổi vai trò, đưa ra, tự rời; tìm, sắp xếp, trang và tab trên URL; lời giải thích cho từng mã lỗi). 11.4 xong (`GET /projects/{id}/member-candidates`; màn dự án: danh sách có lọc theo không gian và trạng thái, tạo, sửa, đổi trạng thái, lưu trữ, khôi phục, xoá, thành viên; component thành viên dùng chung với không gian). 11.5 xong trên máy local (E2E với backend thật gồm bốn ca `?tenant=`, axe, ảnh 375/768/1280/1920). Còn CI. Kết quả: `docs/evidence/P3-11/index.md`.
+- **Tình trạng (30/12/2026):** 11.1 xong (backend cho giao diện: `abilities` trên không gian dự án và dự án theo đúng luật của endpoint; `full_name` của thành viên, không có email; `filter[q]` theo mã và tên; `filter[archived]`; `GET /project-workspaces/{id}/member-candidates` chỉ trả id và họ tên, tìm theo tên, dùng quyền `project_workspace.manage_members`). 11.2 xong (`?tenant=` xử lý một chỗ ở router guard: chuyển workspace trước khi tải dữ liệu, giữ qua đăng nhập, xoá khỏi URL; không vào được thì trang 403 có lời giải thích riêng; route và nhóm menu "Dự án", trang tạm; link task chuyển về trang dự án tới P3-13). 11.3 xong (màn không gian dự án: danh sách, tạo, sửa, xoá, trang chi tiết với tab dự án và thành viên; thêm người, đổi vai trò, đưa ra, tự rời; tìm, sắp xếp, trang và tab trên URL; lời giải thích cho từng mã lỗi). 11.4 xong (`GET /projects/{id}/member-candidates`; màn dự án: danh sách có lọc theo không gian và trạng thái, tạo, sửa, đổi trạng thái, lưu trữ, khôi phục, xoá, thành viên; component thành viên dùng chung với không gian). 11.5 xong (E2E với backend thật gồm bốn ca `?tenant=`, axe, ảnh 375/768/1280/1920). CI `main` xanh (Pest 3710 ở run 52719104313; phần còn lại, gồm e2e với backend thật 187, ở run 52723190723). Kết quả và giới hạn ở [bằng chứng](../evidence/P3-11/index.md).
 
-### P3-12 · Giao diện Kanban — `Chưa làm`
+### P3-12 · Giao diện danh sách công việc, Kanban và Sprint — `Chưa làm`
 - **Phụ thuộc:** P3-04, P3-05.
-- **Việc làm:** bảng Kanban kéo thả (chuột, cảm ứng, bàn phím), cột tuỳ chỉnh, bộ lọc, chọn sprint, thẻ task gọn.
-- **Kiểm tra task:** E2E kéo thả giữa cột và trong cột, **chụp ảnh từng bước** (trước, đang kéo, sau); cảm ứng ở 375px; kéo bằng bàn phím; thất bại khi mạng lỗi thì thẻ quay về chỗ cũ và có thông báo; nhiều task (200+) vẫn mượt; ảnh ở 4 khung.
-- **Kiểm tra chéo:** thứ tự sau kéo khớp dữ liệu API (P3-04); hai trình duyệt cùng kéo (P3-09) không làm lệch thứ tự; quyền chỉ xem thì không kéo được.
+- **Việc làm:** trang dự án có bốn tab **Danh sách, Bảng, Sprint, Thành viên**, mở dự án thì vào **Danh sách**; danh sách công việc dạng bảng (tìm, lọc, sắp xếp, phân trang); bảng Kanban kéo thả (chuột, cảm ứng, bàn phím), cột tuỳ chỉnh, thẻ task gọn; lập, chạy, đóng sprint và burndown.
+- **Luật giao diện:**
+  - Danh sách và Bảng dùng chung bộ lọc (tìm, sprint, trạng thái, người làm, ưu tiên), đổi tab không mất bộ lọc. Bộ lọc, sắp xếp và trang nằm trên URL.
+  - Danh sách tái dùng `BaseTable`, `BasePagination`, `BaseStatus`. Các cột: mã, công việc, trạng thái, ưu tiên, người làm, hạn, sprint.
+  - Tạo nhanh task chỉ nhập tiêu đề; task vào cuối cột `TODO` đầu tiên (luật P3-04), đang xem một sprint thì vào sprint đó.
+  - Bấm vào task chưa mở gì cho tới P3-13. Menu của thẻ và của dòng có "Chuyển tới cột" và "Đổi sprint", cũng là cách thay cho kéo thả.
+  - Bảng lúc đầu hiện sprint đang chạy nếu có, không thì mọi task.
+  - Người khác kéo thì bảng chưa tự đổi (P3-14).
+- **Kỹ thuật:** `GET /projects/{id}/board` trả các cột, tổng số thẻ và 50 thẻ đầu mỗi cột (không kèm mô tả), cuộn thì tải thêm. Kéo thả bằng `@dnd-kit/vue` (MIT), ghim đúng phiên bản và bọc trong một component; thử chuột, cảm ứng, bàn phím và 200+ thẻ trước, không đạt thì báo user trước khi đổi. Burndown tự vẽ bằng SVG, kèm bảng số cho trình đọc màn hình.
+- **Các bước:**
+
+| Bước | Việc |
+| :-: | :--- |
+| 12.1 | Backend: API đọc bảng; `abilities` và tên người làm trên task, dùng cho cả danh sách và thẻ, không N+1 |
+| 12.2 | Khung tab, bộ lọc chung trên URL, tab Danh sách, tạo nhanh task |
+| 12.3 | Tab Bảng: xem, tải thêm, kéo thả, hoàn tác khi lỗi, quản lý cột |
+| 12.4 | Tab Sprint và burndown |
+| 12.5 | E2E với backend thật, đo 200+ thẻ, axe, ảnh 4 khung và từng bước kéo, bằng chứng |
+
+- **Kiểm tra task:** danh sách lọc, sắp xếp, đổi trang đúng và giữ sau khi tải lại trang; E2E kéo thả giữa cột và trong cột, **chụp ảnh từng bước** (trước, đang kéo, sau); cảm ứng ở 375px; kéo bằng bàn phím; thất bại khi mạng lỗi thì thẻ quay về chỗ cũ và có thông báo; nhiều task (200+) vẫn mượt; ảnh ở 4 khung.
+- **Kiểm tra chéo:** thứ tự sau kéo khớp dữ liệu API (P3-04); đổi trạng thái ở một tab thì tab kia đúng theo; hai trình duyệt cùng kéo (P3-09) không làm lệch thứ tự; quyền chỉ xem và dự án đã lưu trữ thì không kéo, không sửa được; link có sẵn tới tab Thành viên vẫn mở đúng.
 - **Xong khi:** `docs/evidence/P3-12/` kèm ảnh các bước kéo thả.
+
+### P3-16 · Nhập công việc từ Excel — `Chưa làm`
+Làm ngay sau P3-12, trước P3-13; đánh số 16 để không đổi số các task đã được nhắc tới. User duyệt phạm vi và bố cục ngày 30/12/2026.
+- **Phụ thuộc:** P3-12 (tab Danh sách); tái dùng hạ tầng nhập nhân viên (P2-08).
+- **Việc làm:** nút "Nhập từ Excel" ở tab Danh sách, ba bước: tải file mẫu `.xlsx`, tải file lên để **xem trước** (chưa ghi gì), xác nhận rồi mới tạo.
+- **Luật đã chốt:**
+  - Tám cột: tiêu đề (bắt buộc), mô tả, ưu tiên, người làm, hạn, sprint, nhãn, công việc cha.
+  - Chỉ tạo mới, không sửa task đã có. **Có một dòng lỗi thì không tạo task nào.** Lỗi báo theo dòng, cột và lý do.
+  - Cột người làm điền **email**, chỉ đối chiếu trong thành viên đang hoạt động của chính dự án đó.
+  - Email không tồn tại, thuộc tenant khác, hoặc có trong workspace nhưng chưa ở dự án đều nhận **cùng một lỗi** "Người này chưa ở trong dự án", để bước xem trước không dùng để dò email được. Mã lỗi và nội dung trả về cũng phải giống hệt nhau.
+  - Kiểm lại toàn bộ dữ liệu và quyền lúc ghi, không tin kết quả xem trước.
+- **Chốt khi lập kế hoạch chi tiết:** thư viện đọc và ghi `.xlsx` (miễn phí, kiểm giấy phép trước); giới hạn số dòng và dung lượng; cách ghi nhiều nhãn; nhãn hoặc sprint chưa có thì báo lỗi hay tạo mới; công việc cha có được là một dòng khác trong file không; có gửi thông báo giao task cho từng dòng không.
+- **Kiểm tra task:** từng loại lỗi dòng; file lớn chạm giới hạn; file hỏng, sai loại, zip nén quá mức, XML có thực thể ngoài, ô công thức; bấm xác nhận hai lần không tạo trùng; hai người nhập cùng lúc không trùng mã task.
+- **Kiểm tra chéo:** `tenant`, `rls`, `scope`; dò email bằng bước xem trước phải thất bại; dự án đã lưu trữ và người không có `task.create` bị từ chối; sinh đúng activity (P3-07); ảnh 4 khung, axe, E2E với backend thật.
+- **Xong khi:** `docs/evidence/P3-16/`.
 
 ### P3-13 · Giao diện chi tiết task, thảo luận, activity, file — `Chưa làm`
 - **Phụ thuộc:** P3-06, P3-07, P3-08.

@@ -1,6 +1,6 @@
 # Bằng chứng P3-11 · Giao diện không gian dự án và dự án
 
-Trạng thái: **Đang làm.** Đạt trên máy local; chưa chạy CI. Nhánh `feature/p3-11-project-ui` (từ `main` ở `14965e9`). Mỗi bước một commit: 11.1 `0b33ac2` (backend cho giao diện), 11.2 `43fe06a` (`?tenant=`, route, menu), 11.3 `b482603` (không gian dự án), 11.4 `cef84fe` (dự án), 11.5 (e2e thật, axe, ảnh, bằng chứng). Trước 11.5 có một commit riêng cho `BasePagination`.
+Trạng thái: **Xong.** Đạt trên máy local và CI `main`. Nhánh `feature/p3-11-project-ui` (từ `main` ở `14965e9`). Mỗi bước một commit: 11.1 `0b33ac2` (backend cho giao diện), 11.2 `43fe06a` (`?tenant=`, route, menu), 11.3 `b482603` (không gian dự án), 11.4 `cef84fe` (dự án), 11.5 (e2e thật, axe, ảnh, bằng chứng). Trước 11.5 có một commit riêng cho `BasePagination`.
 
 ## Làm gì
 
@@ -66,7 +66,7 @@ Các luồng: tạo không gian, trùng mã, thêm người, đổi vai trò, đ
   - [x] Đủ trạng thái đang tải, trống, lỗi, 403, 404; sáng và tối; 4 khung; icon Lucide.
   - [x] Ẩn hiện theo `abilities`; người không ở trong dự án gọi thẳng vẫn bị backend từ chối.
   - [ ] Chưa đi hết màn bằng bàn phím trong e2e; mới có component chung và axe.
-  - [ ] Bộ Playwright giả lập, và e2e thật của các task trước, chưa chạy lại sau thay đổi menu và `BaseTable`: để CI.
+  - [x] Bộ Playwright giả lập, và e2e thật của các task trước, chạy lại sau thay đổi menu và `BaseTable`: xanh trên CI (mục CI ở cuối).
 
 ## Giới hạn đã biết
 
@@ -85,3 +85,12 @@ Các luồng: tạo không gian, trùng mã, thêm người, đổi vai trò, đ
 
 1. `scripts\dev-up.ps1`; trong `backend/`: `PASSWORD_RESET_PER_IP=1000 PASSWORD_RESET_PER_ACCOUNT=1000 LOGIN_THROTTLE_PER_IP=1000 INVITATION_PUBLIC_PER_IP=1000 INVITATION_SEND_PER_MINUTE=1000 php artisan serve --host=127.0.0.1 --port=8000`.
 2. Trong `frontend/`, với `E2E_USER_PASSWORD` tự đặt: `npx playwright test -c playwright.real.config.ts --no-deps --project=setup`, rồi `--project=<flows-desktop|flows-mobile> real.p3-11.spec`, và `--project=<desktop|mobile|tablet|wide> screens-p3-11`.
+
+## CI
+
+**CI `main` (30/12/2026), hai lượt:**
+
+- [run 52719104313](https://github.com/nam-104/nexus-workspace/actions/runs/52719104313) trên `0ab0306`: Backend xanh (Pest 3710, 41.388 assertion, độ phủ 97,7%), nhưng e2e luồng đỏ 2 ca trên 187, cả hai ở khổ điện thoại.
+- [run 52723190723](https://github.com/nam-104/nexus-workspace/actions/runs/52723190723) trên `322d104`: xanh. Vitest 1541, Playwright giả lập 842, e2e với backend thật 187 (luồng), 543 (màn hình 1280 và 375), 161 (màn hình 768 và 1920). Backend được bỏ qua vì chỉ đổi một file test của frontend.
+
+**Hai ca đỏ:** phân trang mới (`5eab28e`) thấp hơn một dòng, nên ở màn Thành viên trên điện thoại, thông báo lỗi nằm đè lên nút "Liên kết nhân viên" mà `p2-11.spec.ts` bấm ngay sau đó; chuột của test nằm trên thông báo nên nó không tự tắt. Ca thứ hai (`p3-11.spec.ts`, tài khoản kế toán) đỏ theo vì ca đầu dừng giữa chừng, để lại tài khoản bị khoá. Đối chứng ở máy: phân trang mới đỏ, phân trang cũ xanh. Sửa ở test (`322d104`): đóng thông báo trước khi bấm tiếp. Với người dùng, thông báo lỗi có thể che nút tối đa 8 giây, hoặc tới khi họ đóng nó.
