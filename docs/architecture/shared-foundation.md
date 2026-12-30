@@ -104,7 +104,7 @@ Danh sách dưới đây là **bản đồ**, không phải checklist phải xon
 | `Infrastructure/Http` | Client gọi API ngoài có timeout, retry, ánh xạ lỗi | P5-05 |
 | `Data/ValueObjects` `Money` | Số tiền theo đơn vị nhỏ nhất kèm tiền tệ | P5-01 |
 | Import/Export | Dịch vụ import/export nền chung | Không làm: import chạy bằng job riêng của HRM (`ImportEmployees`), export đồng bộ; hạ tầng dùng chung chỉ là `Support/Csv` ở trên |
-| Notification dispatcher | Điều phối thông báo | P3-10 |
+| Notification dispatcher | Điều phối thông báo | Không làm: module Notification nghe sự kiện của Project và Work (`NotifyPeople`, P3-10) |
 
 Không viết sẵn: `Clock` (đủ dùng `Carbon::setTestNow` cho đồng hồ giả), `TransactionManager` (dùng `DB::transaction` ở UseCase; chỉ thêm wrapper khi có nhu cầu như xử lý `afterCommit` đồng nhất), `MailService` (dùng Mail và queue của Laravel), cho đến khi có nơi dùng thật.
 

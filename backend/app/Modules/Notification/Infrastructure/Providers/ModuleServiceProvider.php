@@ -3,6 +3,7 @@
 namespace App\Modules\Notification\Infrastructure\Providers;
 
 use App\Modules\Notification\Application\Activities\AnnounceActivity;
+use App\Modules\Notification\Application\Notifications\NotifyPeople;
 use App\Modules\Notification\Infrastructure\Services\ChannelMoves;
 use App\Modules\Project\Events\ProjectActivityRecorded;
 use App\Modules\Work\Events\AttachmentActivityRecorded;
@@ -23,7 +24,7 @@ use RuntimeException;
 use Throwable;
 
 /**
- * Realtime channels, and later the notifications (P3-10).
+ * Realtime channels, and the notifications people get.
  * Loaded automatically by App\Providers\ModulesServiceProvider.
  */
 class ModuleServiceProvider extends ServiceProvider
@@ -54,6 +55,9 @@ class ModuleServiceProvider extends ServiceProvider
         Event::listen(ProjectActivityRecorded::class, [AnnounceActivity::class, 'ofProject']);
         Event::listen(CommentActivityRecorded::class, [AnnounceActivity::class, 'ofComment']);
         Event::listen(AttachmentActivityRecorded::class, [AnnounceActivity::class, 'ofAttachment']);
+
+        Event::listen(ProjectActivityRecorded::class, [NotifyPeople::class, 'ofProject']);
+        Event::listen(CommentActivityRecorded::class, [NotifyPeople::class, 'ofComment']);
 
         // Runs before the route refuses a token of an integration, whose caller is no person and has no id to count by.
         RateLimiter::for('realtime-subscriptions', fn (Request $request) => Limit::perMinute((int) config('realtime.subscriptions_per_minute'))

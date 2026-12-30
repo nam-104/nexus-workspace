@@ -110,6 +110,22 @@ final class CheckedWorkPlaces implements WorkPlaces
         return $found;
     }
 
+    public function viewersAt(WorkPlace $place, array $userIds): array
+    {
+        $people = $this->peopleAt($place, $userIds);
+        if ($people === []) {
+            return [];
+        }
+        $task = $place->taskId === null ? null : Task::query()->findOrFail($place->taskId);
+
+        // These people are what PARTICIPANT reaches; OWN reaches the tasks they made or have, and no project.
+        return array_filter($people, fn (string $membership, string $user): bool => match ($this->permissions->scope($user, $task === null ? 'project.view' : 'task.view')) {
+            DataScope::Tenant, DataScope::Participant => true,
+            DataScope::Own => $task !== null && ($task->created_by === $user || $task->assignee_tenant_user_id === $membership),
+            default => false,
+        }, ARRAY_FILTER_USE_BOTH);
+    }
+
     public function followersOf(string $projectId, array $taskIds, array $alsoUserIds = []): array
     {
         if (Project::query()->whereKey($projectId)->doesntExist()) {

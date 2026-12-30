@@ -76,6 +76,15 @@ interface WorkPlaces
     public function peopleAt(WorkPlace $place, array $userIds): array;
 
     /**
+     * Those of peopleAt who see the place as things are now (task.view, or project.view for a project). For telling people
+     * about it, where they are not the caller.
+     *
+     * @param  list<string>  $userIds
+     * @return array<string, string> user id => tenant membership id
+     */
+    public function viewersAt(WorkPlace $place, array $userIds): array;
+
+    /**
      * The users who follow any of the tasks named, all of one project and deleted ones too: who made it and who has it. Only
      * those who see it (task.view) as things are now; nobody when the project is deleted. For a job, where there is no caller.
      *

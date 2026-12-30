@@ -17,6 +17,7 @@ final readonly class CommentActivityRecorded
      * @param  string|null  $actorId  the user who did it, null when it was not a person
      * @param  array<string, mixed>  $old
      * @param  array<string, mixed>  $new
+     * @param  list<string>  $mentioned  the users it mentions now and did not before
      */
     public function __construct(
         public string $action,
@@ -26,5 +27,6 @@ final readonly class CommentActivityRecorded
         public ?string $actorId,
         public array $old = [],
         public array $new = [],
+        public array $mentioned = [],
     ) {}
 }

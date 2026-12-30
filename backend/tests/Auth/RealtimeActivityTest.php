@@ -126,18 +126,18 @@ it('tells about a task who sees every task and who follows it, in ids only', fun
     expect(array_keys($on['all']['channels']))->toContain('project.tasks')->and(array_keys($on['holder']['channels']))->not->toContain('project.tasks');
 
     // Exactly this, for whom; everybody else hears nothing.
-    $heard = function (string $event, array $followers, string $task, array $more = []) use ($on, $p): void {
+    $heard = function (string $event, array $followers, string $task, array $more = [], ?string $notified = null) use ($on, $p): void {
         $data = ['project_id' => $p, 'task_id' => $task, ...$more];
         $want = array_map(fn (): array => [], $on);
         $want['all'] = [['project.tasks', $event, $data]];
         foreach ($followers as $name) {
-            $want[$name] = [['user', $event, $data]];
+            $want[$name] = [...($name === $notified ? [['user', 'notification.created', []]] : []), ['user', $event, $data]];
         }
         expect(raHeard($on))->toBe($want, $event);
     };
 
     $new = (string) raDo($w, 'POST', 'tasks', ['project_id' => $p, 'title' => 'Bí mật', 'assignee_id' => $who['holder']['id']])->json('data.id');
-    $heard('task.created', ['holder'], $new);
+    $heard('task.created', ['holder'], $new, notified: 'holder');
     raDo($w, 'PATCH', "tasks/{$t}", ['title' => 'Bí mật', 'description' => 'Bí mật']);
     $heard('task.updated', ['maker', 'holder'], $t);
     raDo($w, 'PATCH', "tasks/{$t}", ['title' => 'Bí mật']);
@@ -160,7 +160,7 @@ it('tells about a task who sees every task and who follows it, in ids only', fun
 
     // Who had it hears that it went, and nothing after that.
     raDo($w, 'PATCH', "tasks/{$t}", ['assignee_id' => $who['other']['id']]);
-    $heard('task.updated', ['maker', 'holder', 'other'], $t);
+    $heard('task.updated', ['maker', 'holder', 'other'], $t, notified: 'other');
     raDo($w, 'PATCH', "tasks/{$t}", ['assignee_id' => null]);
     $heard('task.updated', ['maker', 'other'], $t);
     raDo($w, 'DELETE', "tasks/{$t}");
@@ -188,6 +188,21 @@ it('tells about the project everybody who sees it, in ids only', function () {
     $heard('comment.created', (string) raDo($w, 'POST', "projects/{$p}/comments", ['body' => 'Bí mật'])->json('data.id'));
     $heard('attachment.created', (string) Http::upload("/api/v1/projects/{$p}/attachments", $w['boss'], [], 'hello', 'bi-mat.txt')->assertCreated()->json('data.id'));
 })->group('auth', 'scope', 'realtime');
+
+it('tells who is mentioned that there is a notification, and nobody else, without saying of what', function () {
+    $w = raWorld();
+    ['p' => $p, 't' => $t, 'who' => $who] = $w;
+    $on = array_map(fn (array $person) => raListen($person['headers'], null), $who);
+    $notified = fn (): array => array_keys(array_filter(raHeard($on), fn (array $heard): bool => in_array(['user', 'notification.created', []], $heard, true)));
+
+    // "other" does not see the task.
+    raDo($w, 'POST', "tasks/{$t}/comments", ['body' => "Bí mật @{{$who['all']['id']}} @{{$who['holder']['id']}} @{{$who['other']['id']}}"]);
+    expect($notified())->toBe(['all', 'holder']);
+
+    Fx::notificationPreference($w['tenant'], $who['holder']['tu'], 'comment_mentioned', false, true);
+    raDo($w, 'POST', "projects/{$p}/comments", ['body' => "Bí mật @{{$who['holder']['id']}} @{{$who['other']['id']}}"]);
+    expect($notified())->toBe(['other']);
+})->group('auth', 'scope', 'sec', 'realtime');
 
 it('says that several tasks changed without saying which, and names a single one', function () {
     $w = raWorld();

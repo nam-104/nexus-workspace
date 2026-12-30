@@ -50,7 +50,7 @@ final class ManageComments
             $comment->forceFill(['created_by' => $writerId])->save();
             $people = Mentions::in($body);
             $this->mention($place, $comment, $people, count($people));
-            $this->record('comment.created', $comment);
+            $this->record('comment.created', $comment, mentioned: $people);
 
             return $comment->id;
         });
@@ -69,8 +69,9 @@ final class ManageComments
             $after = Mentions::in($body);
             $comment->forceFill(['body' => $body, 'edited_at' => now()])->save();
             $this->forget($comment, array_values(array_diff($before, $after)));
-            $this->mention($place, $comment, array_values(array_diff($after, $before)), count($after));
-            $this->record('comment.updated', $comment);
+            $added = array_values(array_diff($after, $before));
+            $this->mention($place, $comment, $added, count($after));
+            $this->record('comment.updated', $comment, mentioned: $added);
         });
 
         return $this->reader->read($comment->id);
@@ -133,14 +134,17 @@ final class ManageComments
             ?? throw new BusinessException('comment_parent_invalid', 'A reply needs a comment of the same task or project that is not a reply itself.', 422);
     }
 
-    /** @param  array<string, mixed>  $gone  what to keep of a comment that is deleted, besides where it was */
-    private function record(string $action, Comment $comment, array $gone = []): void
+    /**
+     * @param  array<string, mixed>  $gone  what to keep of a comment that is deleted, besides where it was
+     * @param  list<string>  $mentioned  the users it mentions now and did not before
+     */
+    private function record(string $action, Comment $comment, array $gone = [], array $mentioned = []): void
     {
         $place = ['project_id' => $comment->project_id, 'task_id' => $comment->task_id];
         $values = ['parent_id' => $comment->parent_comment_id, ...$gone];
         [$old, $new] = $gone === [] ? [[], $values] : [$values, []];
 
         $this->audit->record($action, 'comment', $comment->id, $old === [] ? [] : $place + $old, $new === [] ? [] : $place + $new);
-        event(new CommentActivityRecorded($action, $comment->project_id, $comment->task_id, $comment->id, RequireHumanUser::personId($this->request), $old, $new));
+        event(new CommentActivityRecorded($action, $comment->project_id, $comment->task_id, $comment->id, RequireHumanUser::personId($this->request), $old, $new, $mentioned));
     }
 }
