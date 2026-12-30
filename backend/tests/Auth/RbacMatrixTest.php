@@ -291,10 +291,10 @@ it('lets each kind of person through the routes of the project workspaces by the
 ])->group('auth', 'rbac', 'sec');
 
 /**
- * The twelve real routes of the projects (P3-02), each on a fresh project of a workspace the caller is a MEMBER of, the
+ * The thirteen real routes of the projects (P3-02, P3-11), each on a fresh project of a workspace the caller is a MEMBER of, the
  * caller its MANAGER and another person in it too: with PARTICIPANT scope only the permission decides. Restoring takes an
  * archived project. What each answer is, by hand, in the order: list, create, show, change, status, archive, restore,
- * delete, members, add, change role, remove.
+ * delete, members, add, change role, remove, candidates.
  */
 it('lets each kind of person through the routes of the projects by the permission each asks for', function (string $who, array $expected) {
     $tenant = matrixWorkspace();
@@ -345,15 +345,16 @@ it('lets each kind of person through the routes of the projects by the permissio
     $answers['change role'] = matrixCall($token, $tenant, 'PATCH', "{$uri}/{$p}/members/{$other}", ['role' => 'VIEWER'])->getStatusCode();
     [$p, $other] = $fresh();
     $answers['remove'] = matrixCall($token, $tenant, 'DELETE', "{$uri}/{$p}/members/{$other}")->getStatusCode();
+    $answers['candidates'] = matrixCall($token, $tenant, 'GET', $uri.'/'.$fresh()[0].'/member-candidates')->getStatusCode();
 
     expect(array_values($answers))->toBe($expected);
 })->with([
-    'owner' => ['owner', [200, 201, 200, 200, 200, 200, 200, 204, 200, 201, 200, 204]],
-    'admin' => ['admin', [200, 201, 200, 200, 200, 200, 200, 204, 200, 201, 200, 204]],
-    'member' => ['member', [200, 201, 200, 200, 200, 200, 200, 204, 200, 201, 200, 204]],
-    'view only' => ['view only', [200, 403, 200, 403, 403, 403, 403, 403, 200, 403, 403, 403]],
-    'create only' => ['create only', [403, 201, 403, 403, 403, 403, 403, 403, 403, 403, 403, 403]],
-    'no role' => ['no role', [403, 403, 403, 403, 403, 403, 403, 403, 403, 403, 403, 403]],
+    'owner' => ['owner', [200, 201, 200, 200, 200, 200, 200, 204, 200, 201, 200, 204, 200]],
+    'admin' => ['admin', [200, 201, 200, 200, 200, 200, 200, 204, 200, 201, 200, 204, 200]],
+    'member' => ['member', [200, 201, 200, 200, 200, 200, 200, 204, 200, 201, 200, 204, 200]],
+    'view only' => ['view only', [200, 403, 200, 403, 403, 403, 403, 403, 200, 403, 403, 403, 403]],
+    'create only' => ['create only', [403, 201, 403, 403, 403, 403, 403, 403, 403, 403, 403, 403, 403]],
+    'no role' => ['no role', [403, 403, 403, 403, 403, 403, 403, 403, 403, 403, 403, 403, 403]],
 ])->group('auth', 'rbac', 'sec');
 
 /**

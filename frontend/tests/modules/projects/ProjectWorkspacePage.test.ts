@@ -13,7 +13,7 @@ import { ALL, candidate, paged, project, workspace, workspaceMember } from '../.
 vi.mock('@/modules/projects/services/projectWorkspacesApi', () => ({
   projectWorkspacesApi: { get: vi.fn(), update: vi.fn(), remove: vi.fn(), members: vi.fn(), candidates: vi.fn(), addMember: vi.fn(), changeRole: vi.fn(), removeMember: vi.fn() },
 }))
-vi.mock('@/modules/projects/services/projectsApi', () => ({ projectsApi: { list: vi.fn() } }))
+vi.mock('@/modules/projects/services/projectsApi', () => ({ projectsApi: { list: vi.fn(), create: vi.fn() } }))
 
 const api = vi.mocked(projectWorkspacesApi)
 const projects = vi.mocked(projectsApi)
@@ -79,6 +79,21 @@ describe('ProjectWorkspacePage: the workspace', () => {
     expect((await open(PAGE, PARTICIPANT)).wrapper.text()).toContain('Chỉ hiện các dự án bạn được xem')
     unmountAll()
     expect((await open()).wrapper.text()).not.toContain('Chỉ hiện các dự án bạn được xem')
+  })
+
+  it('creates a project in this workspace and opens it, only when the API allows', async () => {
+    projects.create.mockResolvedValue(project({ id: 'p-new', name: 'Mới' }))
+    const { router } = await open()
+    await press(bodyButton('Tạo dự án'))
+    await typeInto(field('Tên'), 'Mới')
+    await typeInto(field('Mã'), 'NEW')
+    await press(dialogButton('Tạo dự án'))
+    expect(projects.create).toHaveBeenCalledWith({ workspace_id: 'w-mobile', code: 'NEW', name: 'Mới', description: null })
+    expect(router.currentRoute.value.fullPath).toBe('/projects/p-new')
+    unmountAll()
+    api.get.mockResolvedValue(workspace())
+    await open()
+    expect(bodyButton('Tạo dự án')).toBeUndefined()
   })
 
   it('has only the people without project.view, and asks for no project', async () => {

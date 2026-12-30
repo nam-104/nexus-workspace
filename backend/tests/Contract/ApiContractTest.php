@@ -1093,6 +1093,19 @@ it('answers the project endpoints as documented', function () {
     $outsider = (string) User::factory()->create()->id;
     Fx::membership($tenant, $outsider);
 
+    // GET /projects/{project}/member-candidates
+    $candidates = '/api/v1/projects/{project_id}/member-candidates';
+    $empty = Fx::project($tenant, $workspace, 'CAND', 'ACTIVE');
+    Fx::projectMember($tenant, $empty, $tenantUser($viewerUser), 'VIEWER');
+    $free = Http::send('GET', "{$base}/{$empty}/member-candidates", $writer);
+    expectDocumented('GET', $candidates, $free);
+    expect($free->json('data'))->not->toBeEmpty()
+        ->and(itemFields($free->json('data.0')))->toBe(OpenApiSpec::dataFields('GET', $candidates, 200));
+    expectDocumented('GET', $candidates, Http::send('GET', "{$base}/{$empty}/member-candidates", $anonymous));
+    expectDocumented('GET', $candidates, Http::send('GET', "{$base}/{$empty}/member-candidates", $viewer)); // VIEWER, not MANAGER
+    expectDocumented('GET', $candidates, Http::send('GET', "{$base}/{$missing}/member-candidates", $writer));
+    expectDocumented('GET', $candidates, Http::send('GET', "{$base}/{$empty}/member-candidates?filter[q]=".str_repeat('x', 101), $writer));
+
     // POST /projects
     $body = ['workspace_id' => $workspace, 'code' => 'MOB', 'name' => 'Mobile'];
     $created = Http::send('POST', $base, $writer, $body);

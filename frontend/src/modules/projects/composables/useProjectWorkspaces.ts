@@ -1,19 +1,45 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/vue-query'
 import { computed, toValue, type MaybeRefOrGetter } from 'vue'
+import { usePermission } from '@/composables/usePermission'
+import { forgetPlace, PLACE_KEYS, refreshPlaces } from '@/modules/projects/composables/usePlaceMembers'
 import { projectWorkspacesApi, type WorkspaceInput } from '@/modules/projects/services/projectWorkspacesApi'
-import type { WorkspaceRole } from '@/modules/projects/types'
+import type { ProjectWorkspace } from '@/modules/projects/types'
 
-// What the project workspace screens read and change, kept by Vue Query under ['project-workspaces', ...] (forgotten with the
-// tenant, see setupHttp).
-const WORKSPACES = 'project-workspaces'
-type Params = Record<string, string | number>
+// What the screens read and change of project workspaces, kept by Vue Query under ['project-workspaces', ...]. Their people
+// are in usePlaceMembers.
+const WORKSPACES = PLACE_KEYS.workspace
 
-export function useWorkspaceList(params: MaybeRefOrGetter<Params>) {
+export function useWorkspaceList(params: MaybeRefOrGetter<Record<string, string | number>>) {
   return useQuery({
     queryKey: computed(() => [WORKSPACES, 'list', toValue(params)]),
     queryFn: () => projectWorkspacesApi.list(toValue(params)),
     placeholderData: keepPreviousData,
   })
+}
+
+const PAGE = 100
+const MOST_PAGES = 10
+
+// Every workspace the person sees, by name, to choose one from and to name the workspace of a project (which carries only
+// its id). Past the first thousand the rest is left out. Not asked for without project_workspace.view: the list is then empty.
+export function useWorkspaceOptions() {
+  const permission = usePermission()
+  const query = useQuery({
+    queryKey: [WORKSPACES, 'options'],
+    enabled: computed(() => permission.can('project_workspace.view')),
+    queryFn: async () => {
+      const all: ProjectWorkspace[] = []
+      for (let page = 1; page <= MOST_PAGES; page++) {
+        const { data, meta } = await projectWorkspacesApi.list({ page, per_page: PAGE, sort: 'name' })
+        all.push(...data)
+        if (page * PAGE >= meta.total) break
+      }
+      return all
+    },
+  })
+  const workspaces = computed(() => query.data.value ?? [])
+  const names = computed(() => new Map(workspaces.value.map((workspace) => [workspace.id, workspace.name])))
+  return { workspaces, names, loaded: computed(() => query.data.value !== undefined) }
 }
 
 export function useWorkspace(id: MaybeRefOrGetter<string>) {
@@ -23,43 +49,16 @@ export function useWorkspace(id: MaybeRefOrGetter<string>) {
   })
 }
 
-export function useWorkspaceMembers(id: MaybeRefOrGetter<string>, params: MaybeRefOrGetter<Params>) {
-  return useQuery({
-    queryKey: computed(() => [WORKSPACES, 'members', toValue(id), toValue(params)]),
-    queryFn: () => projectWorkspacesApi.members(toValue(id), toValue(params)),
-    placeholderData: keepPreviousData,
-  })
-}
-
-// Under a key of its own: adding someone refreshes the members, while the list a person is picking from stays still under
-// their pointer (whoever was added is marked). It is not kept: opened again, it is asked again.
-export function useMemberCandidates(id: MaybeRefOrGetter<string>, params: MaybeRefOrGetter<Params>) {
-  return useQuery({
-    queryKey: computed(() => ['project-workspace-candidates', toValue(id), toValue(params)]),
-    queryFn: () => projectWorkspacesApi.candidates(toValue(id), toValue(params)),
-    placeholderData: keepPreviousData,
-    gcTime: 0,
-  })
-}
-
 export function useWorkspaceMutations() {
   const client = useQueryClient()
-  const refresh = () => client.invalidateQueries({ queryKey: [WORKSPACES] })
-  // A workspace that is gone, or that the person has just left, is not asked for again: the answer would only be a 404 or 403.
-  const forget = (id: string): void => {
-    client.removeQueries({ queryKey: [WORKSPACES, 'one', id] })
-    client.removeQueries({ queryKey: [WORKSPACES, 'members', id] })
-  }
+  const refresh = () => refreshPlaces(client)
 
   return {
     refresh,
-    forget,
+    forget: (id: string) => forgetPlace(client, 'workspace', id),
     create: useMutation({ mutationFn: (input: WorkspaceInput) => projectWorkspacesApi.create(input), onSuccess: refresh }),
     update: useMutation({ mutationFn: (input: { id: string; changes: Partial<WorkspaceInput> }) => projectWorkspacesApi.update(input.id, input.changes), onSuccess: refresh }),
-    // The caller refreshes after these two, once it has left the page of the workspace if it must.
+    // The caller refreshes after this one, once it has left the page of the workspace if it must.
     remove: useMutation({ mutationFn: (id: string) => projectWorkspacesApi.remove(id) }),
-    removeMember: useMutation({ mutationFn: (input: { id: string; userId: string }) => projectWorkspacesApi.removeMember(input.id, input.userId) }),
-    addMember: useMutation({ mutationFn: (input: { id: string; userId: string; role: WorkspaceRole }) => projectWorkspacesApi.addMember(input.id, input.userId, input.role), onSuccess: refresh }),
-    changeRole: useMutation({ mutationFn: (input: { id: string; userId: string; role: WorkspaceRole }) => projectWorkspacesApi.changeRole(input.id, input.userId, input.role), onSuccess: refresh }),
   }
 }

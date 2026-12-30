@@ -102,7 +102,8 @@ function pinnedCheckboxClass(header: boolean): string {
   <div class="overflow-hidden rounded-lg border border-line bg-surface-raised text-content">
     <p v-if="showSkeleton" class="sr-only" role="status">{{ t('table.loading') }}</p>
     <LoadingOverlay :active="showOverlay" :label="t('table.loading')">
-      <div class="overflow-x-auto" v-bind="needsFocusStop ? { tabindex: 0, role: 'region', 'aria-label': label } : {}">
+      <!-- A container, so that the empty and error states take the width that is in sight (cqw) and stay there when the columns are wider. -->
+      <div class="@container overflow-x-auto" v-bind="needsFocusStop ? { tabindex: 0, role: 'region', 'aria-label': label } : {}">
         <table class="w-full border-collapse text-sm" :aria-busy="showSkeleton || undefined">
           <caption class="sr-only">{{ label }}</caption>
           <thead>
@@ -149,14 +150,14 @@ function pinnedCheckboxClass(header: boolean): string {
             </template>
             <tr v-else-if="showError">
               <td :colspan="spanAll">
-                <EmptyState :title="t('table.errorTitle')" :description="error ?? undefined" :icon="TriangleAlert">
+                <EmptyState class="sticky left-0 w-[100cqw]" :title="t('table.errorTitle')" :description="error ?? undefined" :icon="TriangleAlert">
                   <template #action><BaseButton variant="secondary" @click="emit('retry')">{{ t('table.retry') }}</BaseButton></template>
                 </EmptyState>
               </td>
             </tr>
             <tr v-else-if="showEmpty">
               <td :colspan="spanAll">
-                <EmptyState :title="emptyTitle ?? t('table.emptyTitle')" :description="emptyDescription">
+                <EmptyState class="sticky left-0 w-[100cqw]" :title="emptyTitle ?? t('table.emptyTitle')" :description="emptyDescription">
                   <template v-if="$slots['empty-action']" #action><slot name="empty-action" /></template>
                 </EmptyState>
               </td>

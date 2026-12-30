@@ -10,11 +10,12 @@ import BaseSkeleton from '@/components/ui/BaseSkeleton.vue'
 import BaseTabs from '@/components/ui/BaseTabs.vue'
 import { usePermission } from '@/composables/usePermission'
 import { useToast } from '@/composables/useToast'
+import MembersPanel from '@/modules/projects/components/MembersPanel.vue'
 import WorkspaceFormDialog from '@/modules/projects/components/WorkspaceFormDialog.vue'
-import WorkspaceMembers from '@/modules/projects/components/WorkspaceMembers.vue'
 import WorkspaceProjects from '@/modules/projects/components/WorkspaceProjects.vue'
 import { useWorkspace, useWorkspaceMutations } from '@/modules/projects/composables/useProjectWorkspaces'
 import { useRemoveWorkspace } from '@/modules/projects/composables/useRemoveWorkspace'
+import type { MemberPlace } from '@/modules/projects/memberPlaces'
 import type { ProjectWorkspace } from '@/modules/projects/types'
 import { isApiError } from '@/services/http'
 import { formatDate } from '@/utils/formatDate'
@@ -36,6 +37,8 @@ const status = computed(() => (isApiError(query.error.value) ? query.error.value
 // A refusal answers for now, whatever was read before it: the person may just have been taken out of the workspace.
 const notFound = computed(() => status.value === 404)
 const forbidden = computed(() => status.value === 403)
+
+const place = computed<MemberPlace>(() => ({ kind: 'workspace', id: id.value, name: workspace.value?.name ?? '', canManage: workspace.value?.abilities.manage_members ?? false }))
 
 const canSeeProjects = computed(() => permission.can('project.view'))
 const tabs = computed(() => [
@@ -100,7 +103,7 @@ async function leave(): Promise<void> {
 
     <BaseTabs :items="tabs" :model-value="tab" :label="t('projectWorkspaces.tabs')" @update:model-value="setTab">
       <template #projects><WorkspaceProjects :key="workspace.id" :workspace="workspace" /></template>
-      <template #members><WorkspaceMembers :key="workspace.id" :workspace="workspace" @left="leave" @gone="gone(workspace)" /></template>
+      <template #members><MembersPanel :key="workspace.id" :place="place" @left="leave" @gone="gone(workspace)" /></template>
     </BaseTabs>
 
     <WorkspaceFormDialog v-if="editing" v-model:open="editing" :workspace="workspace" @saved="toast.success(t('projectWorkspaces.saved', { name: $event.name }))" @gone="gone(workspace)" />

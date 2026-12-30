@@ -2,7 +2,7 @@ import { useI18n } from 'vue-i18n'
 import { confirm } from '@/composables/useConfirm'
 import { useToast } from '@/composables/useToast'
 import { useWorkspaceMutations } from '@/modules/projects/composables/useProjectWorkspaces'
-import { workspaceErrorMessage } from '@/modules/projects/projectWorkspaceErrors'
+import { projectErrorMessage } from '@/modules/projects/projectErrors'
 import type { ProjectWorkspace } from '@/modules/projects/types'
 import { isApiError } from '@/services/http'
 
@@ -35,7 +35,7 @@ export function useRemoveWorkspace(leave?: () => Promise<unknown>) {
         await gone(id)
         return
       }
-      const message = workspaceErrorMessage(error, t)
+      const message = projectErrorMessage(error, t)
       if (message !== null) toast.error(message)
       else if (error.status === 409 || error.status === 422) toast.error(t('projectWorkspaces.errorGeneric'))
     }

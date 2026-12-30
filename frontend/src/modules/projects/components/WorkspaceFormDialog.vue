@@ -6,7 +6,8 @@ import BaseDialog from '@/components/ui/BaseDialog.vue'
 import BaseInput from '@/components/ui/BaseInput.vue'
 import BaseTextarea from '@/components/ui/BaseTextarea.vue'
 import { useWorkspaceMutations } from '@/modules/projects/composables/useProjectWorkspaces'
-import { workspaceErrorMessage } from '@/modules/projects/projectWorkspaceErrors'
+import { codeProblem, descriptionProblem, nameProblem } from '@/modules/projects/fieldRules'
+import { projectErrorMessage } from '@/modules/projects/projectErrors'
 import type { WorkspaceInput } from '@/modules/projects/services/projectWorkspacesApi'
 import type { ProjectWorkspace } from '@/modules/projects/types'
 import { isApiError } from '@/services/http'
@@ -19,10 +20,6 @@ const emit = defineEmits<{ saved: [workspace: ProjectWorkspace]; gone: [] }>()
 
 const { t } = useI18n()
 const { create, update } = useWorkspaceMutations()
-
-const MAX_NAME = 255
-const MAX_DESCRIPTION = 5000
-const CODE = /^[A-Z0-9][A-Z0-9_-]{0,49}$/
 
 const editing = computed(() => props.workspace != null)
 const pending = computed(() => create.isPending.value || update.isPending.value)
@@ -57,13 +54,13 @@ const changes = computed<Partial<WorkspaceInput>>(() => {
 })
 const changed = computed(() => !editing.value || Object.keys(changes.value).length > 0)
 
-const hasControlCharacter = (text: string): boolean => [...text].some((char) => char.charCodeAt(0) < 32 || char.charCodeAt(0) === 127)
+const words = (problem: string | null): string | undefined => (problem === null ? undefined : t(`projectWorkspaces.${problem}`))
 
 function validate(): boolean {
   const { code, name, description } = input.value
-  errors.code = code === '' ? t('projectWorkspaces.codeRequired') : CODE.test(code) ? undefined : t('projectWorkspaces.codeInvalid')
-  errors.name = name === '' ? t('projectWorkspaces.nameRequired') : name.length > MAX_NAME ? t('projectWorkspaces.nameTooLong') : hasControlCharacter(name) ? t('projectWorkspaces.nameInvalid') : undefined
-  errors.description = (description?.length ?? 0) > MAX_DESCRIPTION ? t('projectWorkspaces.descriptionTooLong') : undefined
+  errors.code = words(codeProblem(code))
+  errors.name = words(nameProblem(name))
+  errors.description = words(descriptionProblem(description))
   return errors.code === undefined && errors.name === undefined && errors.description === undefined
 }
 
@@ -81,7 +78,7 @@ async function submit(): Promise<void> {
       emit('gone')
       return
     }
-    const message = workspaceErrorMessage(error, t)
+    const message = projectErrorMessage(error, t)
     if (error.code === 'workspace_code_taken') errors.code = message ?? undefined
     else if (message !== null) formError.value = message
     else if (error.status === 422) {

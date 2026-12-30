@@ -1,17 +1,21 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
+import { Plus } from 'lucide-vue-next'
 import { useI18n } from 'vue-i18n'
-import { RouterLink } from 'vue-router'
+import { RouterLink, useRouter } from 'vue-router'
 import BasePagination from '@/components/data-display/BasePagination.vue'
 import BaseStatus from '@/components/data-display/BaseStatus.vue'
 import BaseTable from '@/components/data-display/BaseTable.vue'
+import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseInput from '@/components/ui/BaseInput.vue'
 import BaseSelect from '@/components/ui/BaseSelect.vue'
 import { useFilterText } from '@/composables/useFilterText'
 import { usePermission } from '@/composables/usePermission'
 import { useTableQuery } from '@/composables/useTableQuery'
+import { useToast } from '@/composables/useToast'
+import ProjectFormDialog from '@/modules/projects/components/ProjectFormDialog.vue'
 import { useProjectList } from '@/modules/projects/composables/useProjects'
-import type { ProjectWorkspace } from '@/modules/projects/types'
+import type { Project, ProjectWorkspace } from '@/modules/projects/types'
 import { statusVariant } from '@/types/status'
 import type { TableColumn } from '@/types/table'
 import { formatDate } from '@/utils/formatDate'
@@ -22,7 +26,9 @@ import { formatDate } from '@/utils/formatDate'
 const props = defineProps<{ workspace: ProjectWorkspace }>()
 
 const { t } = useI18n()
+const router = useRouter()
 const permission = usePermission()
+const toast = useToast()
 
 const query = useTableQuery({ sortable: ['name', 'code', 'status', 'created_at'], filterable: ['q', 'archived'], defaultSort: 'name' })
 const { text } = useFilterText(query, 'q')
@@ -49,13 +55,24 @@ const columns = computed<TableColumn[]>(() => [
   { key: 'status', label: t('projectWorkspaces.colStatus'), sortable: true },
   { key: 'created_at', label: t('projectWorkspaces.colCreated'), sortable: true },
 ])
+
+const creating = ref(false)
+
+function created(project: Project): void {
+  toast.success(t('projects.created', { name: project.name }))
+  void router.push({ name: 'project', params: { id: project.id } })
+}
 </script>
 
 <template>
   <div class="flex flex-col gap-4">
-    <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:max-w-3xl">
-      <BaseInput v-model="text" type="search" maxlength="100" :label="t('projectWorkspaces.searchProjects')" :placeholder="t('projectWorkspaces.searchPlaceholder')" autocomplete="off" />
-      <BaseSelect :label="t('projectWorkspaces.filterArchived')" :options="archivedOptions" :model-value="String(archived)" @update:model-value="query.setFilter('archived', $event === 'true' ? 'true' : null)" />
+    <div class="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-end">
+      <BaseInput v-model="text" class="sm:w-64" type="search" maxlength="100" :label="t('projectWorkspaces.searchProjects')" :placeholder="t('projectWorkspaces.searchPlaceholder')" autocomplete="off" />
+      <BaseSelect class="sm:w-56" :label="t('projectWorkspaces.filterArchived')" :options="archivedOptions" :model-value="String(archived)" @update:model-value="query.setFilter('archived', $event === 'true' ? 'true' : null)" />
+      <BaseButton v-if="workspace.abilities.create_project" class="self-start sm:ml-auto sm:self-auto" @click="creating = true">
+        <Plus class="size-4" aria-hidden="true" />
+        {{ t('projects.create') }}
+      </BaseButton>
     </div>
 
     <BaseTable
@@ -78,5 +95,7 @@ const columns = computed<TableColumn[]>(() => [
     </BaseTable>
 
     <BasePagination v-if="total > 0" :page="query.page.value" :per-page="query.perPage.value" :total="total" @update:page="query.setPage" @update:per-page="query.setPerPage" />
+
+    <ProjectFormDialog v-model:open="creating" :workspaces="[workspace]" @saved="created" />
   </div>
 </template>

@@ -148,6 +148,7 @@ function sweepCases(array $ids): array
         'POST api/v1/projects/{project}/archive' => ["/api/v1/projects/{$ids['project']}/archive", []],
         'POST api/v1/projects/{project}/restore' => ["/api/v1/projects/{$ids['project']}/restore", []],
         'GET api/v1/projects/{project}/members' => ["/api/v1/projects/{$ids['project']}/members", []],
+        'GET api/v1/projects/{project}/member-candidates' => ["/api/v1/projects/{$ids['project']}/member-candidates", []],
         'POST api/v1/projects/{project}/members' => ["/api/v1/projects/{$ids['project']}/members", ['user_id' => $ids['user'], 'role' => 'MEMBER']],
         'PATCH api/v1/projects/{project}/members/{user}' => ["/api/v1/projects/{$ids['project']}/members/{$ids['user']}", ['role' => 'VIEWER']],
         'DELETE api/v1/projects/{project}/members/{user}' => ["/api/v1/projects/{$ids['project']}/members/{$ids['user']}", []],

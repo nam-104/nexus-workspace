@@ -8,6 +8,7 @@ use App\Modules\Project\Application\Projects\ProjectAccess;
 use App\Modules\Project\Domain\ProjectStatus;
 use App\Modules\Project\Infrastructure\Persistence\Models\Project;
 use App\Modules\Project\Infrastructure\Persistence\Models\ProjectMember;
+use App\Modules\Project\Infrastructure\Services\CandidateReader;
 use App\Modules\Project\Infrastructure\Services\MemberNames;
 use App\Modules\Project\Infrastructure\Services\ProjectRoster;
 use App\Modules\Project\Presentation\Http\Requests\AddProjectMemberRequest;
@@ -15,6 +16,7 @@ use App\Modules\Project\Presentation\Http\Requests\ChangeProjectStatusRequest;
 use App\Modules\Project\Presentation\Http\Requests\StoreProjectRequest;
 use App\Modules\Project\Presentation\Http\Requests\UpdateProjectMemberRequest;
 use App\Modules\Project\Presentation\Http\Requests\UpdateProjectRequest;
+use App\Modules\Project\Presentation\Http\Resources\MemberCandidateResource;
 use App\Modules\Project\Presentation\Http\Resources\ProjectMemberResource;
 use App\Modules\Project\Presentation\Http\Resources\ProjectResource;
 use App\Shared\Contracts\DataScopeFilter;
@@ -292,6 +294,34 @@ class ProjectController
         $names->put($members);
 
         return response()->json(ListResponse::of($page, ProjectMemberResource::class));
+    }
+
+    /**
+     * List who can be put in a project
+     *
+     * The people of the project's workspace whose membership of the tenant is `ACTIVE` and who are not in the project yet, by
+     * name: only the id and the name, for the person who manages the members of this project and may not hold
+     * `member.view`. Needs what adding a member needs, but answers for an archived project too. Search with `filter[q]`
+     * (names only, never e-mail addresses), page with `page` and `per_page` (20 by default, at most 100). The list takes
+     * no `sort`.
+     *
+     * @urlParam project string required The project id. Example: 0198a1c2-0000-7000-8000-000000000070
+     *
+     * @queryParam filter[q] string Only the people whose name contains this text, whatever the letter case; at most 100 characters. Example: binh
+     * @queryParam page integer Page number. Example: 1
+     * @queryParam per_page integer People per page, at most 100. Example: 20
+     *
+     * @response 200 {"data": [{"id": "0198a1c2-0000-7000-8000-000000000011", "full_name": "Binh Tran"}], "meta": {"current_page": 1, "per_page": 20, "total": 1}}
+     * @response 401 {"error": {"code": "unauthenticated", "message": "Authentication is required."}}
+     * @response 403 {"error": {"code": "forbidden", "message": "This action is not permitted."}}
+     * @response 404 {"error": {"code": "not_found", "message": "The resource was not found."}}
+     * @response 422 {"error": {"code": "validation_failed", "message": "The given data was invalid.", "details": {"fields": {"filter.q": ["The filter.q field must not be greater than 100 characters."]}}}}
+     */
+    public function memberCandidates(Request $request, Project $project, ProjectAccess $access, CandidateReader $candidates): JsonResponse
+    {
+        $access->forChange($request, 'project.manage_members', $project);
+
+        return response()->json(ListResponse::of($candidates->forProject($project, $request->query()), MemberCandidateResource::class));
     }
 
     /**

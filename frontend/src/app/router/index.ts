@@ -51,17 +51,16 @@ const routes: RouteRecordRaw[] = [
     component: () => import('@/modules/projects/pages/ProjectWorkspacePage.vue'),
     meta: { layout: 'app', permission: 'project_workspace.view', titleKey: 'menu.projectWorkspaces' },
   },
-  // The screens of P3-11, step 11.4, take the place of these two stand-ins.
   {
     path: '/projects',
     name: 'projects',
-    component: placeholder,
+    component: () => import('@/modules/projects/pages/ProjectsPage.vue'),
     meta: { layout: 'app', permission: 'project.view', titleKey: 'menu.projects', breadcrumb: [{ labelKey: 'menu.projectGroup' }] },
   },
   {
     path: '/projects/:id',
     name: 'project',
-    component: placeholder,
+    component: () => import('@/modules/projects/pages/ProjectPage.vue'),
     meta: { layout: 'app', permission: 'project.view', titleKey: 'menu.projects' },
   },
   // Where the e-mails about a task lead. The page of a task comes with P3-13; until then its project answers. The query

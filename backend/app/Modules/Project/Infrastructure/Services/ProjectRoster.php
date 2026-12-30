@@ -3,7 +3,9 @@
 namespace App\Modules\Project\Infrastructure\Services;
 
 use App\Modules\Project\Infrastructure\Persistence\Models\ProjectMember;
+use App\Modules\Project\Infrastructure\Persistence\Models\WorkspaceMember;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Database\Query\JoinClause;
 
 /**
@@ -76,6 +78,24 @@ final class ProjectRoster
     public function members(string $projectId): Builder
     {
         return $this->people()->where('project_members.project_id', $projectId);
+    }
+
+    /**
+     * Narrows the members of the project's workspace (WorkspaceRoster::members) to who could be put in the project: the
+     * ACTIVE ones who are not in it (what addMember takes).
+     *
+     * @param  Builder<WorkspaceMember>  $workspaceMembers
+     */
+    public function candidates(string $projectId, Builder $workspaceMembers): QueryBuilder
+    {
+        return $workspaceMembers
+            ->where('tenant_users.status', 'ACTIVE')
+            ->whereNotExists(fn (QueryBuilder $in) => $in->selectRaw('1')->from('project_members')
+                ->whereColumn('project_members.tenant_id', 'tenant_users.tenant_id')
+                ->whereColumn('project_members.tenant_user_id', 'tenant_users.id')
+                ->where('project_members.project_id', $projectId))
+            ->select('tenant_users.user_id')
+            ->toBase();
     }
 
     /** @return Builder<ProjectMember> the members of every project of the tenant, by their live tenant membership */

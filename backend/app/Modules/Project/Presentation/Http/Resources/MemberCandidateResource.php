@@ -6,7 +6,7 @@ use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
 /**
- * A person who can be put in a project workspace: the account id and the name, on purpose nothing else.
+ * A person who can be put in a project workspace or a project: the account id and the name, on purpose nothing else.
  *
  * @property array{id: string, full_name: string} $resource
  */

@@ -234,7 +234,7 @@ class WorkspaceController
     {
         $access->forChange($request, 'project_workspace.manage_members', $workspace);
 
-        return response()->json(ListResponse::of($candidates->page($workspace->id, $request->query()), MemberCandidateResource::class));
+        return response()->json(ListResponse::of($candidates->forWorkspace($workspace->id, $request->query()), MemberCandidateResource::class));
     }
 
     /**

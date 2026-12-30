@@ -1,4 +1,4 @@
-import type { MemberCandidate, Project, ProjectWorkspace, ProjectWorkspaceAbilities, ProjectWorkspaceMember } from '@/modules/projects/types'
+import type { MemberCandidate, Project, ProjectAbilities, ProjectMember, ProjectWorkspace, ProjectWorkspaceAbilities, ProjectWorkspaceMember } from '@/modules/projects/types'
 
 const NONE: ProjectWorkspaceAbilities = { update: false, delete: false, manage_members: false, create_project: false }
 export const ALL: ProjectWorkspaceAbilities = { update: true, delete: true, manage_members: true, create_project: true }
@@ -22,6 +22,19 @@ export const workspaceMember = (overrides: Partial<ProjectWorkspaceMember> = {})
   role: 'MEMBER',
   status: 'ACTIVE',
   created_at: '2026-12-02T01:00:00+00:00',
+  ...overrides,
+})
+
+export const CAN: ProjectAbilities = { update: true, restore: false, manage_members: true, delete: true }
+export const CAN_ARCHIVED: ProjectAbilities = { update: false, restore: true, manage_members: false, delete: true }
+
+export const projectMember = (overrides: Partial<ProjectMember> = {}): ProjectMember => ({
+  project_id: 'p-app',
+  user_id: 'u-binh',
+  full_name: 'Trần Thị Bình',
+  role: 'MEMBER',
+  status: 'ACTIVE',
+  created_at: '2026-12-04T01:00:00+00:00',
   ...overrides,
 })
 

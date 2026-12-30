@@ -333,3 +333,86 @@ it('keeps the candidates from everyone who cannot manage the members of that wor
     ['member', 403],
     ['owner of another one', 403],
 ])->group('auth', 'scope', 'sec', 'tenant');
+
+it('offers a MANAGER the active people of the workspace who are not in the project yet, by name, with no e-mail address', function () {
+    $tenant = Fx::tenant();
+    $manager = psPerson($tenant, ['project.view' => 'PARTICIPANT', 'project.manage_members' => 'PARTICIPANT']);
+    $ws = Fx::workspace($tenant, 'MOBILE');
+    $project = Fx::project($tenant, $ws, 'P1', 'ACTIVE');
+    $elsewhere = Fx::project($tenant, $ws, 'P2', 'ACTIVE');
+    Fx::workspaceMember($tenant, $ws, $manager['tu'], 'VIEWER');
+    Fx::projectMember($tenant, $project, $manager['tu'], 'MANAGER');
+    $in = function (string $name, string $role, string $status = 'ACTIVE') use ($tenant, $ws): array {
+        $person = psNamed($tenant, $name, strtolower($name).'@example.test', $status);
+        Fx::workspaceMember($tenant, $ws, $person['tu'], $role);
+
+        return $person;
+    };
+    $zed = $in('zed', 'MEMBER');
+    $binh = $in('Binh', 'VIEWER');
+    $an = $in('an', 'OWNER');
+    $in('Suspended', 'MEMBER', 'SUSPENDED');
+    Fx::db()->table('tenant_users')->where('id', $in('Left', 'MEMBER')['tu'])->update(['deleted_at' => now()]);
+    Fx::projectMember($tenant, $project, $in('Inside', 'MEMBER')['tu'], 'VIEWER');
+    // In another project of the workspace only: still a candidate for this one.
+    Fx::projectMember($tenant, $elsewhere, $zed['tu'], 'MEMBER');
+    // Of the tenant, but not of this workspace: must be put in the workspace first.
+    $outside = psNamed($tenant, 'Outside', 'outside@example.test');
+    Fx::workspaceMember($tenant, Fx::workspace($tenant, 'OTHER'), $outside['tu'], 'OWNER');
+    $get = fn (string $query = '') => psCall($manager['token'], $tenant, 'GET', PS_PRJ."/{$project}/member-candidates".$query);
+
+    $all = $get()->assertOk();
+    expect($all->json('data'))->toBe([
+        ['id' => $an['user'], 'full_name' => 'an'], ['id' => $binh['user'], 'full_name' => 'Binh'], ['id' => $zed['user'], 'full_name' => 'zed'],
+    ])
+        ->and((string) $all->getContent())->not->toContain('@')
+        ->and(array_column((array) $get('?filter[q]=BIN')->assertOk()->json('data'), 'full_name'))->toBe(['Binh'])
+        ->and($get('?filter[q]=example.test')->assertOk()->json('data'))->toBe([])
+        ->and($get('?per_page=2&page=2')->assertOk()->json())->toBe(['data' => [['id' => $zed['user'], 'full_name' => 'zed']], 'meta' => ['current_page' => 2, 'per_page' => 2, 'total' => 3]]);
+    foreach (['?sort=full_name', '?filter[email]=x', '?filter[q][]=x', '?filter[q]=a%00b'] as $bad) {
+        $get($bad)->assertUnprocessable();
+    }
+
+    // Whoever is offered can be put in, and is offered no more; whoever is not offered cannot.
+    foreach ([$an, $binh, $zed] as $person) {
+        psCall($manager['token'], $tenant, 'POST', PS_PRJ."/{$project}/members", ['user_id' => $person['user'], 'role' => 'MEMBER'])->assertCreated();
+    }
+    psCall($manager['token'], $tenant, 'POST', PS_PRJ."/{$project}/members", ['user_id' => $outside['user'], 'role' => 'MEMBER'])->assertUnprocessable();
+    expect($get()->json('data'))->toBe([]);
+})->group('auth', 'scope', 'sec', 'tenant');
+
+it('keeps the candidates of a project from everyone who cannot manage its members', function (string $who, int $status) {
+    $tenant = Fx::tenant();
+    $ws = Fx::workspace($tenant, 'MOBILE');
+    $project = Fx::project($tenant, $ws, 'P1', 'ACTIVE');
+    $other = Fx::tenant();
+    $foreign = Fx::project($other, Fx::workspace($other, 'MOBILE'), 'P1', 'ACTIVE');
+    $participant = array_fill_keys(PS_ALL, 'PARTICIPANT');
+    [$grants, $inWorkspace, $inProject] = match ($who) {
+        'admin' => [['project.manage_members' => 'TENANT'], null, null],
+        'views the members' => [['project.view' => 'TENANT', 'member.view' => 'TENANT', 'project_workspace.manage_members' => 'TENANT'], 'OWNER', 'MANAGER'],
+        'workspace owner' => [$participant, 'OWNER', null],
+        'project member' => [$participant, 'MEMBER', 'MEMBER'],
+        'manager of another one' => [$participant, 'MEMBER', null],
+        default => throw new LogicException($who),
+    };
+    $caller = psPerson($tenant, $grants);
+    if ($inWorkspace !== null) {
+        Fx::workspaceMember($tenant, $ws, $caller['tu'], $inWorkspace);
+        Fx::projectMember($tenant, Fx::project($tenant, $ws, 'P2', 'ACTIVE'), $caller['tu'], 'MANAGER');
+    }
+    if ($inProject !== null) {
+        Fx::projectMember($tenant, $project, $caller['tu'], $inProject);
+    }
+
+    psCall($caller['token'], $tenant, 'GET', PS_PRJ."/{$project}/member-candidates")->assertStatus($status);
+    if ($who !== 'views the members') {
+        psCall($caller['token'], $tenant, 'GET', PS_PRJ."/{$foreign}/member-candidates")->assertNotFound();
+    }
+})->with([
+    ['admin', 200],
+    ['views the members', 403],
+    ['workspace owner', 200],
+    ['project member', 403],
+    ['manager of another one', 403],
+])->group('auth', 'scope', 'sec', 'tenant');
