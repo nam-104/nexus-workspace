@@ -634,6 +634,67 @@ it('follows the text when it changes, and asks only about the people added', fun
     expect(cmtRow($id)->body)->toBe('Hi');
 })->group('auth');
 
+/** @return list<array{user: string, tu: string}> members of a project, who can all be mentioned there */
+function cmtCrowd(string $tenant, string $project, int $count): array
+{
+    return array_map(function () use ($tenant, $project): array {
+        $user = Fx::user();
+        $tu = Fx::membership($tenant, $user);
+        Fx::projectMember($tenant, $project, $tu);
+
+        return ['user' => $user, 'tu' => $tu];
+    }, range(1, $count));
+}
+
+/** @param  list<array{user: string, tu: string}>  $people */
+function cmtNaming(array $people): string
+{
+    return implode(' ', array_map(fn (array $person) => "@{{$person['user']}}", $people));
+}
+
+it('mentions at most 20 people in one comment, on a task and on a project', function (string $on) {
+    $w = cmtWorld();
+    $mem = $w['who']['mem'];
+    $crowd = cmtCrowd($w['tenant'], $w['p']['P'], 21);
+    $uri = $on === 'task' ? "/api/v1/tasks/{$w['t']['P1']}/comments" : "/api/v1/projects/{$w['p']['P']}/comments";
+    $post = fn (string $body) => cmtCall($mem['token'], $w['tenant'], 'POST', $uri, ['body' => $body]);
+    $twenty = array_slice($crowd, 0, 20);
+
+    $post(cmtNaming($crowd))->assertUnprocessable()->assertJsonPath('error.code', 'comment_mentions_too_many')->assertJsonPath('error.details', ['max' => 20]);
+    expect(Fx::db()->table('comments')->where('tenant_id', $w['tenant'])->count())->toBe(0);
+
+    // People count, not marks.
+    $id = (string) $post(cmtNaming([...$twenty, ...$twenty]))->assertCreated()->json('data.id');
+    expect(cmtMentions($id))->toHaveCount(20);
+
+    // One more is refused and changes nothing; one in the place of another is fine.
+    $change = fn (string $body) => cmtCall($mem['token'], $w['tenant'], 'PATCH', "/api/v1/comments/{$id}", ['body' => $body]);
+    $change(cmtNaming($crowd))->assertUnprocessable()->assertJsonPath('error.code', 'comment_mentions_too_many');
+    expect(cmtMentions($id))->toBe(cmtSorted(array_column($twenty, 'tu')));
+    $change(cmtNaming(array_slice($crowd, 1)))->assertOk();
+    expect(cmtMentions($id))->toBe(cmtSorted(array_column(array_slice($crowd, 1), 'tu')));
+})->with(['task', 'project'])->group('auth');
+
+it('lets a comment from before the limit be corrected, while nobody new is mentioned', function () {
+    $w = cmtWorld();
+    $mem = $w['who']['mem'];
+    $crowd = cmtCrowd($w['tenant'], $w['p']['P'], 23);
+    $old = array_slice($crowd, 0, 22);
+    $id = Fx::comment($w['tenant'], $w['p']['P'], ['task_id' => $w['t']['P1'], 'created_by' => $mem['user'], 'body' => cmtNaming($old)]);
+    foreach ($old as $person) {
+        Fx::commentMention($w['tenant'], $id, $person['tu']);
+    }
+    $change = fn (string $body) => cmtCall($mem['token'], $w['tenant'], 'PATCH', "/api/v1/comments/{$id}", ['body' => $body]);
+
+    $change('Hi '.cmtNaming($old))->assertOk();
+    $change('Hi '.cmtNaming(array_slice($old, 1)))->assertOk();
+    expect(cmtMentions($id))->toHaveCount(21);
+
+    // Still 21 with somebody new in the place of another.
+    $change(cmtNaming([...array_slice($old, 2), $crowd[22]]))->assertUnprocessable()->assertJsonPath('error.code', 'comment_mentions_too_many');
+    expect(cmtMentions($id))->toHaveCount(21);
+})->group('auth');
+
 it('goes on naming somebody whose place in the tenant has ended, until the text drops them', function (array $end) {
     $w = cmtWorld();
     [$mem, $mgr] = [$w['who']['mem'], $w['who']['mgr']];

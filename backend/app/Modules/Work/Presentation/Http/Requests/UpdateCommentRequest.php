@@ -23,7 +23,7 @@ class UpdateCommentRequest extends FormRequest
     public function bodyParameters(): array
     {
         return [
-            'body' => ['description' => 'The new text, in Markdown, at most 10000 characters.', 'example' => 'Works on **iOS** and Android now.'],
+            'body' => ['description' => 'The new text, in Markdown, at most 10000 characters. Somebody new can be mentioned while that makes at most 20 people.', 'example' => 'Works on **iOS** and Android now.'],
             'parent_id' => ['description' => 'Not accepted: a reply stays under its comment.', 'example' => null],
         ];
     }

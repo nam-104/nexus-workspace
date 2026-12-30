@@ -62,6 +62,23 @@ final class SchemaFixtures
         return $key;
     }
 
+    /** @param array<string, mixed> $columns task_id, comment_id and due_date as the type needs them */
+    public static function notification(string $tenantId, string $tenantUserId, string $projectId, array $columns = []): string
+    {
+        $id = (string) Str::uuid();
+        self::db()->table('notifications')->insert([
+            'id' => $id, 'tenant_id' => $tenantId, 'tenant_user_id' => $tenantUserId, 'project_id' => $projectId, 'type' => 'task_assigned',
+            'in_app' => true, 'by_email' => true, ...$columns,
+        ]);
+
+        return $id;
+    }
+
+    public static function notificationPreference(string $tenantId, string $tenantUserId, string $type = 'task_assigned', bool $inApp = true, bool $byEmail = false): void
+    {
+        self::db()->table('notification_preferences')->insert(['tenant_id' => $tenantId, 'tenant_user_id' => $tenantUserId, 'type' => $type, 'in_app' => $inApp, 'by_email' => $byEmail]);
+    }
+
     public static function team(string $tenantId, string $departmentId, string $name = 'Alpha'): string
     {
         $id = (string) Str::uuid();

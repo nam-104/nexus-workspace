@@ -537,6 +537,59 @@ CREATE INDEX idx_attachments_task ON attachments (tenant_id, project_id, task_id
 CREATE INDEX idx_attachments_comment ON attachments (tenant_id, project_id, comment_id, created_at);
 CREATE INDEX idx_attachments_created_by ON attachments (created_by);
 
+-- 9j. NOTIFICATIONS (P3-10): what one member is told, in the app, by email or both; ids only, never a title or a text. Told once per
+-- comment (mention) and per due date (due task); an assignment has no such key. email_taken_at is set before sending.
+CREATE TABLE notifications (
+    id UUID PRIMARY KEY DEFAULT uuidv7(),
+    tenant_id UUID NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+    tenant_user_id UUID NOT NULL,
+    type VARCHAR(30) NOT NULL,
+    project_id UUID NOT NULL,
+    task_id UUID,
+    comment_id UUID,
+    due_date DATE,
+    actor_id UUID,
+    in_app BOOLEAN NOT NULL,
+    by_email BOOLEAN NOT NULL,
+    read_at TIMESTAMP(6) WITH TIME ZONE,
+    email_taken_at TIMESTAMP(6) WITH TIME ZONE,
+    created_at TIMESTAMP(6) WITH TIME ZONE NOT NULL DEFAULT clock_timestamp(),
+    CONSTRAINT uq_notifications_tenant_id_id UNIQUE (tenant_id, id),
+    CONSTRAINT fk_notifications_tenant_user FOREIGN KEY (tenant_id, tenant_user_id) REFERENCES tenant_users(tenant_id, id) ON DELETE CASCADE,
+    CONSTRAINT fk_notifications_project FOREIGN KEY (tenant_id, project_id) REFERENCES projects(tenant_id, id) ON DELETE CASCADE,
+    CONSTRAINT fk_notifications_task FOREIGN KEY (tenant_id, project_id, task_id) REFERENCES tasks(tenant_id, project_id, id) ON DELETE CASCADE,
+    CONSTRAINT fk_notifications_comment FOREIGN KEY (tenant_id, project_id, comment_id) REFERENCES comments(tenant_id, project_id, id) ON DELETE CASCADE,
+    CONSTRAINT chk_notifications_type CHECK (
+        (type = 'task_assigned' AND task_id IS NOT NULL AND comment_id IS NULL AND due_date IS NULL)
+        OR (type = 'comment_mentioned' AND comment_id IS NOT NULL AND due_date IS NULL)
+        OR (type = 'task_due' AND task_id IS NOT NULL AND comment_id IS NULL AND due_date IS NOT NULL)
+    ),
+    CONSTRAINT chk_notifications_channel CHECK (in_app OR by_email),
+    CONSTRAINT chk_notifications_read CHECK (read_at IS NULL OR in_app),
+    CONSTRAINT chk_notifications_email_taken CHECK (email_taken_at IS NULL OR by_email)
+);
+CREATE UNIQUE INDEX uq_notifications_mention ON notifications (tenant_id, tenant_user_id, comment_id) WHERE type = 'comment_mentioned';
+CREATE UNIQUE INDEX uq_notifications_due ON notifications (tenant_id, tenant_user_id, task_id, due_date) WHERE type = 'task_due';
+CREATE INDEX idx_notifications_recipient ON notifications (tenant_id, tenant_user_id, created_at, id);
+CREATE INDEX idx_notifications_unread ON notifications (tenant_id, tenant_user_id) WHERE in_app AND read_at IS NULL;
+CREATE INDEX idx_notifications_email ON notifications (tenant_id, tenant_user_id, created_at) WHERE by_email AND email_taken_at IS NULL;
+CREATE INDEX idx_notifications_task ON notifications (tenant_id, project_id, task_id);
+CREATE INDEX idx_notifications_comment ON notifications (tenant_id, project_id, comment_id);
+
+-- What a member chose to be told of; a type without a row is on in both channels.
+CREATE TABLE notification_preferences (
+    tenant_id UUID NOT NULL,
+    tenant_user_id UUID NOT NULL,
+    type VARCHAR(30) NOT NULL,
+    in_app BOOLEAN NOT NULL,
+    by_email BOOLEAN NOT NULL,
+    created_at TIMESTAMP(6) WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP(6) WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (tenant_id, tenant_user_id, type),
+    CONSTRAINT fk_notification_preferences_tenant_user FOREIGN KEY (tenant_id, tenant_user_id) REFERENCES tenant_users(tenant_id, id) ON DELETE CASCADE,
+    CONSTRAINT chk_notification_preferences_type CHECK (type IN ('task_assigned', 'comment_mentioned', 'task_due'))
+);
+
 -- 9a. REALTIME CHANNEL KEYS (P3-09): in the names of the channels of the tenant; a new key moves them all, which is how
 -- access is taken away (a signature for a channel never expires). Belongs to the Notification module.
 CREATE TABLE realtime_channel_keys (
@@ -677,6 +730,12 @@ ALTER TABLE activities FORCE ROW LEVEL SECURITY;
 ALTER TABLE attachments ENABLE ROW LEVEL SECURITY;
 ALTER TABLE attachments FORCE ROW LEVEL SECURITY;
 
+ALTER TABLE notifications ENABLE ROW LEVEL SECURITY;
+ALTER TABLE notifications FORCE ROW LEVEL SECURITY;
+
+ALTER TABLE notification_preferences ENABLE ROW LEVEL SECURITY;
+ALTER TABLE notification_preferences FORCE ROW LEVEL SECURITY;
+
 ALTER TABLE realtime_channel_keys ENABLE ROW LEVEL SECURITY;
 ALTER TABLE realtime_channel_keys FORCE ROW LEVEL SECURITY;
 
@@ -754,6 +813,12 @@ CREATE POLICY tenant_isolation_activities ON activities
     USING (tenant_id = NULLIF(current_setting('app.current_tenant_id', true), '')::uuid);
 
 CREATE POLICY tenant_isolation_attachments ON attachments
+    USING (tenant_id = NULLIF(current_setting('app.current_tenant_id', true), '')::uuid);
+
+CREATE POLICY tenant_isolation_notifications ON notifications
+    USING (tenant_id = NULLIF(current_setting('app.current_tenant_id', true), '')::uuid);
+
+CREATE POLICY tenant_isolation_notification_preferences ON notification_preferences
     USING (tenant_id = NULLIF(current_setting('app.current_tenant_id', true), '')::uuid);
 
 CREATE POLICY tenant_isolation_realtime_channel_keys ON realtime_channel_keys

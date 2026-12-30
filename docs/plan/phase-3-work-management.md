@@ -15,7 +15,7 @@ Mục tiêu: workspace, project, task, Kanban, sprint, thảo luận, activity l
 | P3-07 | Activity log | P3-03, P3-06 | Xong | [bằng chứng](../evidence/P3-07/index.md) (vào `main` 25/12/2026, CI run 51727262888 xanh) |
 | P3-08 | File đính kèm | P3-03 | Xong | [bằng chứng](../evidence/P3-08/index.md) (vào `main` 28/12/2026, CI run 52256065949 xanh) |
 | P3-09 | Realtime (WebSocket) theo tenant | P3-04, P3-06 | Xong | [bằng chứng](../evidence/P3-09/index.md) (vào `main` 30/12/2026, CI run 52673034782 xanh) |
-| P3-10 | Thông báo | P3-06, P3-09 | Chưa làm | |
+| P3-10 | Thông báo | P3-06, P3-09 | Đang làm | |
 | P3-11 | Giao diện workspace và project | P3-01, P3-02 | Chưa làm | |
 | P3-12 | Giao diện Kanban | P3-04, P3-05 | Chưa làm | |
 | P3-13 | Giao diện chi tiết task, thảo luận, activity, file | P3-06, P3-07, P3-08 | Chưa làm | |
@@ -96,12 +96,13 @@ Mục tiêu: workspace, project, task, Kanban, sprint, thảo luận, activity l
 - **Xong khi:** không có sự kiện lọt sang tenant khác trong test đồng thời.
 - **Tình trạng (30/12/2026):** mọi bước làm xong, CI `main` (run 52673034782: Pest 3505, e2e với backend thật 167) xanh. Luật đã chốt với user, số đo tải, giới hạn và điều P3-10, P3-14 cần biết ở [bằng chứng](../evidence/P3-09/index.md).
 
-### P3-10 · Thông báo — `Chưa làm`
+### P3-10 · Thông báo — `Đang làm`
 - **Phụ thuộc:** P3-06, P3-09.
 - **Việc làm:** thông báo trong app và email (được giao task, bị nhắc tên, task đến hạn); trạng thái đã đọc; cài đặt nhận thông báo theo người dùng; gom nhóm email; **giới hạn số người nhắc trong một bình luận** (ví dụ tối đa 20 đến 50; P3-06 chưa giới hạn, user chốt 25/12/2026) để không bị lạm dụng gửi thông báo hàng loạt.
 - **Kiểm tra task:** đúng người nhận, đúng nội dung, không gửi cho người ngoài scope; đánh dấu đã đọc; tôn trọng cài đặt; job mang `tenant_id`; không gửi trùng khi job chạy lại.
 - **Kiểm tra chéo:** `tenant` (job), `scope`; realtime (P3-09) cập nhật số thông báo.
 - **Xong khi:** test idempotent cho job thông báo xanh.
+- **Tình trạng (30/12/2026):** 10.1 xong (bảng `notifications`, `notification_preferences`; tối đa 20 người nhắc trong một bình luận). Còn 10.2 tạo thông báo và realtime, 10.3 API, 10.4 email gom nhóm và nhắc đến hạn, 10.5 ca tấn công, worker thật và bằng chứng.
 
 ### P3-11 · Giao diện workspace và project — `Chưa làm`
 - **Phụ thuộc:** P3-01, P3-02.

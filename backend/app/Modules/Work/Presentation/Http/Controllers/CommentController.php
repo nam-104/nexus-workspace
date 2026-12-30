@@ -23,7 +23,7 @@ use Illuminate\Support\Facades\Validator;
  * What people say about a task, or about a project itself, with replies one level deep. Who sees the task (`task.view`) or
  * the project (`project.view`) sees its comments. The text is Markdown; show `body_html`, which is made safe, and keep
  * `body` for editing. `@{user id}` in the text mentions a person: an active member of the project or an active `OWNER` of its
- * workspace. `mentions` has their names, and `body_html` shows each as `<bdi class="mention" data-user-id="…">@Name</bdi>`.
+ * workspace; at most 20 people in one comment. `mentions` has their names, and `body_html` shows each as `<bdi class="mention" data-user-id="…">@Name</bdi>`.
  */
 class CommentController
 {
@@ -67,6 +67,7 @@ class CommentController
      * @response 404 {"error": {"code": "not_found", "message": "The resource was not found."}}
      * @response 409 {"error": {"code": "project_archived", "message": "This project is archived. Restore it first."}}
      * @response 422 {"error": {"code": "comment_parent_invalid", "message": "A reply needs a comment of the same task or project that is not a reply itself."}}
+     * @response 422 {"error": {"code": "comment_mentions_too_many", "message": "A comment can mention at most 20 people.", "details": {"max": 20}}}
      * @response 422 {"error": {"code": "comment_mention_invalid", "message": "Only active members of the project and owners of its workspace can be mentioned.", "details": {"user_ids": ["0198a1c2-0000-7000-8000-000000000011"]}}}
      * @response 422 {"error": {"code": "validation_failed", "message": "The given data was invalid.", "details": {"fields": {"body": ["The body field is required."]}}}}
      */
@@ -115,6 +116,7 @@ class CommentController
      * @response 404 {"error": {"code": "not_found", "message": "The resource was not found."}}
      * @response 409 {"error": {"code": "project_archived", "message": "This project is archived. Restore it first."}}
      * @response 422 {"error": {"code": "comment_parent_invalid", "message": "A reply needs a comment of the same task or project that is not a reply itself."}}
+     * @response 422 {"error": {"code": "comment_mentions_too_many", "message": "A comment can mention at most 20 people.", "details": {"max": 20}}}
      * @response 422 {"error": {"code": "comment_mention_invalid", "message": "Only active members of the project and owners of its workspace can be mentioned.", "details": {"user_ids": ["0198a1c2-0000-7000-8000-000000000011"]}}}
      * @response 422 {"error": {"code": "validation_failed", "message": "The given data was invalid.", "details": {"fields": {"body": ["The body field is required."]}}}}
      */
@@ -136,6 +138,7 @@ class CommentController
      * @response 403 {"error": {"code": "forbidden", "message": "This action is not permitted."}}
      * @response 404 {"error": {"code": "not_found", "message": "The resource was not found."}}
      * @response 409 {"error": {"code": "project_archived", "message": "This project is archived. Restore it first."}}
+     * @response 422 {"error": {"code": "comment_mentions_too_many", "message": "A comment can mention at most 20 people.", "details": {"max": 20}}}
      * @response 422 {"error": {"code": "comment_mention_invalid", "message": "Only active members of the project and owners of its workspace can be mentioned.", "details": {"user_ids": ["0198a1c2-0000-7000-8000-000000000011"]}}}
      * @response 422 {"error": {"code": "validation_failed", "message": "The given data was invalid.", "details": {"fields": {"body": ["The body field is required."]}}}}
      */

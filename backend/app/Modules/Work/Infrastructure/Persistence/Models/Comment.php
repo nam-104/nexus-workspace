@@ -35,6 +35,9 @@ class Comment extends Model
     /** The longest body, in characters; the database holds to it too. */
     public const MAX_BODY = 10000;
 
+    /** The most people one comment mentions, since each of them is notified. */
+    public const MAX_MENTIONS = 20;
+
     protected $table = 'comments';
 
     /** With the fraction of the second, which the default drops: comments are sorted by when they were written. */

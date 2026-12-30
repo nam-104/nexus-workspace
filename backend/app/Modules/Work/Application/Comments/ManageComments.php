@@ -23,8 +23,9 @@ use Illuminate\Support\Facades\DB;
  *   otherwise), locked for share, which deleting it waits for.
  * - The people mentioned in the text (@{user id}) must be ones who can be addressed there (WorkPlaces::peopleAt; 422
  *   comment_mention_invalid otherwise, the same answer whether they exist or not). A change is only asked about the people
- *   it adds: somebody mentioned before may have left. comment_mentions follows the text, for the names and the
- *   notifications.
+ *   it adds: somebody mentioned before may have left. At most Comment::MAX_MENTIONS of them (422 comment_mentions_too_many),
+ *   which a change that adds nobody is not held to: the text may be older than the limit. comment_mentions follows the text,
+ *   for the names and the notifications.
  * - The same text again changes nothing. Deleting is soft and takes the mentions away; the replies stay.
  *
  * Every change writes one audit entry and dispatches CommentActivityRecorded, which say who did what to which comment and
@@ -47,7 +48,8 @@ final class ManageComments
 
             $comment = new Comment(['project_id' => $place->projectId, 'task_id' => $place->taskId, 'parent_comment_id' => $parent?->id, 'body' => $body]);
             $comment->forceFill(['created_by' => $writerId])->save();
-            $this->mention($place, $comment, Mentions::in($body));
+            $people = Mentions::in($body);
+            $this->mention($place, $comment, $people, count($people));
             $this->record('comment.created', $comment);
 
             return $comment->id;
@@ -67,7 +69,7 @@ final class ManageComments
             $after = Mentions::in($body);
             $comment->forceFill(['body' => $body, 'edited_at' => now()])->save();
             $this->forget($comment, array_values(array_diff($before, $after)));
-            $this->mention($place, $comment, array_values(array_diff($after, $before)));
+            $this->mention($place, $comment, array_values(array_diff($after, $before)), count($after));
             $this->record('comment.updated', $comment);
         });
 
@@ -85,9 +87,15 @@ final class ManageComments
         });
     }
 
-    /** @param  list<string>  $userIds  people the comment does not mention yet */
-    private function mention(WorkPlace $place, Comment $comment, array $userIds): void
+    /**
+     * @param  list<string>  $userIds  people the comment does not mention yet
+     * @param  int  $total  the people it mentions with them
+     */
+    private function mention(WorkPlace $place, Comment $comment, array $userIds, int $total): void
     {
+        if ($userIds !== [] && $total > Comment::MAX_MENTIONS) {
+            throw new BusinessException('comment_mentions_too_many', 'A comment can mention at most '.Comment::MAX_MENTIONS.' people.', 422, ['max' => Comment::MAX_MENTIONS]);
+        }
         $people = $this->places->peopleAt($place, $userIds);
         $unknown = array_values(array_diff($userIds, array_keys($people)));
         if ($unknown !== []) {

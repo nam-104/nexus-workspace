@@ -163,6 +163,31 @@ it('rejects a reference to another tenant on every composite foreign key', funct
             Fx::comment($a, $project, ['parent_comment_id' => Fx::comment($a, $project)]);
         },
     ],
+    'notifications.tenant_user_id' => [
+        'notifications.tenant_user_id',
+        fn (string $a, string $b) => Fx::notification($b, Fx::membership($a, Fx::user()), $p = Fx::project($b, Fx::workspace($b)), ['task_id' => Fx::task($b, $p)]),
+        fn (string $a) => Fx::notification($a, Fx::membership($a, Fx::user()), $p = Fx::project($a, Fx::workspace($a)), ['task_id' => Fx::task($a, $p)]),
+    ],
+    'notifications.project_id' => [
+        'notifications.project_id',
+        fn (string $a, string $b) => Fx::notification($b, Fx::membership($b, Fx::user()), $p = Fx::project($a, Fx::workspace($a)), ['type' => 'comment_mentioned', 'comment_id' => Fx::comment($a, $p)]),
+        fn (string $a) => Fx::notification($a, Fx::membership($a, Fx::user()), $p = Fx::project($a, Fx::workspace($a)), ['type' => 'comment_mentioned', 'comment_id' => Fx::comment($a, $p)]),
+    ],
+    'notifications.task_id' => [
+        'notifications.task_id',
+        fn (string $a, string $b) => Fx::notification($b, Fx::membership($b, Fx::user()), Fx::project($b, Fx::workspace($b)), ['task_id' => Fx::task($a, Fx::project($a, Fx::workspace($a)))]),
+        fn (string $a) => Fx::notification($a, Fx::membership($a, Fx::user()), $p = Fx::project($a, Fx::workspace($a)), ['task_id' => Fx::task($a, $p)]),
+    ],
+    'notifications.comment_id' => [
+        'notifications.comment_id',
+        fn (string $a, string $b) => Fx::notification($b, Fx::membership($b, Fx::user()), Fx::project($b, Fx::workspace($b)), ['type' => 'comment_mentioned', 'comment_id' => Fx::comment($a, Fx::project($a, Fx::workspace($a)))]),
+        fn (string $a) => Fx::notification($a, Fx::membership($a, Fx::user()), $p = Fx::project($a, Fx::workspace($a)), ['type' => 'comment_mentioned', 'comment_id' => Fx::comment($a, $p)]),
+    ],
+    'notification_preferences.tenant_user_id' => [
+        'notification_preferences.tenant_user_id',
+        fn (string $a, string $b) => Fx::notificationPreference($b, Fx::membership($a, Fx::user())),
+        fn (string $a) => Fx::notificationPreference($a, Fx::membership($a, Fx::user())),
+    ],
     'comment_mentions.comment_id' => [
         'comment_mentions.comment_id',
         fn (string $a, string $b) => Fx::commentMention($b, Fx::comment($a, Fx::project($a, Fx::workspace($a))), Fx::membership($b, Fx::user())),
@@ -657,10 +682,12 @@ it('removes a tenant together with everything it owns', function () {
     Fx::commentMention($tenant, Fx::comment($tenant, $project, ['task_id' => $task, 'parent_comment_id' => $comment]), $member);
     Fx::activity($tenant, $project, ['task_id' => $task, 'batch_id' => Fx::activity($tenant, $project)]);
     Fx::attachment($tenant, $project, ['task_id' => $task, 'comment_id' => $comment]);
+    Fx::notification($tenant, $member, $project, ['type' => 'comment_mentioned', 'task_id' => $task, 'comment_id' => $comment]);
+    Fx::notificationPreference($tenant, $member);
 
     Fx::db()->table('tenants')->where('id', $tenant)->delete();
 
-    foreach (['departments', 'positions', 'employees', 'teams', 'team_members', 'roles', 'workspaces', 'workspace_members', 'projects', 'project_members', 'project_columns', 'sprints', 'tasks', 'sprint_task_events', 'project_labels', 'task_labels', 'comments', 'comment_mentions', 'activities', 'attachments'] as $table) {
+    foreach (['departments', 'positions', 'employees', 'teams', 'team_members', 'roles', 'workspaces', 'workspace_members', 'projects', 'project_members', 'project_columns', 'sprints', 'tasks', 'sprint_task_events', 'project_labels', 'task_labels', 'comments', 'comment_mentions', 'activities', 'attachments', 'notifications', 'notification_preferences'] as $table) {
         expect(Fx::db()->table($table)->where('tenant_id', $tenant)->count())->toBe(0, $table);
     }
 })->group('db');
