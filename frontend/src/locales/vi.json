@@ -11,6 +11,9 @@
   },
   "menu": {
     "dashboard": "Tổng quan",
+    "projectGroup": "Dự án",
+    "projects": "Danh sách dự án",
+    "projectWorkspaces": "Không gian dự án",
     "members": "Thành viên",
     "integrationTokens": "Token tích hợp",
     "roles": "Vai trò và quyền",
@@ -482,6 +485,8 @@
   "forbiddenPage": {
     "title": "Bạn không có quyền xem trang này",
     "description": "Tài khoản của bạn chưa được cấp quyền cho trang này trong không gian làm việc hiện tại. Hãy liên hệ quản trị viên nếu bạn cần quyền này.",
+    "workspaceTitle": "Bạn không mở được liên kết này",
+    "workspaceDescription": "Liên kết thuộc một không gian làm việc mà tài khoản của bạn không vào được. Hãy kiểm tra xem bạn có đang dùng đúng tài khoản không, hoặc nhờ quản trị viên của không gian đó mời bạn.",
     "home": "Về trang chủ",
     "switch": "Đổi không gian làm việc"
   },

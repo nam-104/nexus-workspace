@@ -19,6 +19,25 @@ export function workspacesRoute(to: RouteLocationNormalized, reason?: WorkspaceR
   return { name: 'workspaces', query }
 }
 
+// A link can name the workspace it belongs to with ?tenant= (the links in the e-mails do, and those never change). It is a
+// hint anyone can write: it is only compared with the workspaces of the person, never sent anywhere. One they can enter
+// becomes the workspace of this tab before anything of the page is read, and the hint leaves the address, so changing the
+// workspace later and reloading does not bring the old one back. Any other value keeps the workspace they are in and
+// says that the link is not for them. The list is read again once when it was read earlier: they may just have joined.
+async function enterNamedWorkspace(to: RouteLocationNormalized, tenant: ReturnType<typeof useTenant>, listIsFresh: boolean): Promise<RouteLocationRaw> {
+  const id = typeof to.query.tenant === 'string' ? to.query.tenant : ''
+  let entered = tenant.select(id)
+  if (!entered && id !== '' && !listIsFresh) {
+    await tenant.load()
+    entered = tenant.select(id)
+  }
+  if (!entered) return { name: 'forbidden', query: { reason: 'workspace' } }
+
+  const query = { ...to.query }
+  delete query.tenant
+  return { path: to.path, query, hash: to.hash }
+}
+
 // Decides every navigation by what the route declares in meta.access (default: tenant), waiting for who is signed in,
 // the workspaces and the permissions to be known first, so a page never shows for a moment and then vanishes.
 // A failure of the server while that is read keeps the person where they are (the generic hooks already said so),
@@ -37,7 +56,9 @@ export function installAuthGuard(router: Router, pinia: Pinia): void {
     const tenant = useTenant(pinia)
     const permission = usePermission(pinia)
     try {
-      if (tenant.status !== 'ready') await tenant.load()
+      const listIsFresh = tenant.status !== 'ready'
+      if (listIsFresh) await tenant.load()
+      if (to.query.tenant !== undefined) return await enterNamedWorkspace(to, tenant, listIsFresh)
       if (tenant.current !== null) await permission.load()
     } catch {
       if (auth.status !== 'authed') return loginRoute(to)

@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { h } from 'vue'
 import { createMemoryHistory, createRouter, type RouteRecordRaw } from 'vue-router'
 import { installAuthGuard } from '@/app/router/guards'
+import { safeRedirect } from '@/app/router/redirect'
 import { useAuth } from '@/composables/useAuth'
 import { usePermission } from '@/composables/usePermission'
 import { useTenant } from '@/composables/useTenant'
@@ -22,6 +23,7 @@ const routes: RouteRecordRaw[] = [
   { path: '/workspaces', name: 'workspaces', component: page, meta: { access: 'user' } },
   { path: '/403', name: 'forbidden', component: page, meta: { access: 'user' } },
   { path: '/roles', name: 'roles', component: page, meta: { permission: 'role.view' } },
+  { path: '/projects/:id', name: 'project', component: page, meta: { permission: 'project.view' } },
   { path: '/people', name: 'people', component: page, meta: { access: 'tenant', permission: ['employee.view', 'role.view'] } },
 ]
 
@@ -214,6 +216,142 @@ describe('routes that need a permission', () => {
 
   it('does not look at permissions for a page that asks for none', async () => {
     expect(await visit('/', {})).toBe('home')
+  })
+})
+
+describe('a link that names its workspace (?tenant=)', () => {
+  const LINK = '/projects/p1?tab=files&tenant=b#c1'
+  const at = (router: ReturnType<typeof setup>['router']) => router.currentRoute.value.fullPath
+  const REFUSED = '/403?reason=workspace'
+
+  // In A, with B one click away; what each may do is told by the workspace asked.
+  async function inA(workspaces = [workspace('a'), workspace('b')]) {
+    signedIn()
+    sessionStorage.setItem('nexus.tenant', 'a')
+    api.workspaces.mockResolvedValue(workspaces)
+    const stores = setup()
+    api.myPermissions.mockImplementation(async () => permissions(stores.tenant.currentId === 'b' ? { 'project.view': 'TENANT' } : {}))
+    return stores
+  }
+
+  it('enters that workspace first, reads the permissions there, and drops the name from the address only', async () => {
+    const { router, tenant } = await inA()
+    const asked: (string | null)[] = []
+    api.myPermissions.mockImplementation(async () => {
+      asked.push(tenant.currentId)
+      return permissions({ 'project.view': 'TENANT' })
+    })
+    await router.push(LINK)
+    expect(at(router)).toBe('/projects/p1?tab=files#c1')
+    expect(tenant.currentId).toBe('b')
+    expect(sessionStorage.getItem('nexus.tenant')).toBe('b')
+    expect(asked).toEqual(['b'])
+  })
+
+  it('switches also when another workspace is already open, dropping what was allowed there', async () => {
+    const { router, tenant, permission } = await inA()
+    await router.push('/')
+    expect(permission.can('project.view')).toBe(false)
+    await router.push(LINK)
+    expect(at(router)).toBe('/projects/p1?tab=files#c1')
+    expect(tenant.currentId).toBe('b')
+    expect(api.workspaces).toHaveBeenCalledOnce()
+  })
+
+  it('only drops the name when it is the workspace already open', async () => {
+    const { router, tenant } = await inA()
+    api.myPermissions.mockResolvedValue(permissions({ 'project.view': 'TENANT' }))
+    await router.push('/')
+    await router.push('/projects/p1?tenant=a')
+    expect(at(router)).toBe('/projects/p1')
+    expect(tenant.currentId).toBe('a')
+    expect(api.workspaces).toHaveBeenCalledOnce()
+    expect(api.myPermissions).toHaveBeenCalledOnce()
+  })
+
+  it('needs no choice of workspace from a person with several who has chosen none', async () => {
+    const { router, tenant } = await inA()
+    sessionStorage.clear()
+    tenant.reset()
+    await router.push(LINK)
+    expect(at(router)).toBe('/projects/p1?tab=files#c1')
+    expect(tenant.currentId).toBe('b')
+  })
+
+  it('reads the list again, once, for a workspace joined since it was read', async () => {
+    const { router, tenant } = await inA([workspace('a')])
+    await router.push('/')
+    api.workspaces.mockResolvedValue([workspace('a'), workspace('b')])
+    await router.push(LINK)
+    expect(tenant.currentId).toBe('b')
+    expect(at(router)).toBe('/projects/p1?tab=files#c1')
+    expect(api.workspaces).toHaveBeenCalledTimes(2)
+  })
+
+  it.each([
+    ['is not theirs', '/projects/p1?tenant=zzz'],
+    ['is not an id', "/projects/p1?tenant=%27%3Cscript%3E"],
+    ['is empty', '/projects/p1?tenant='],
+    ['has no value', '/projects/p1?tenant'],
+    ['is given twice', '/projects/p1?tenant=b&tenant=a'],
+  ])('refuses one that %s, staying in the workspace they are in', async (_, link) => {
+    const { router, tenant } = await inA()
+    await router.push(link)
+    expect(at(router)).toBe(REFUSED)
+    expect(tenant.currentId).toBe('a')
+    expect(sessionStorage.getItem('nexus.tenant')).toBe('a')
+    expect(api.workspaces).toHaveBeenCalledOnce() // just read: not read twice
+    expect(api.myPermissions).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['suspended', { status: 'SUSPENDED' as const }],
+    ['one they are only invited to', { membership_status: 'INVITED' as const }],
+  ])('refuses a workspace that is %s', async (_, state) => {
+    const { router, tenant } = await inA([workspace('a'), workspace('b', state)])
+    await router.push(LINK)
+    expect(at(router)).toBe(REFUSED)
+    expect(tenant.currentId).toBe('a')
+  })
+
+  it('asks the permission of the page in the workspace of the link', async () => {
+    const { router, tenant } = await inA()
+    api.myPermissions.mockImplementation(async () => permissions(tenant.currentId === 'a' ? { 'project.view': 'TENANT' } : {}))
+    await router.push(LINK)
+    expect(at(router)).toBe('/403')
+    expect(tenant.currentId).toBe('b')
+  })
+
+  it('goes through signing in whole, and enters the workspace afterwards', async () => {
+    visitor()
+    const { router, auth, tenant } = setup()
+    api.workspaces.mockResolvedValue([workspace('a'), workspace('b')])
+    api.myPermissions.mockResolvedValue(permissions({ 'project.view': 'TENANT' }))
+    await router.push(LINK)
+    expect(where(router)).toEqual({ name: 'login', query: { redirect: LINK } })
+    expect(api.workspaces).not.toHaveBeenCalled()
+
+    api.login.mockResolvedValue(user())
+    await auth.login('an@example.com', 'x')
+    await router.push(safeRedirect(router.currentRoute.value.query.redirect))
+    expect(at(router)).toBe('/projects/p1?tab=files#c1')
+    expect(tenant.currentId).toBe('b')
+  })
+
+  it('goes through the choice of a workspace whole when the list could not be read', async () => {
+    signedIn()
+    api.workspaces.mockRejectedValueOnce(new ApiError({ status: 500, code: 'server_error', message: 'x' }))
+    const { router } = setup()
+    await router.push(LINK)
+    expect(where(router)).toEqual({ name: 'workspaces', query: { redirect: LINK } })
+  })
+
+  it('does nothing on a page that needs no workspace', async () => {
+    const { router, tenant } = await inA()
+    await router.push('/workspaces?tenant=b')
+    expect(at(router)).toBe('/workspaces?tenant=b')
+    expect(tenant.currentId).toBe('a')
+    expect(api.workspaces).not.toHaveBeenCalled()
   })
 })
 

@@ -1,5 +1,5 @@
 import type { Component } from 'vue'
-import { BadgeCheck, Building2, Contact, IdCard, KeyRound, LayoutDashboard, Network, Settings, ShieldCheck, Users, UsersRound } from 'lucide-vue-next'
+import { BadgeCheck, Building2, Contact, FolderKanban, Folders, IdCard, KeyRound, LayoutDashboard, Network, Settings, ShieldCheck, SquareKanban, Users, UsersRound } from 'lucide-vue-next'
 
 // One entry of the sidebar. A group has children and no `to`; a leaf has `to`. `permission` is any-of when a list: the
 // entry is hidden without it (it only decides what is shown, the endpoints check again). `plan` is the subscription
@@ -17,6 +17,15 @@ export interface MenuItem {
 // The workspace menu. Business modules add their entries as they arrive (P1-15 onwards).
 export const APP_MENU: MenuItem[] = [
   { key: 'dashboard', labelKey: 'menu.dashboard', icon: LayoutDashboard, to: '/' },
+  {
+    key: 'project-group',
+    labelKey: 'menu.projectGroup',
+    icon: FolderKanban,
+    children: [
+      { key: 'projects', labelKey: 'menu.projects', icon: SquareKanban, to: '/projects', permission: 'project.view' },
+      { key: 'project-workspaces', labelKey: 'menu.projectWorkspaces', icon: Folders, to: '/project-workspaces', permission: 'project_workspace.view' },
+    ],
+  },
   { key: 'members', labelKey: 'menu.members', icon: Users, to: '/members', permission: ['member.view', 'member.invite'] },
   {
     key: 'hr',

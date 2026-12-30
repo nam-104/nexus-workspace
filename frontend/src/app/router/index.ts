@@ -39,6 +39,34 @@ const routes: RouteRecordRaw[] = [
     component: () => import('@/modules/teams/pages/TeamsPage.vue'),
     meta: { layout: 'app', permission: 'team.view', titleKey: 'teams.title', breadcrumb: [{ labelKey: 'menu.hr' }] },
   },
+  // The screens of P3-11 (steps 11.3 and 11.4) take the place of these stand-ins.
+  {
+    path: '/project-workspaces',
+    name: 'project-workspaces',
+    component: placeholder,
+    meta: { layout: 'app', permission: 'project_workspace.view', titleKey: 'menu.projectWorkspaces', breadcrumb: [{ labelKey: 'menu.projectGroup' }] },
+  },
+  {
+    path: '/project-workspaces/:id',
+    name: 'project-workspace',
+    component: placeholder,
+    meta: { layout: 'app', permission: 'project_workspace.view', titleKey: 'menu.projectWorkspaces' },
+  },
+  {
+    path: '/projects',
+    name: 'projects',
+    component: placeholder,
+    meta: { layout: 'app', permission: 'project.view', titleKey: 'menu.projects', breadcrumb: [{ labelKey: 'menu.projectGroup' }] },
+  },
+  {
+    path: '/projects/:id',
+    name: 'project',
+    component: placeholder,
+    meta: { layout: 'app', permission: 'project.view', titleKey: 'menu.projects' },
+  },
+  // Where the e-mails about a task lead. The page of a task comes with P3-13; until then its project answers. The query
+  // (?tenant=) goes along.
+  { path: '/projects/:id/tasks/:taskId', name: 'project-task', redirect: (to) => ({ name: 'project', params: { id: to.params.id } }) },
   {
     path: '/organization/departments',
     name: 'departments',

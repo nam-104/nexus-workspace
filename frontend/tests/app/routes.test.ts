@@ -20,8 +20,8 @@ describe('route layouts', () => {
     expect(metaOf('playground-layout').layout).toBeUndefined()
   })
 
-  it('names a layout for every page except the previews', () => {
-    const framed = router.getRoutes().filter((route) => !String(route.name).startsWith('playground'))
+  it('names a layout for every page except the previews (a route that only redirects shows none)', () => {
+    const framed = router.getRoutes().filter((route) => route.redirect === undefined && !String(route.name).startsWith('playground'))
     expect(framed.length).toBeGreaterThan(5)
     for (const route of framed) expect(['app', 'platform', 'auth'], String(route.name)).toContain(route.meta.layout)
   })
@@ -78,6 +78,30 @@ describe('route layouts', () => {
     const group = APP_MENU.find((entry) => entry.key === 'hr')
     expect(group?.children?.map((entry) => entry.to)).toEqual(['/employees', '/teams'])
     expect(group?.children?.find((entry) => entry.to === '/teams')?.permission).toBe('team.view')
+  })
+
+  it('asks for the same permission in the pages of projects and in their menu entries, under the Dự án group', () => {
+    const group = APP_MENU.find((entry) => entry.key === 'project-group')
+    expect(group?.to).toBeUndefined()
+    expect(group?.children?.map((entry) => [entry.to, entry.permission])).toEqual([
+      ['/projects', 'project.view'],
+      ['/project-workspaces', 'project_workspace.view'],
+    ])
+    for (const [path, permission] of [['/projects', 'project.view'], ['/projects/p1', 'project.view'], ['/project-workspaces', 'project_workspace.view'], ['/project-workspaces/w1', 'project_workspace.view']] as const) {
+      const { meta } = router.resolve(path)
+      expect([meta.permission, meta.layout, meta.access], path).toEqual([permission, 'app', undefined])
+    }
+  })
+
+  it('answers the link of a task in an e-mail with the page of its project, the workspace it names going along', async () => {
+    const seen: string[] = []
+    const remove = router.beforeEach((to) => {
+      seen.push(to.fullPath)
+      return false
+    })
+    await router.push('/projects/p1/tasks/t1?tenant=b')
+    remove()
+    expect(seen).toEqual(['/projects/p1?tenant=b'])
   })
 
   it('asks employee.create for the new-employee form and employee.update for the edit form, and keeps /employees/new from being read as an id', () => {

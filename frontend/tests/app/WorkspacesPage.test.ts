@@ -173,6 +173,13 @@ describe('ForbiddenPage', () => {
     expect(wrapper.get('h1').text()).toBe('Bạn không có quyền xem trang này')
     expect(wrapper.findAll('a').map((link) => link.attributes('href'))).toEqual(['/', '/workspaces'])
   })
+
+  it('says so when it is the workspace of a link that cannot be entered, not a page of this one', async () => {
+    const { wrapper } = await open(ForbiddenPage, '/403?reason=workspace')
+    expect(wrapper.get('h1').text()).toBe('Bạn không mở được liên kết này')
+    expect(wrapper.text()).toContain('Liên kết thuộc một không gian làm việc mà tài khoản của bạn không vào được')
+    expect(wrapper.text()).not.toContain('không gian làm việc hiện tại')
+  })
 })
 
 describe('HomePage', () => {
