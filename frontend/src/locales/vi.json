@@ -788,6 +788,7 @@
     "previous": "Trang trước",
     "next": "Trang sau",
     "perPage": "Số dòng mỗi trang",
+    "perPageOption": "{size} / trang",
     "range": "Hiển thị {from}–{to} trên {total}",
     "empty": "Không có bản ghi",
     "pageOf": "Trang {page} / {pages}"

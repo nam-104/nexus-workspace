@@ -24,7 +24,7 @@ const { t } = useI18n()
 const pageCount = computed(() => Math.max(1, Math.ceil(props.total / props.perPage)))
 const from = computed(() => (props.page - 1) * props.perPage + 1)
 const to = computed(() => Math.min(props.page * props.perPage, props.total))
-const sizeOptions = computed(() => props.perPageOptions.map((size) => ({ value: String(size), label: String(size) })))
+const sizeOptions = computed(() => props.perPageOptions.map((size) => ({ value: String(size), label: t('pagination.perPageOption', { size }) })))
 
 function onPerPage(value: string): void {
   const size = Number(value)
@@ -33,12 +33,10 @@ function onPerPage(value: string): void {
 </script>
 
 <template>
-  <nav :aria-label="t('pagination.label')" class="flex flex-wrap items-end justify-between gap-x-6 gap-y-3 text-sm text-content">
+  <nav :aria-label="t('pagination.label')" class="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 text-sm text-content">
     <p class="text-content-muted">{{ total === 0 ? t('pagination.empty') : t('pagination.range', { from, to, total }) }}</p>
-    <div class="flex flex-wrap items-end gap-x-4 gap-y-3">
-      <div class="w-36">
-        <BaseSelect :label="t('pagination.perPage')" :options="sizeOptions" :model-value="String(perPage)" @update:model-value="onPerPage" />
-      </div>
+    <div class="flex w-full flex-wrap items-center justify-between gap-x-4 gap-y-3 sm:w-auto">
+      <BaseSelect class="whitespace-nowrap" :label="t('pagination.perPage')" hide-label :options="sizeOptions" :model-value="String(perPage)" @update:model-value="onPerPage" />
       <div class="flex items-center gap-2">
         <BaseIconButton :icon="ChevronLeft" variant="secondary" :aria-label="t('pagination.previous')" :disabled="page <= 1" @click="emit('update:page', page - 1)" />
         <span class="min-w-24 text-center font-medium" aria-live="polite">{{ t('pagination.pageOf', { page, pages: pageCount }) }}</span>

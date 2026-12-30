@@ -93,30 +93,35 @@ describe('BasePagination', () => {
     expect(wrapper.emitted('update:page')).toBeUndefined()
   })
 
-  it('labels the select and marks the current size as chosen', async () => {
+  it('says the size in the select itself, and names the select for assistive technology only', async () => {
     const wrapper = make({ page: 1, perPage: 50, total: 500 })
-    expect(wrapper.text()).toContain('Số dòng mỗi trang')
+    await flush()
+    const select = wrapper.get('[role="combobox"]')
+    expect(select.text()).toBe('50 / trang')
+    const label = wrapper.get(`label[for="${select.attributes('id')}"]`)
+    expect(label.text()).toBe('Số dòng mỗi trang')
+    expect(label.classes()).toContain('sr-only')
     await open(wrapper)
     const chosen = listOptions().filter((item) => item.getAttribute('aria-selected') === 'true')
-    expect(chosen.map((item) => item.textContent?.trim())).toEqual(['50'])
+    expect(chosen.map((item) => item.textContent?.trim())).toEqual(['50 / trang'])
   })
 
   it('offers 10, 20, 50 and 100 by default', async () => {
     const wrapper = make({ page: 1, perPage: 20, total: 500 })
     await open(wrapper)
-    expect(listOptions().map((item) => item.textContent?.trim())).toEqual(['10', '20', '50', '100'])
+    expect(listOptions().map((item) => item.textContent?.trim())).toEqual(['10 / trang', '20 / trang', '50 / trang', '100 / trang'])
   })
 
   it('offers the sizes it is given', async () => {
     const wrapper = make({ page: 1, perPage: 5, total: 50, perPageOptions: [5, 15] })
     await open(wrapper)
-    expect(listOptions().map((item) => item.textContent?.trim())).toEqual(['5', '15'])
+    expect(listOptions().map((item) => item.textContent?.trim())).toEqual(['5 / trang', '15 / trang'])
   })
 
   it('emits the size as a number when another is chosen', async () => {
     const wrapper = make({ page: 3, perPage: 20, total: 500 })
     await open(wrapper)
-    pick('50')
+    pick('50 / trang')
     await flush()
     expect(wrapper.emitted('update:perPage')).toEqual([[50]])
   })
@@ -124,7 +129,7 @@ describe('BasePagination', () => {
   it('emits nothing when the current size is chosen again', async () => {
     const wrapper = make({ page: 3, perPage: 20, total: 500 })
     await open(wrapper)
-    pick('20')
+    pick('20 / trang')
     await flush()
     expect(wrapper.emitted('update:perPage')).toBeUndefined()
   })

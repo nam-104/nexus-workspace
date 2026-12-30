@@ -208,7 +208,7 @@ Slot: `cell-<key>` (`row`, `value`), `empty-action`. Sự kiện: `update:sort`,
 | `page`, `perPage`, `total` | number | |
 | `perPageOptions` | `readonly number[]` | `[10, 20, 50, 100]` |
 
-Sự kiện: `update:page`, `update:perPage`. Hiển thị "từ–đến / tổng". `useTableQuery.setPerPage`, `setSort` và đổi bộ lọc đều đưa về trang 1.
+Sự kiện: `update:page`, `update:perPage`. Hiển thị "từ–đến / tổng". Ô chọn số dòng tự ghi "20 / trang"; nhãn "Số dòng mỗi trang" chỉ dành cho trình đọc màn hình. Ở điện thoại, ô chọn nằm bên trái, nút chuyển trang bên phải. `useTableQuery.setPerPage`, `setSort` và đổi bộ lọc đều đưa về trang 1.
 
 ### BaseStatus
 
