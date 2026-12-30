@@ -26,7 +26,10 @@ it('raises its version when other HTML comes out for the same text', function ()
     $text = "**a** *b* ~~c~~ `d <e>` <script>f</script> [g](https://a.test/?h=1&i=2) [j](javascript:k) www.l.test m@n.test\no\n\n"
         ."> p\n> - q\n>   5. r\n\n```\n<s>\n```\n\n# t\n\n![u](https://a.test/v.png)\n\n20*30*40 D:\\_w \u{202E}x & y";
 
-    expect([SafeMarkdown::VERSION, hash('sha256', safeHtml($text))])->toBe([1, '3ccf3367ebb686bdc217457902fec09b88b0bf4e8d6af608f7de18f4eb6527ab']);
+    // What CommonMark 2.12 reads differently from 2.11, so the next such change is noticed here.
+    $text .= "\n\n_an@example.com_ [xem http://x.com/?q=1] foo**~~bar~~**baz\n\n```a `b``c` ``d``";
+
+    expect([SafeMarkdown::VERSION, hash('sha256', safeHtml($text))])->toBe([2, 'ec7f05f1512ba302dca351eee62e3ca1f62ea22c9634ccdffa34d6d72398951f']);
 })->group('sec');
 
 function pageOf(string $html): HTMLDocument

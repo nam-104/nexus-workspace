@@ -3,6 +3,7 @@
 use App\Modules\Identity\Infrastructure\Persistence\Models\User;
 use App\Modules\Work\Infrastructure\Services\CommentHtml;
 use App\Shared\Infrastructure\Cache\TenantCache;
+use App\Shared\Security\Sanitization\SafeMarkdown;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Testing\TestResponse;
@@ -697,7 +698,7 @@ it('keeps the HTML in Redis for a day, by tenant, version of the rules and text,
     $uri = "/api/v1/tasks/{$w['t']['P1']}/comments";
     $id = (string) cmtCall($mem['token'], $w['tenant'], 'POST', $uri, ['body' => 'cached'])->assertCreated()->json('data.id');
 
-    $entry = "t:{$w['tenant']}:v0:comment_html:v1:".hash('sha256', 'cached');
+    $entry = "t:{$w['tenant']}:v0:comment_html:v".SafeMarkdown::VERSION.':'.hash('sha256', 'cached');
     expect(RedisFixture::raw($prefix, $entry))->toContain('<p>cached</p>')
         ->and(RedisFixture::ttl($prefix, $entry))->toBeGreaterThan(86000)->toBeLessThanOrEqual(86400);
 

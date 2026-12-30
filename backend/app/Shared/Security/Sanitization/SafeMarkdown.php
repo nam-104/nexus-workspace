@@ -17,7 +17,7 @@ use Symfony\Component\HtmlSanitizer\HtmlSanitizerConfig;
 final class SafeMarkdown
 {
     /** Raise it with every change of what comes out for the same text: HTML kept in a cache under it is then made anew. */
-    public const VERSION = 1;
+    public const VERSION = 2;
 
     private readonly MarkdownConverter $markdown;
 
