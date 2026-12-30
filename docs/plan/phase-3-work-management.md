@@ -94,6 +94,7 @@ Mục tiêu: workspace, project, task, Kanban, sprint, thảo luận, activity l
 - **Kiểm tra task:** user đúng đăng ký được kênh; user tenant khác hoặc không thuộc project bị từ chối; bị gỡ khỏi project thì ngắt kênh; sự kiện chỉ đến đúng người; tải nhiều kết nối.
 - **Kiểm tra chéo:** `auth` (cookie và Bearer đều xác thực được kênh); `tenant` (tên kênh có tiền tố tenant); `scope`.
 - **Xong khi:** không có sự kiện lọt sang tenant khác trong test đồng thời.
+- **Tình trạng (30/12/2026):** mọi bước làm xong và đạt trên máy local, chờ CI `main`. Luật đã chốt với user, số đo tải, giới hạn và điều P3-10, P3-14 cần biết ở [bằng chứng](../evidence/P3-09/index.md).
 
 ### P3-10 · Thông báo — `Chưa làm`
 - **Phụ thuộc:** P3-06, P3-09.

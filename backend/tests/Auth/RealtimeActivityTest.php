@@ -6,10 +6,13 @@ use App\Modules\Project\Events\ProjectActivityRecorded;
 use Illuminate\Support\Facades\Broadcast;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Exceptions;
+use Illuminate\Support\Facades\Http as Outgoing;
+use Illuminate\Support\Facades\Redis;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\Process\Process;
 use Tests\Support\Http;
 use Tests\Support\ReverbServer;
 use Tests\Support\SchemaFixtures as Fx;
@@ -17,7 +20,8 @@ use Tests\Support\ScopeFixtures;
 use Tests\Support\TenantRun;
 use Tests\Support\WebSocketClient;
 
-// Task P3-09, step 9.4: what is done in a project is heard on the realtime channels, by who may know of it and nobody else.
+// Task P3-09, steps 9.4 and 9.5: what is done in a project is heard on the realtime channels, by who may know of it and
+// nobody else, also through real queue workers and under attack.
 
 const RA_MAY = [
     'project.view', 'project.update', 'project.delete', 'project.manage_members', 'task.view', 'task.create', 'task.update', 'task.delete',
@@ -315,3 +319,231 @@ it('asks and says nothing in a tenant where nobody ever listened', function () {
 
     expect($asked)->toBe(0)->and(Fx::db()->table('realtime_channel_keys')->where('tenant_id', $w['tenant'])->count())->toBe(0);
 })->group('auth', 'realtime');
+
+// --- Real queue:work processes, as in production (step 9.5) -----------------------------------------------------------
+
+/** From here on jobs wait in a Redis queue of this test alone. */
+function raQueue(): string
+{
+    $queue = 'realtime-test-'.bin2hex(random_bytes(6));
+    config(['queue.default' => 'redis', 'queue.connections.redis.queue' => $queue]);
+
+    return $queue;
+}
+
+/** @param  list<string>  $options */
+function raWorker(string $queue, array $options = ['--stop-when-empty'], ?int $port = null): Process
+{
+    $worker = new Process([PHP_BINARY, 'artisan', 'queue:work', 'redis', '--queue='.$queue, '--sleep=0', ...$options], base_path(), [
+        'APP_ENV' => 'testing', 'DB_DATABASE' => (string) config('database.connections.pgsql.database'), 'DB_URL' => '',
+        'QUEUE_CONNECTION' => 'redis', 'CACHE_STORE' => 'array', 'REDIS_CLIENT' => 'predis', 'LOG_CHANNEL' => 'null',
+        'BROADCAST_CONNECTION' => 'reverb', 'REVERB_HOST' => '127.0.0.1', 'REVERB_PORT' => (string) ($port ?? ReverbServer::$port), 'REVERB_SCHEME' => 'http',
+        'REVERB_APP_ID' => 'test', 'REVERB_APP_KEY' => ReverbServer::KEY, 'REVERB_APP_SECRET' => ReverbServer::SECRET,
+    ]);
+
+    return $worker->setTimeout(60);
+}
+
+function raForget(string $queue): void
+{
+    foreach (['', ':notify', ':reserved', ':delayed'] as $part) {
+        Redis::connection()->del("queues:{$queue}{$part}");
+    }
+}
+
+it('keeps the tenants apart when several workers publish for all of them at once', function () {
+    $queue = raQueue();
+    $worlds = $on = [];
+    foreach (['a', 'b', 'c'] as $name) {
+        $worlds[$name] = raWorld();
+        foreach (['all', 'maker'] as $who) {
+            $on["{$name} {$who}"] = raListen($worlds[$name]['who'][$who]['headers'], $worlds[$name]['p']);
+        }
+    }
+    $rounds = 10;
+    for ($i = 0; $i < $rounds; $i++) {
+        foreach ($worlds as $w) {
+            raDo($w, 'PATCH', "tasks/{$w['t']}", ['title' => "Bí mật {$i}"]);
+        }
+    }
+    // The channels of c move while all of that still waits.
+    raDo($worlds['c'], 'DELETE', "projects/{$worlds['c']['p']}/members/{$worlds['c']['who']['other']['id']}");
+    expect(array_filter(raHeard($on)))->toBe([]); // nobody has worked yet
+
+    $workers = [raWorker($queue), raWorker($queue), raWorker($queue)];
+    try {
+        foreach ($workers as $worker) {
+            $worker->start();
+        }
+        foreach ($workers as $worker) {
+            expect($worker->wait())->toBe(0, $worker->getOutput().$worker->getErrorOutput());
+        }
+        $left = (int) Redis::connection()->llen("queues:{$queue}") + (int) Redis::connection()->zcard("queues:{$queue}:delayed");
+    } finally {
+        raForget($queue);
+    }
+
+    // More than one of them had work to do, or this says nothing about several at once.
+    expect(count(array_filter($workers, fn (Process $worker): bool => str_contains($worker->getOutput(), 'PublishActivity'))))->toBeGreaterThan(1)
+        ->and($left)->toBe(0);
+    $heard = raHeard($on);
+    foreach (['a', 'b'] as $name) {
+        $data = ['project_id' => $worlds[$name]['p'], 'task_id' => $worlds[$name]['t']];
+        expect($heard["{$name} all"])->toBe(array_fill(0, $rounds, ['project.tasks', 'task.updated', $data]))
+            ->and($heard["{$name} maker"])->toBe(array_fill(0, $rounds, ['user', 'task.updated', $data]));
+    }
+    expect($heard['c all'])->toBe([['tenant', 'channel.rotated', []]])->and($heard['c maker'])->toBe([['tenant', 'channel.rotated', []]]);
+})->group('auth', 'tenant', 'sec', 'realtime', 'redis');
+
+it('judges who may be told when the worker gets to it, not when it was done', function () {
+    $w = raWorld();
+    $queue = raQueue();
+    Fx::channelKey($w['tenant']);
+    raDo($w, 'PATCH', "tasks/{$w['t']}", ['title' => 'Bí mật']);
+    raDo($w, 'DELETE', "projects/{$w['p']}/members/{$w['who']['maker']['id']}");
+    // On the new channels, as somebody who asked again.
+    $on = ['maker' => raListen($w['who']['maker']['headers'], null), 'holder' => raListen($w['who']['holder']['headers'], null)];
+    try {
+        $worker = raWorker($queue);
+        expect($worker->run())->toBe(0, $worker->getOutput().$worker->getErrorOutput());
+    } finally {
+        raForget($queue);
+    }
+
+    $heard = raHeard($on);
+    expect($heard['maker'])->toBe([])->and($heard['holder'])->toBe([['user', 'task.updated', ['project_id' => $w['p'], 'task_id' => $w['t']]]]);
+})->group('auth', 'scope', 'sec', 'realtime', 'redis');
+
+it('tries again when the realtime server did not answer', function () {
+    $w = raWorld();
+    $on = ['all' => raListen($w['who']['all']['headers'], $w['p'])];
+    $queue = raQueue();
+    raDo($w, 'PATCH', "tasks/{$w['t']}", ['title' => 'Mới']);
+    try {
+        raWorker($queue, ['--once'], port: 1)->run();
+        $waiting = (int) Redis::connection()->zcard("queues:{$queue}:delayed");
+        $before = raHeard($on)['all'];
+        sleep(3); // the first backoff is 2 seconds
+        raWorker($queue)->run();
+    } finally {
+        raForget($queue);
+    }
+
+    expect($waiting)->toBe(1)->and($before)->toBe([])->and(raHeard($on)['all'])->toHaveCount(1);
+})->group('auth', 'realtime', 'redis');
+
+// --- Attacks by somebody of the tenant who sees only their own tasks (step 9.5) ---------------------------------------
+
+/**
+ * "other" of raWorld() on a connection of their own, with what they were rightly given.
+ *
+ * @param  array<mixed>  $w
+ * @return array{client: WebSocketClient, given: array<string, array{type: string, name: string, auth: string, channel_data: string}>}
+ */
+function raAttacker(array $w): array
+{
+    $client = new WebSocketClient;
+    $given = Http::send('POST', '/api/v1/realtime/subscriptions', $w['who']['other']['headers'], ['socket_id' => $client->socketId, 'project_id' => $w['p']])->assertOk()->json('data');
+
+    return ['client' => $client, 'given' => array_column((array) $given, null, 'type')];
+}
+
+it('does not let a signature open anything but what it was made for', function () {
+    $w = raWorld();
+    $there = raWorld();
+    Fx::channelKey($there['tenant']);
+    ['client' => $client, 'given' => $given] = raAttacker($w);
+    $key = fn (array $world): string => (string) Fx::db()->table('realtime_channel_keys')->where('tenant_id', $world['tenant'])->value('channel_key');
+    $holder = $w['who']['holder']['id'];
+    $tries = [
+        'the tasks, by the project' => [$given['project']['name'].'.tasks', $given['project']],
+        'another person, by their own' => [str_replace($w['who']['other']['id'], $holder, $given['user']['name']), $given['user']],
+        'another tenant whose key leaked' => ["private-tenant.{$there['tenant']}.{$key($there)}.tenant", $given['tenant']],
+        'as another person' => [$given['user']['name'], ['channel_data' => (string) json_encode(['user_id' => $holder])] + $given['user']],
+        'without the person' => [$given['user']['name'], ['channel_data' => ''] + $given['user']],
+        'presence' => ['presence-'.substr($given['project']['name'], 8), $given['project']],
+        'encrypted' => ['private-encrypted-'.substr($given['project']['name'], 8), $given['project']],
+    ];
+    foreach ($tries as $what => [$channel, $signature]) {
+        $client->subscribe($channel, ['auth' => $signature['auth'], 'channel_data' => $signature['channel_data']]);
+        expect($client->next())->toMatchArray(['event' => 'pusher:error', 'data' => ['code' => 4009, 'message' => 'Connection is unauthorized']], $what);
+    }
+    // Nor on another connection, which is what somebody who got hold of it would have.
+    $second = new WebSocketClient;
+    $second->subscribe($given['project']['name'], ['auth' => $given['project']['auth'], 'channel_data' => $given['project']['channel_data']]);
+    expect($second->next()['event'])->toBe('pusher:error');
+
+    raDo($w, 'PATCH', "tasks/{$w['t']}", ['title' => 'Bí mật']);
+    raDo($there, 'PATCH', "projects/{$there['p']}", ['name' => 'Bí mật']);
+    expect($client->rest())->toBe([])->and($second->rest())->toBe([]);
+})->group('auth', 'tenant', 'scope', 'sec', 'realtime');
+
+it('publishes nothing on the channels that need no signature, whatever they are called', function () {
+    $w = raWorld();
+    raListen($w['who']['all']['headers'], $w['p']);
+    ['client' => $client, 'given' => $given] = raAttacker($w);
+    $bare = substr($given['project']['name'], 8);
+    foreach ([$bare, "{$bare}.tasks", "cache-{$bare}.tasks", "Private-{$bare}.tasks", " private-{$bare}.tasks", '*', 'private*'] as $channel) {
+        $client->subscribe($channel, ['auth' => '']);
+    }
+    $client->rest();
+    raDo($w, 'PATCH', "tasks/{$w['t']}", ['title' => 'Bí mật']);
+    raDo($w, 'PATCH', "projects/{$w['p']}", ['name' => 'Bí mật']);
+
+    expect($client->rest())->toBe([]);
+})->group('auth', 'sec', 'realtime');
+
+it('hears nothing any more with signatures kept from before the access was lost', function () {
+    $w = raWorld();
+    ['client' => $client, 'given' => $given] = raAttacker($w);
+    $join = function () use ($client, $given): void {
+        foreach (['user', 'project'] as $type) {
+            $client->subscribe($given[$type]['name'], ['auth' => $given[$type]['auth'], 'channel_data' => $given[$type]['channel_data']]);
+            expect($client->next()['event'])->toBe('pusher_internal:subscription_succeeded');
+        }
+    };
+    $join();
+    raDo($w, 'DELETE', "projects/{$w['p']}/members/{$w['who']['other']['id']}");
+    $client->rest();
+    foreach (['user', 'project'] as $type) {
+        $client->send(['event' => 'pusher:unsubscribe', 'data' => ['channel' => $given[$type]['name']]]);
+    }
+    $join(); // the server still takes them: only the names tell the old channels from the new
+    raDo($w, 'PATCH', "projects/{$w['p']}", ['name' => 'Bí mật']);
+    raDo($w, 'POST', "projects/{$w['p']}/comments", ['body' => 'Bí mật']);
+
+    expect($client->rest())->toBe([]);
+})->group('auth', 'scope', 'sec', 'realtime');
+
+it('answers nothing about its channels, and takes no order, without the secret', function (string $method, string $path) {
+    $w = raWorld();
+    $on = ['all' => raListen($w['who']['all']['headers'], $w['p'])];
+    $name = $on['all']['channels']['project'];
+    $path = strtr($path, ['{channel}' => $name, '{user}' => $w['who']['all']['id']]);
+    $body = $method === 'POST' ? ['name' => 'task.updated', 'channels' => [$name], 'data' => '{}'] : [];
+    $url = 'http://127.0.0.1:'.ReverbServer::$port."/apps/test/{$path}?auth_key=".ReverbServer::KEY.'&auth_version=1.0&auth_timestamp='.time().'&auth_signature='.str_repeat('0', 64);
+    $answer = Outgoing::withBody((string) json_encode($body), 'application/json')->send($method, $url);
+
+    expect($answer->status())->toBe(401)->and($answer->body())->not->toContain($w['tenant'])
+        ->and(raHeard($on)['all'])->toBe([])->and($on['all']['client']->isClosed(0.1))->toBeFalse();
+})->with([
+    'the channels' => ['GET', 'channels'], 'a channel' => ['GET', 'channels/{channel}'], 'the connections' => ['GET', 'connections'],
+    'an event' => ['POST', 'events'], 'several' => ['POST', 'batch_events'], 'the end of somebody' => ['POST', 'users/{user}/terminate_connections'],
+])->group('auth', 'sec', 'realtime');
+
+it('ends the connection of who floods the server, and serves the others', function () {
+    $w = raWorld();
+    $on = ['all' => raListen($w['who']['all']['headers'], $w['p'])];
+    $flood = new WebSocketClient;
+    for ($i = 0; $i < 130; $i++) {
+        try {
+            $flood->send(['event' => 'pusher:ping']);
+        } catch (Throwable) {
+            break; // closed already
+        }
+    }
+    $closed = $flood->isClosed();
+    raDo($w, 'PATCH', "projects/{$w['p']}", ['name' => 'Mới']);
+
+    expect($closed)->toBeTrue()->and(raHeard($on)['all'])->toHaveCount(1);
+})->group('auth', 'sec', 'realtime');

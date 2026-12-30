@@ -32,3 +32,5 @@ Mỗi mục có lý do chưa làm và thời điểm nên xem lại. Chuyển th
 | Đặt lịch chạy `work:purge-orphan-files` | Lệnh đã có (P3-08) nhưng dự án chưa có scheduler; hiện chạy tay. Tenant đang bị đình chỉ không được dọn | Khi triển khai (Phase 7) |
 | Che tham số `signature` của link tải file trong log máy chủ web | Ai đọc được log trong 5 phút đầu dùng lại được link | Khi cấu hình máy chủ triển khai (Phase 7) |
 | Lưu file đính kèm trên S3 và mã hoá khi lưu | P3-08 chỉ dùng ổ local (user chốt); `TenantStorage` đọc ghi cả file thành chuỗi, chưa stream, và ghi file xảy ra trong transaction của request | Khi cần nhiều máy chủ hoặc nâng giới hạn dung lượng |
+| Hơn 1.000 kết nối realtime | P3-09 đo 900 kết nối trên một Reverb; ảnh Docker chưa có extension `uv` nên PHP chỉ theo dõi được khoảng 1.024 kết nối | Khi triển khai (Phase 7) |
+| Hàng đợi riêng cho tin realtime | Mọi job đang chung một hàng đợi, một lượt import lớn làm tin tới chậm | Khi triển khai (Phase 7), hoặc khi thấy chậm |
