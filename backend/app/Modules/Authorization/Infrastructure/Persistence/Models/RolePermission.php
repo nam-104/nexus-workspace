@@ -4,6 +4,7 @@ namespace App\Modules\Authorization\Infrastructure\Persistence\Models;
 
 use App\Modules\Authorization\Infrastructure\Services\PermissionCacheVersion;
 use App\Shared\Contracts\DataScope;
+use App\Shared\Contracts\RealtimeAccess;
 use App\Shared\MultiTenancy\Concerns\BelongsToTenant;
 use Illuminate\Database\Eloquent\Relations\Pivot;
 
@@ -36,6 +37,11 @@ class RolePermission extends Pivot
     {
         // attach, detach, sync and updateExistingPivot go through this class (Role::permissions() uses it).
         static::saved(fn () => app(PermissionCacheVersion::class)->bumpTenant());
-        static::deleted(fn () => app(PermissionCacheVersion::class)->bumpTenant());
+        static::deleted(function (): void {
+            app(PermissionCacheVersion::class)->bumpTenant();
+            app(RealtimeAccess::class)->rolesNarrowed();
+        });
+        // Another scope. It may be a wider one; the channels move all the same.
+        static::updated(fn () => app(RealtimeAccess::class)->rolesNarrowed());
     }
 }

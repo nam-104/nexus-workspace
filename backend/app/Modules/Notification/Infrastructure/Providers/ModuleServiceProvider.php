@@ -2,14 +2,21 @@
 
 namespace App\Modules\Notification\Infrastructure\Providers;
 
+use App\Modules\Notification\Infrastructure\Services\ChannelMoves;
+use App\Shared\Contracts\RealtimeAccess;
 use App\Shared\Http\Middleware\RequireHumanUser;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Console\Events\CommandStarting;
+use Illuminate\Database\Connection;
+use Illuminate\Database\Events\TransactionCommitting;
+use Illuminate\Database\Events\TransactionRolledBack;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
 use RuntimeException;
+use Throwable;
 
 /**
  * Realtime channels, and later the notifications (P3-10).
@@ -20,8 +27,26 @@ class ModuleServiceProvider extends ServiceProvider
     /** Characters. scripts/ensure-env.ps1 makes 48. */
     private const int MIN_SECRET_LENGTH = 32;
 
+    public function register(): void
+    {
+        $this->app->singleton(ChannelMoves::class);
+        $this->app->bind(RealtimeAccess::class, ChannelMoves::class);
+    }
+
     public function boot(): void
     {
+        // The outermost transaction of the connection tenants work on; savepoints say neither.
+        Event::listen(TransactionCommitting::class, function (TransactionCommitting $event): void {
+            if ($event->connectionName === DB::getDefaultConnection()) {
+                $this->moveChannels($event->connection);
+            }
+        });
+        Event::listen(TransactionRolledBack::class, function (TransactionRolledBack $event): void {
+            if ($event->connectionName === DB::getDefaultConnection() && $event->connection->transactionLevel() === 0) {
+                $this->app->make(ChannelMoves::class)->forget();
+            }
+        });
+
         // Runs before the route refuses a token of an integration, whose caller is no person and has no id to count by.
         RateLimiter::for('realtime-subscriptions', fn (Request $request) => Limit::perMinute((int) config('realtime.subscriptions_per_minute'))
             ->by(RequireHumanUser::personId($request) ?? (string) $request->ip()));
@@ -31,6 +56,19 @@ class ModuleServiceProvider extends ServiceProvider
                 $this->requireSecret();
             }
         });
+    }
+
+    /** Laravel leaves the transaction open in the database when something fails this late, so it is ended here. */
+    private function moveChannels(Connection $connection): void
+    {
+        try {
+            $this->app->make(ChannelMoves::class)->committing();
+        } catch (Throwable $e) {
+            if ($connection->getPdo()->inTransaction()) {
+                $connection->getPdo()->rollBack();
+            }
+            throw $e;
+        }
     }
 
     /** Whoever guesses the secret can sign themselves in to every channel of every tenant. */

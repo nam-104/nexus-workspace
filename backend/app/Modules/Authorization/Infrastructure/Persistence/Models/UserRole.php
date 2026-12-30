@@ -3,6 +3,7 @@
 namespace App\Modules\Authorization\Infrastructure\Persistence\Models;
 
 use App\Modules\Authorization\Infrastructure\Services\PermissionCacheVersion;
+use App\Shared\Contracts\RealtimeAccess;
 use App\Shared\MultiTenancy\Concerns\BelongsToTenant;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
@@ -32,7 +33,10 @@ class UserRole extends Model
     protected static function booted(): void
     {
         static::saved(fn () => app(PermissionCacheVersion::class)->bumpTenant());
-        static::deleted(fn () => app(PermissionCacheVersion::class)->bumpTenant());
+        static::deleted(function (): void {
+            app(PermissionCacheVersion::class)->bumpTenant();
+            app(RealtimeAccess::class)->rolesNarrowed();
+        });
     }
 
     /**

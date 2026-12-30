@@ -6,6 +6,7 @@ use App\Modules\Identity\Application\Auth\AuthenticateUser;
 use App\Modules\Identity\Infrastructure\Persistence\Models\PersonalAccessToken;
 use App\Modules\Identity\Presentation\Http\Requests\LoginRequest;
 use App\Modules\Identity\Presentation\Http\Resources\UserResource;
+use App\Shared\Contracts\RealtimeAccess;
 use App\Shared\Exceptions\BusinessException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -56,13 +57,17 @@ class AuthController
      * @response 204 scenario="Signed out"
      * @response 401 {"error": {"code": "unauthenticated", "message": "Authentication is required."}}
      */
-    public function logout(Request $request): Response
+    public function logout(Request $request, RealtimeAccess $realtime): Response
     {
+        // Of every device: the realtime server knows the person, not the device. The others connect again by themselves.
+        $userId = (string) $request->user()?->getAuthIdentifier();
+
         // A device signed in with a token: revoke that token. A cookie session is ended below.
         $token = $request->user()?->currentAccessToken();
 
         if ($token instanceof PersonalAccessToken) {
             $token->delete();
+            $realtime->disconnect($userId);
 
             return response()->noContent();
         }
@@ -73,6 +78,7 @@ class AuthController
             $request->session()->invalidate();
             $request->session()->regenerateToken();
         }
+        $realtime->disconnect($userId);
 
         return response()->noContent();
     }

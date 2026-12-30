@@ -10,6 +10,12 @@ final readonly class ChannelName
 {
     public function __construct(private string $tenantId, private string $key) {}
 
+    /** What everybody in the tenant may know, who just lost their place included: that the channels moved. */
+    public function tenant(): string
+    {
+        return $this->name('tenant');
+    }
+
     /** What concerns one person, wherever they are. */
     public function user(string $userId): string
     {

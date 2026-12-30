@@ -4,6 +4,7 @@ namespace App\Modules\Identity\Application\Auth;
 
 use App\Modules\Identity\Infrastructure\Persistence\Models\PersonalAccessToken;
 use App\Shared\Contracts\AuditLogger;
+use App\Shared\Contracts\RealtimeAccess;
 use App\Shared\Exceptions\BusinessException;
 use Illuminate\Support\Facades\DB;
 use LogicException;
@@ -21,6 +22,7 @@ final class IssueMobileToken
     public function __construct(
         private readonly AuthenticateUser $authenticate,
         private readonly AuditLogger $audit,
+        private readonly RealtimeAccess $realtime,
     ) {}
 
     /**
@@ -33,7 +35,9 @@ final class IssueMobileToken
 
         // Expired tokens are useless and must not count against the limit; the same device starts over.
         $user->tokens()->where('expires_at', '<', now())->delete();
-        $user->tokens()->where('name', $deviceName)->delete();
+        if ($user->tokens()->where('name', $deviceName)->delete() > 0) {
+            $this->realtime->disconnect($user->id);
+        }
 
         if ($user->tokens()->count() >= (int) config('sanctum.max_tokens_per_user')) {
             throw new BusinessException('token_limit_reached', 'This account is signed in on too many devices. Sign out of one first.', 409);

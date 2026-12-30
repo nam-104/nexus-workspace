@@ -5,6 +5,7 @@ namespace App\Modules\Identity\Application\Auth;
 use App\Modules\Identity\Infrastructure\Persistence\Models\User;
 use App\Modules\Identity\Infrastructure\Services\PasswordResetThrottle;
 use App\Modules\Identity\Infrastructure\Services\PasswordResetTokens;
+use App\Shared\Contracts\RealtimeAccess;
 use App\Shared\Exceptions\BusinessException;
 use Illuminate\Support\Str;
 
@@ -20,6 +21,7 @@ final class ResetPassword
     public function __construct(
         private readonly PasswordResetTokens $tokens,
         private readonly PasswordResetThrottle $throttle,
+        private readonly RealtimeAccess $realtime,
     ) {}
 
     /**
@@ -44,5 +46,6 @@ final class ResetPassword
         $user->save();
 
         $this->tokens->consume($user->id);
+        $this->realtime->disconnect($user->id);
     }
 }

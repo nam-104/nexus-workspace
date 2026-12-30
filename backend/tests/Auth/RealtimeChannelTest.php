@@ -89,6 +89,7 @@ it('names the channels by tenant, key and what they are of, and signs them for t
         'channel_data' => $data,
     ];
     expect($response->json('data'))->toBe([
+        $channel('tenant', "{$base}.tenant"),
         $channel('user', "{$base}.user.{$user}"),
         $channel('project', "{$base}.project.{$world['project']}"),
         $channel('project.tasks', "{$base}.project.{$world['project']}.tasks"),
@@ -111,8 +112,8 @@ it('signs in to channels the realtime server accepts, and that carry what is pub
 it('opens only the channel of the person without a project', function () {
     $world = rtWorld([], member: false);
 
-    expect(rtTypes($world, null))->toBe(['user'])
-        ->and(array_column((array) Http::send('POST', '/api/v1/realtime/subscriptions', $world['headers'], ['socket_id' => '1.2'])->assertOk()->json('data'), 'type'))->toBe(['user']);
+    expect(rtTypes($world, null))->toBe(['tenant', 'user'])
+        ->and(array_column((array) Http::send('POST', '/api/v1/realtime/subscriptions', $world['headers'], ['socket_id' => '1.2'])->assertOk()->json('data'), 'type'))->toBe(['tenant', 'user']);
 })->group('auth', 'realtime');
 
 it('opens the channel of the tasks only for who sees every task of the project', function (array $grants, array $types) {
@@ -122,16 +123,16 @@ it('opens the channel of the tasks only for who sees every task of the project',
 
     expect(rtTypes($world, $world['project']))->toBe($types);
 })->with([
-    'every task of the tenant' => [['project.view' => 'TENANT', 'task.view' => 'TENANT'], ['user', 'project', 'project.tasks']],
-    'the tasks of their projects' => [RT_SEES, ['user', 'project', 'project.tasks']],
-    'their own tasks' => [['project.view' => 'PARTICIPANT', 'task.view' => 'OWN'], ['user', 'project']],
-    'no tasks' => [['project.view' => 'PARTICIPANT'], ['user', 'project']],
+    'every task of the tenant' => [['project.view' => 'TENANT', 'task.view' => 'TENANT'], ['tenant', 'user', 'project', 'project.tasks']],
+    'the tasks of their projects' => [RT_SEES, ['tenant', 'user', 'project', 'project.tasks']],
+    'their own tasks' => [['project.view' => 'PARTICIPANT', 'task.view' => 'OWN'], ['tenant', 'user', 'project']],
+    'no tasks' => [['project.view' => 'PARTICIPANT'], ['tenant', 'user', 'project']],
 ])->group('auth', 'scope', 'rbac', 'realtime');
 
 it('does not open the tasks of a project somebody sees without being in it, when their tasks are those of their projects', function () {
     $world = rtWorld(['project.view' => 'TENANT', 'task.view' => 'PARTICIPANT'], member: false);
 
-    expect(rtTypes($world, $world['project']))->toBe(['user', 'project']);
+    expect(rtTypes($world, $world['project']))->toBe(['tenant', 'user', 'project']);
 })->group('auth', 'scope', 'realtime');
 
 it('refuses a project the person does not see, and signs nothing then', function (Closure $which, int $status) {

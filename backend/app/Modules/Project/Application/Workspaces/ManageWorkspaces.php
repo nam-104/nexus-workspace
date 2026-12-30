@@ -9,6 +9,7 @@ use App\Modules\Project\Infrastructure\Persistence\Models\Workspace;
 use App\Modules\Project\Infrastructure\Persistence\Models\WorkspaceMember;
 use App\Modules\Project\Infrastructure\Services\WorkspaceRoster;
 use App\Shared\Contracts\AuditLogger;
+use App\Shared\Contracts\RealtimeAccess;
 use App\Shared\Exceptions\BusinessException;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
@@ -37,6 +38,7 @@ final class ManageWorkspaces
         private readonly AuditLogger $audit,
         private readonly WorkspaceRoster $roster,
         private readonly LeaveProject $leave,
+        private readonly RealtimeAccess $realtime,
     ) {}
 
     public function create(string $code, string $name, ?string $description, string $creatorId): Workspace
@@ -161,6 +163,9 @@ final class ManageWorkspaces
                 ->where('workspace_id', $workspace->id)
                 ->where('tenant_user_id', $member->tenant_user_id)
                 ->update(['role' => $role]);
+            if ($old === WorkspaceMember::OWNER) {
+                $this->realtime->narrowed(); // an owner sees every project of the workspace
+            }
             $member->role = $role;
 
             $this->audit->record('project_workspace.member_role_changed', 'project_workspace', $workspace->id, ['user_id' => $userId, 'role' => $old], ['user_id' => $userId, 'role' => $role]);
@@ -183,6 +188,7 @@ final class ManageWorkspaces
                 ->where('workspace_id', $workspace->id)
                 ->where('tenant_user_id', $member->tenant_user_id)
                 ->delete();
+            $this->realtime->narrowed();
             $this->audit->record('project_workspace.member_removed', 'project_workspace', $workspace->id, ['user_id' => $userId, 'role' => $member->role]);
 
             $this->removeFromProjects($workspace, $member->tenant_user_id, $userId);

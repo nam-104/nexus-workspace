@@ -4,6 +4,7 @@ namespace App\Modules\Notification\Infrastructure\Services;
 
 use App\Modules\Notification\Infrastructure\Persistence\Models\ChannelKey;
 use App\Shared\MultiTenancy\TenantContext;
+use Illuminate\Support\Str;
 
 /** The key in the names of the realtime channels of the current tenant. Runs inside a tenant context. */
 final class ChannelKeys
@@ -14,6 +15,24 @@ final class ChannelKeys
     public function current(): string
     {
         return $this->read() ?? $this->make();
+    }
+
+    /**
+     * Gives the tenant a new key and returns the one it had, or null when it had none.
+     *
+     * A tenant without a key gets one all the same: a request may be making the first one right now, for somebody it judged
+     * before the change. The insert waits for that request, and the key it made is then replaced.
+     */
+    public function move(): ?string
+    {
+        if (ChannelKey::query()->insertOrIgnore(['tenant_id' => $this->context->current()]) > 0) {
+            return null;
+        }
+        $row = ChannelKey::query()->lockForUpdate()->sole();
+        $left = $row->channel_key;
+        $row->forceFill(['channel_key' => (string) Str::uuid()])->save();
+
+        return $left;
     }
 
     private function read(): ?string

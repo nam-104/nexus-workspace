@@ -5,6 +5,7 @@ namespace App\Modules\Identity\Application\Auth;
 use App\Modules\Identity\Infrastructure\Persistence\Models\PersonalAccessToken;
 use App\Modules\Identity\Infrastructure\Persistence\Models\User;
 use App\Shared\Contracts\AuditLogger;
+use App\Shared\Contracts\RealtimeAccess;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
@@ -13,7 +14,7 @@ use Illuminate\Support\Facades\DB;
  */
 final class ManageTokens
 {
-    public function __construct(private readonly AuditLogger $audit) {}
+    public function __construct(private readonly AuditLogger $audit, private readonly RealtimeAccess $realtime) {}
 
     /**
      * The user's tokens that have not expired, newest first.
@@ -44,6 +45,7 @@ final class ManageTokens
                 ->delete() > 0;
             if ($revoked) {
                 $this->audit->record('device_token.revoked', 'personal_access_token', $tokenId, ['user_id' => $user->id]);
+                $this->realtime->disconnect($user->id);
             }
 
             return $revoked;

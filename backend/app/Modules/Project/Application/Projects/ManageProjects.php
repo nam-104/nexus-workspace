@@ -10,6 +10,7 @@ use App\Modules\Project\Infrastructure\Services\ProjectBoard;
 use App\Modules\Project\Infrastructure\Services\ProjectJournal;
 use App\Modules\Project\Infrastructure\Services\ProjectRoster;
 use App\Modules\Project\Infrastructure\Services\WorkspaceRoster;
+use App\Shared\Contracts\RealtimeAccess;
 use App\Shared\Exceptions\BusinessException;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Database\QueryException;
@@ -42,6 +43,7 @@ final class ManageProjects
         private readonly ProjectRoster $roster,
         private readonly LeaveProject $leave,
         private readonly ProjectBoard $board,
+        private readonly RealtimeAccess $realtime,
     ) {}
 
     public function create(Workspace $workspace, string $code, string $name, ?string $description, string $creatorId): Project
@@ -165,6 +167,7 @@ final class ManageProjects
             $project = $this->lock($project);
 
             $project->delete();
+            $this->realtime->narrowed();
             $this->journal->record('project.deleted', $project->id, $project->id, [
                 'workspace_id' => $project->workspace_id, 'code' => $project->code, 'name' => $project->name, 'status' => $project->status,
             ]);
