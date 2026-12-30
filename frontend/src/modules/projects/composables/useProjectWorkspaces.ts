@@ -39,7 +39,7 @@ export function useWorkspaceOptions() {
   })
   const workspaces = computed(() => query.data.value ?? [])
   const names = computed(() => new Map(workspaces.value.map((workspace) => [workspace.id, workspace.name])))
-  return { workspaces, names, loaded: computed(() => query.data.value !== undefined) }
+  return { workspaces, names, loaded: computed(() => query.data.value !== undefined), loading: query.isLoading }
 }
 
 export function useWorkspace(id: MaybeRefOrGetter<string>) {

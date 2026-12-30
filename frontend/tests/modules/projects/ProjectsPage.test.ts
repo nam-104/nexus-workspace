@@ -80,6 +80,18 @@ describe('ProjectsPage: the list', () => {
     expect(bodyButton('Tạo dự án')).toBeUndefined()
   })
 
+  it('waits for the names of the workspaces instead of saying there is none, and says so when they cannot be read', async () => {
+    let fail: (error: unknown) => void = () => {}
+    workspaces.list.mockReturnValue(new Promise((_, reject) => (fail = reject)))
+    const { wrapper } = await open()
+    const cell = () => wrapper.findAll('tbody tr')[0]!.findAll('td')[1]!
+    expect(wrapper.findAll('tbody tr')[0]!.text()).toContain('Ứng dụng khách hàng')
+    expect(cell().text()).toBe('')
+    fail(apiError(403, 'forbidden'))
+    await settle()
+    expect(cell().text()).toBe('—')
+  })
+
   it('reads every page of the workspaces, to name and offer them all', async () => {
     workspaces.list.mockImplementation(({ page }) => Promise.resolve(paged([page === 1 ? WEB : MOBILE], { total: 101 })))
     const { wrapper } = await open()

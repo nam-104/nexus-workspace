@@ -11,6 +11,7 @@ import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseIconButton from '@/components/ui/BaseIconButton.vue'
 import BaseInput from '@/components/ui/BaseInput.vue'
 import BaseSelect from '@/components/ui/BaseSelect.vue'
+import BaseSkeleton from '@/components/ui/BaseSkeleton.vue'
 import { useFilterText } from '@/composables/useFilterText'
 import { usePermission } from '@/composables/usePermission'
 import { useTableQuery } from '@/composables/useTableQuery'
@@ -51,7 +52,7 @@ const total = computed(() => list.data.value?.meta.total ?? 0)
 const filtered = computed(() => query.filters.value.q !== undefined || query.filters.value.workspace_id !== undefined || status.value !== null)
 
 const seesWorkspaces = computed(() => permission.can('project_workspace.view'))
-const { workspaces, names, loaded } = useWorkspaceOptions()
+const { workspaces, names, loaded, loading: namesLoading } = useWorkspaceOptions()
 const openTo = computed(() => workspaces.value.filter((workspace) => workspace.abilities.create_project))
 const canCreate = computed(() => permission.can('project.create') && openTo.value.length > 0)
 
@@ -148,7 +149,7 @@ const { askArchive, bringBack, askRemove, busy } = useProjectActions(async () =>
   >
     <template #cell-name="{ row }"><RouterLink :to="{ name: 'project', params: { id: row.id } }" class="focus-ring rounded-sm break-words text-primary hover:underline">{{ row.name }}</RouterLink></template>
     <template #cell-code="{ row }"><span class="whitespace-nowrap">{{ row.code }}</span></template>
-    <template #cell-workspace_id="{ row }"><div class="min-w-28 break-words">{{ names.get(row.workspace_id) ?? dash }}</div></template>
+    <template #cell-workspace_id="{ row }"><BaseSkeleton v-if="namesLoading" width="6rem" /><div v-else class="min-w-28 break-words">{{ names.get(row.workspace_id) ?? dash }}</div></template>
     <template #cell-status="{ row }"><BaseStatus class="whitespace-nowrap" :variant="statusVariant(row.status)" :label="t(`status.${row.status}`)" /></template>
     <template #cell-created_at="{ row }"><span class="whitespace-nowrap">{{ formatDate(row.created_at) }}</span></template>
     <template #cell-actions="{ row }">
