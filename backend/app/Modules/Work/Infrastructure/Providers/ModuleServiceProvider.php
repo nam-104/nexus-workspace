@@ -4,8 +4,10 @@ namespace App\Modules\Work\Infrastructure\Providers;
 
 use App\Modules\Project\Events\ProjectActivityRecorded;
 use App\Modules\Work\Application\Activities\RecordActivity;
+use App\Modules\Work\Contracts\LiveComments;
 use App\Modules\Work\Events\AttachmentActivityRecorded;
 use App\Modules\Work\Events\CommentActivityRecorded;
+use App\Modules\Work\Infrastructure\Services\EloquentLiveComments;
 use App\Modules\Work\Presentation\Console\PurgeOrphanFilesCommand;
 use App\Shared\Http\Middleware\RequireHumanUser;
 use Illuminate\Cache\RateLimiting\Limit;
@@ -20,6 +22,11 @@ use Illuminate\Support\ServiceProvider;
  */
 class ModuleServiceProvider extends ServiceProvider
 {
+    public function register(): void
+    {
+        $this->app->bind(LiveComments::class, EloquentLiveComments::class);
+    }
+
     public function boot(): void
     {
         Event::listen(ProjectActivityRecorded::class, [RecordActivity::class, 'ofProject']);

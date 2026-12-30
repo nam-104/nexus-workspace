@@ -43,6 +43,17 @@ interface WorkPlaces
     public function narrowToSeenTasks(Request $request, EloquentBuilder|QueryBuilder $query, string $taskIdColumn): void;
 
     /**
+     * Narrows a query over records that hang on a task or a project to those whose place is there (not deleted, nor its
+     * project) and seen by the caller: the task by task.view, a project itself by project.view. So a record stays when
+     * task() or project() would give its place. The condition only removes rows.
+     *
+     * @param  EloquentBuilder<*>|QueryBuilder  $query
+     * @param  string  $projectIdColumn  the project id column of the query, with its table; never null
+     * @param  string  $taskIdColumn  the task id column of the query, with its table; null is the project itself
+     */
+    public function narrowToSeenPlaces(Request $request, EloquentBuilder|QueryBuilder $query, string $projectIdColumn, string $taskIdColumn): void;
+
+    /**
      * Whether the caller, who sees the project of the place, sees every task of it (task.view), whoever made it or has it:
      * those there are and those to come. False for who sees only their own.
      */
@@ -56,6 +67,14 @@ interface WorkPlaces
      * @return array<string, array{code: string, title: string}> by task id
      */
     public function namesOfTasks(array $taskIds): array;
+
+    /**
+     * The code and the name of the projects named, under the same terms as namesOfTasks.
+     *
+     * @param  list<string>  $projectIds
+     * @return array<string, array{code: string, name: string}> by project id
+     */
+    public function namesOfProjects(array $projectIds): array;
 
     /**
      * Whether the caller, who sees the place, may add something of their own to it. Not a VIEWER of the project, who only

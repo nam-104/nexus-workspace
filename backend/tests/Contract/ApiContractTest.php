@@ -1520,6 +1520,41 @@ it('answers the activity endpoints as documented', function () {
     }
 })->group('contract');
 
+it('answers the notification endpoints as documented', function () {
+    $tenant = Fx::tenant();
+    $person = ScopeFixtures::person($tenant, null, ['project.view' => 'TENANT', 'task.view' => 'TENANT']);
+    $me = ['Authorization' => 'Bearer '.ScopeFixtures::token($person), 'X-Tenant-ID' => $tenant];
+    $anonymous = ['X-Tenant-ID' => $tenant];
+    $elsewhere = ['X-Tenant-ID' => Fx::tenant()] + $me;
+    $missing = '0198a1c2-0000-7000-8000-0000000000ff';
+    $project = Fx::project($tenant, Fx::workspace($tenant), 'P', 'ACTIVE');
+    $membership = (string) Fx::db()->table('tenant_users')->where('tenant_id', $tenant)->where('user_id', $person->id)->value('id');
+    $id = Fx::notification($tenant, $membership, $project, ['task_id' => Fx::task($tenant, $project), 'actor_id' => (string) $person->id]);
+
+    $calls = [
+        ['GET', '/api/v1/notifications', '', [[$me, [], 200], [$anonymous, [], 401], [$elsewhere, [], 403]]],
+        ['GET', '/api/v1/notifications', '?cursor=x', [[$me, [], 422]]],
+        ['GET', '/api/v1/notifications/unread-count', '', [[$me, [], 200], [$anonymous, [], 401], [$elsewhere, [], 403]]],
+        ['POST', '/api/v1/notifications/{notification}/read', $id, [[$me, [], 204], [$anonymous, [], 401], [$elsewhere, [], 403]]],
+        ['POST', '/api/v1/notifications/{notification}/read', $missing, [[$me, [], 404]]],
+        ['POST', '/api/v1/notifications/read-all', '', [[$me, [], 204], [$anonymous, [], 401], [$elsewhere, [], 403]]],
+        ['GET', '/api/v1/notification-preferences', '', [[$me, [], 200], [$anonymous, [], 401], [$elsewhere, [], 403]]],
+        ['PATCH', '/api/v1/notification-preferences', '', [[$me, ['type' => 'task_due', 'in_app' => false], 200], [$me, ['type' => 'x', 'in_app' => false], 422], [$anonymous, [], 401], [$elsewhere, ['type' => 'task_due', 'in_app' => false], 403]]],
+    ];
+    foreach ($calls as [$method, $path, $with, $cases]) {
+        $uri = str_contains($path, '{') ? str_replace('{notification}', $with, $path) : $path.$with;
+        foreach ($cases as [$who, $body, $status]) {
+            $response = Http::send($method, $uri, $who, $body);
+            expect($response->getStatusCode())->toBe($status, "{$method} {$uri}");
+            expectDocumented($method, $path, $response);
+            if ($status === 200) {
+                $data = $response->json('data');
+                expect(itemFields(array_is_list($data) ? $data[0] : $data))->toBe(OpenApiSpec::dataFields($method, $path, 200));
+            }
+        }
+    }
+})->group('contract');
+
 it('answers the comment endpoints as documented', function () {
     $tenant = Fx::tenant();
     $headers = fn (array $grants) => ['Authorization' => 'Bearer '.ScopeFixtures::token(ScopeFixtures::person($tenant, null, $grants)), 'X-Tenant-ID' => $tenant];

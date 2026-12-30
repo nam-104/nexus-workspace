@@ -52,6 +52,9 @@ function sweepWorld(): array
     $otherAttachment = Fx::attachment($other, $otherProject, ['task_id' => $otherTask]);
     $device = (string) Http::send('POST', '/api/v1/auth/tokens', [], ['email' => $member->email, 'password' => 'password', 'device_name' => 'phone'])->json('data.token');
 
+    $otherNotification = Fx::notification($other, $otherTenantUser, $otherProject, ['task_id' => $otherTask]);
+    Fx::notificationPreference($other, $otherTenantUser);
+
     return [
         'caller' => $caller,
         'tenant' => $tenant,
@@ -75,6 +78,7 @@ function sweepWorld(): array
             'sprint' => $otherSprint,
             'comment' => $otherComment,
             'attachment' => $otherAttachment,
+            'notification' => $otherNotification,
         ],
     ];
 }
@@ -87,7 +91,7 @@ function sweepWorld(): array
  */
 function sweepPlaceholderIds(): array
 {
-    return array_fill_keys(['role', 'department', 'position', 'employee', 'team', 'invitation', 'import', 'user', 'integration-token', 'device-token', 'workspace', 'project', 'task', 'label', 'column', 'sprint', 'comment', 'attachment'], 'x');
+    return array_fill_keys(['role', 'department', 'position', 'employee', 'team', 'invitation', 'import', 'user', 'integration-token', 'device-token', 'workspace', 'project', 'task', 'label', 'column', 'sprint', 'comment', 'attachment', 'notification'], 'x');
 }
 
 /**
@@ -186,6 +190,7 @@ function sweepCases(array $ids): array
         'DELETE api/v1/attachments/{attachment}' => ["/api/v1/attachments/{$ids['attachment']}", []],
         'GET api/v1/tasks/{task}/activities' => ["/api/v1/tasks/{$ids['task']}/activities", []],
         'GET api/v1/projects/{project}/activities' => ["/api/v1/projects/{$ids['project']}/activities", []],
+        'POST api/v1/notifications/{notification}/read' => ["/api/v1/notifications/{$ids['notification']}/read", []],
     ];
 }
 

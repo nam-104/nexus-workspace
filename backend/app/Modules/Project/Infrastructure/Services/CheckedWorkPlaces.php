@@ -64,6 +64,19 @@ final class CheckedWorkPlaces implements WorkPlaces
         $query->where(fn (EloquentBuilder|QueryBuilder $shown) => $shown->whereNull($taskIdColumn)->orWhereExists($seen->toBase()));
     }
 
+    public function narrowToSeenPlaces(Request $request, EloquentBuilder|QueryBuilder $query, string $projectIdColumn, string $taskIdColumn): void
+    {
+        $live = Project::query()->whereColumn('projects.id', $projectIdColumn);
+        $project = $live->clone();
+        $this->scope->apply($project, $request, 'project.view', ScopeColumns::projects());
+        $task = Task::query()->whereColumn('tasks.id', $taskIdColumn);
+        $this->scope->apply($task, $request, 'task.view', ScopeColumns::tasks());
+
+        $query->whereExists($live->toBase())->where(fn (EloquentBuilder|QueryBuilder $seen) => $seen
+            ->where(fn (EloquentBuilder|QueryBuilder $itself) => $itself->whereNull($taskIdColumn)->whereExists($project->toBase()))
+            ->orWhereExists($task->toBase()));
+    }
+
     public function seesEveryTask(Request $request, WorkPlace $place): bool
     {
         // Asked about a task that is nobody's: OWN does not reach it.
@@ -78,6 +91,17 @@ final class CheckedWorkPlaces implements WorkPlaces
 
         return Task::withTrashed()->whereKey($taskIds)->get(['id', 'code', 'title'])
             ->mapWithKeys(fn (Task $task): array => [$task->id => ['code' => $task->code, 'title' => $task->title]])
+            ->all();
+    }
+
+    public function namesOfProjects(array $projectIds): array
+    {
+        if ($projectIds === []) {
+            return [];
+        }
+
+        return Project::withTrashed()->whereKey($projectIds)->get(['id', 'code', 'name'])
+            ->mapWithKeys(fn (Project $project): array => [$project->id => ['code' => $project->code, 'name' => $project->name]])
             ->all();
     }
 

@@ -102,7 +102,7 @@ Mục tiêu: workspace, project, task, Kanban, sprint, thảo luận, activity l
 - **Kiểm tra task:** đúng người nhận, đúng nội dung, không gửi cho người ngoài scope; đánh dấu đã đọc; tôn trọng cài đặt; job mang `tenant_id`; không gửi trùng khi job chạy lại.
 - **Kiểm tra chéo:** `tenant` (job), `scope`; realtime (P3-09) cập nhật số thông báo.
 - **Xong khi:** test idempotent cho job thông báo xanh.
-- **Tình trạng (30/12/2026):** 10.1 xong (bảng `notifications`, `notification_preferences`; tối đa 20 người nhắc trong một bình luận). 10.2 xong (thông báo khi giao task và nhắc tên, ghi trong transaction của thao tác; realtime sau commit). Còn 10.3 API, 10.4 email gom nhóm và nhắc đến hạn, 10.5 ca tấn công, worker thật và bằng chứng.
+- **Tình trạng (30/12/2026):** 10.1 xong (bảng `notifications`, `notification_preferences`; tối đa 20 người nhắc trong một bình luận). 10.2 xong (thông báo khi giao task và nhắc tên, ghi trong transaction của thao tác; realtime sau commit). 10.3 xong (API danh sách, số chưa đọc, đánh dấu đã đọc, cài đặt; lọc quyền trong truy vấn). Còn 10.4 email gom nhóm và nhắc đến hạn, 10.5 ca tấn công, worker thật và bằng chứng.
 
 ### P3-11 · Giao diện workspace và project — `Chưa làm`
 - **Phụ thuộc:** P3-01, P3-02.

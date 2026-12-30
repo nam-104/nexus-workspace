@@ -31,6 +31,15 @@ class Notification extends Model
 {
     use BelongsToTenant, HasUuids;
 
+    /** Filled when read for the API (NotificationReader): the task, or the project when it is about that, and who did it. */
+    public ?string $actorName = null;
+
+    /** @var array{id: string, code: string, title: string}|null */
+    public ?array $task = null;
+
+    /** @var array{id: string, code: string, name: string}|null */
+    public ?array $project = null;
+
     protected $table = 'notifications';
 
     /** The database writes created_at. */
