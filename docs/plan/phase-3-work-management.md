@@ -14,7 +14,7 @@ Mục tiêu: workspace, project, task, Kanban, sprint, thảo luận, activity l
 | P3-06 | Thảo luận và bình luận | P3-03 | Xong | [bằng chứng](../evidence/P3-06/index.md) (vào `main` 25/12/2026, CI run 51708877448 xanh) |
 | P3-07 | Activity log | P3-03, P3-06 | Xong | [bằng chứng](../evidence/P3-07/index.md) (vào `main` 25/12/2026, CI run 51727262888 xanh) |
 | P3-08 | File đính kèm | P3-03 | Xong | [bằng chứng](../evidence/P3-08/index.md) (vào `main` 28/12/2026, CI run 52256065949 xanh) |
-| P3-09 | Realtime (WebSocket) theo tenant | P3-04, P3-06 | Đang làm | |
+| P3-09 | Realtime (WebSocket) theo tenant | P3-04, P3-06 | Xong | [bằng chứng](../evidence/P3-09/index.md) (vào `main` 30/12/2026, CI run 52673034782 xanh) |
 | P3-10 | Thông báo | P3-06, P3-09 | Chưa làm | |
 | P3-11 | Giao diện workspace và project | P3-01, P3-02 | Chưa làm | |
 | P3-12 | Giao diện Kanban | P3-04, P3-05 | Chưa làm | |
@@ -88,13 +88,13 @@ Mục tiêu: workspace, project, task, Kanban, sprint, thảo luận, activity l
 - **Xong khi:** thẻ `tenant` bao phủ file đính kèm.
 - **Tình trạng (28/12/2026):** mọi bước làm xong, CI `main` (run 52256065949: Pest 3388, e2e với backend thật 167) xanh. Luật đã chốt với user, giới hạn và điều P3-09, P3-10, P3-13 cần biết ở [bằng chứng](../evidence/P3-08/index.md).
 
-### P3-09 · Realtime (WebSocket) theo tenant — `Đang làm`
+### P3-09 · Realtime (WebSocket) theo tenant — `Xong`
 - **Phụ thuộc:** P3-04, P3-06.
 - **Việc làm:** dựng máy chủ realtime (Laravel Reverb hoặc tương đương); kênh riêng tư theo tenant/project; xác thực kênh bằng cùng cơ chế auth và kiểm tra membership; phát sự kiện khi task thay đổi/bình luận mới.
 - **Kiểm tra task:** user đúng đăng ký được kênh; user tenant khác hoặc không thuộc project bị từ chối; bị gỡ khỏi project thì ngắt kênh; sự kiện chỉ đến đúng người; tải nhiều kết nối.
 - **Kiểm tra chéo:** `auth` (cookie và Bearer đều xác thực được kênh); `tenant` (tên kênh có tiền tố tenant); `scope`.
 - **Xong khi:** không có sự kiện lọt sang tenant khác trong test đồng thời.
-- **Tình trạng (30/12/2026):** mọi bước làm xong và đạt trên máy local, chờ CI `main`. Luật đã chốt với user, số đo tải, giới hạn và điều P3-10, P3-14 cần biết ở [bằng chứng](../evidence/P3-09/index.md).
+- **Tình trạng (30/12/2026):** mọi bước làm xong, CI `main` (run 52673034782: Pest 3505, e2e với backend thật 167) xanh. Luật đã chốt với user, số đo tải, giới hạn và điều P3-10, P3-14 cần biết ở [bằng chứng](../evidence/P3-09/index.md).
 
 ### P3-10 · Thông báo — `Chưa làm`
 - **Phụ thuộc:** P3-06, P3-09.

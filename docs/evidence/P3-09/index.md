@@ -1,6 +1,6 @@
 # Bằng chứng P3-09 · Realtime theo tenant
 
-Trạng thái: **Đạt trên máy local, chờ CI `main`.** Nhánh `feature/p3-09-realtime` (từ `main` ở `652507d`). Mỗi bước một commit: 9.1 `7b9559c` (máy chủ Reverb), 9.2 `54189b8` (mã kênh, ký kênh), 9.3 `2de2104` (mất quyền thì đổi kênh), 9.4 `4d57006` (phát sự kiện); bước 9.5 (worker thật, nhiều tenant, tấn công, tải, bằng chứng) là commit cuối. Kèm `eec35ef` sửa một test chập chờn có sẵn của lời mời.
+Trạng thái: **Xong.** Đạt trên máy local và CI `main`. Nhánh `feature/p3-09-realtime` (từ `main` ở `652507d`). Mỗi bước một commit: 9.1 `7b9559c` (máy chủ Reverb), 9.2 `54189b8` (mã kênh, ký kênh), 9.3 `2de2104` (mất quyền thì đổi kênh), 9.4 `4d57006` (phát sự kiện); bước 9.5 (worker thật, nhiều tenant, tấn công, tải, bằng chứng) `ade6e24`. Kèm `eec35ef` sửa một test chập chờn có sẵn của lời mời.
 
 ## Làm gì
 
@@ -147,4 +147,6 @@ Các ca ở bước 9.2 (header tenant giả, token tích hợp, `socket_id` l�
 
 - Realtime và queue 140; quét chéo tenant, lời mời và kiến trúc 199: đều qua ở lượt cuối. `composer lint` sạch.
 - Chạy ở bước 9.4, từ đó code trong `app/` không đổi: tấn công, chéo tenant, RBAC và hợp đồng 421; project, task, sprint 466; `tests/Schema` 502; file, bình luận, activity và kiến trúc 308. Trong nhóm cuối `ActivityLogTest` đỏ một ca vì chạy song song với bộ khác dùng chung thư mục `Storage::fake`; chạy lại riêng thì qua.
-- **Chưa chạy:** Pest đầy đủ (để CI chạy) và Infection cho phần mới.
+- **Chưa chạy:** Infection cho phần mới.
+
+**CI `main` (30/12/2026):** [run 52673034782](https://github.com/nam-104/nexus-workspace/actions/runs/52673034782) trên `f7c2fb7` xanh: Pest 3505 (40.125 assertion), độ phủ 97,7%, e2e với backend thật (luồng) 167. Các job frontend được bỏ qua vì P3-09 không đụng `frontend/`. Lượt trước đỏ không do P3-09: `composer audit` báo lỗ hổng mới ở `egulias/email-validator`, `league/commonmark`, `predis/predis`, `nette/utils`; nâng cả bốn ở `f7c2fb7`.
