@@ -5,6 +5,7 @@ namespace App\Modules\Notification\Infrastructure\Providers;
 use App\Modules\Notification\Application\Activities\AnnounceActivity;
 use App\Modules\Notification\Application\Notifications\NotifyPeople;
 use App\Modules\Notification\Infrastructure\Services\ChannelMoves;
+use App\Modules\Notification\Presentation\Console\RemindOfDueTasksCommand;
 use App\Modules\Project\Events\ProjectActivityRecorded;
 use App\Modules\Work\Events\AttachmentActivityRecorded;
 use App\Modules\Work\Events\CommentActivityRecorded;
@@ -40,6 +41,10 @@ class ModuleServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
+        if ($this->app->runningInConsole()) {
+            $this->commands([RemindOfDueTasksCommand::class]);
+        }
+
         // The outermost transaction of the connection tenants work on; savepoints say neither.
         Event::listen(TransactionCommitting::class, function (TransactionCommitting $event): void {
             if ($event->connectionName === DB::getDefaultConnection()) {

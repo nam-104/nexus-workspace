@@ -34,3 +34,7 @@ Mỗi mục có lý do chưa làm và thời điểm nên xem lại. Chuyển th
 | Lưu file đính kèm trên S3 và mã hoá khi lưu | P3-08 chỉ dùng ổ local (user chốt); `TenantStorage` đọc ghi cả file thành chuỗi, chưa stream, và ghi file xảy ra trong transaction của request | Khi cần nhiều máy chủ hoặc nâng giới hạn dung lượng |
 | Hơn 1.000 kết nối realtime | P3-09 đo 900 kết nối trên một Reverb; ảnh Docker chưa có extension `uv` nên PHP chỉ theo dõi được khoảng 1.024 kết nối | Khi triển khai (Phase 7) |
 | Hàng đợi riêng cho tin realtime | Mọi job đang chung một hàng đợi, một lượt import lớn làm tin tới chậm | Khi triển khai (Phase 7), hoặc khi thấy chậm |
+| Đặt lịch chạy `notifications:remind-due-tasks` lúc 8:00 mỗi ngày | Lệnh đã có (P3-10) nhưng dự án chưa có scheduler; hiện chạy tay. Chạy lại không báo trùng | Khi triển khai (Phase 7) |
+| Múi giờ nhắc đến hạn theo từng workspace | P3-10 dùng một cấu hình chung `NOTIFICATION_TIMEZONE` (user chốt) | P4-01, khi workspace có múi giờ |
+| Báo khi task quá hạn, và khi task của mình có bình luận mới mà không nhắc tên | P3-10 chưa làm (user chốt): dễ gây nhiễu | Khi có người dùng cần |
+| Email theo ngôn ngữ của người nhận | Mọi email của hệ thống đang viết tiếng Anh; tài khoản chưa lưu ngôn ngữ | Trước khi bật workspace thật |

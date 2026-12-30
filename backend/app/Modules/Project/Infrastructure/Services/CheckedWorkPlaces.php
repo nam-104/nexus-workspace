@@ -16,6 +16,7 @@ use App\Shared\Contracts\DataScopeFilter;
 use App\Shared\Contracts\PermissionChecker;
 use App\Shared\Contracts\ScopeColumns;
 use App\Shared\Exceptions\BusinessException;
+use Closure;
 use Illuminate\Database\Eloquent\Builder as EloquentBuilder;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Database\Query\Builder as QueryBuilder;
@@ -66,11 +67,25 @@ final class CheckedWorkPlaces implements WorkPlaces
 
     public function narrowToSeenPlaces(Request $request, EloquentBuilder|QueryBuilder $query, string $projectIdColumn, string $taskIdColumn): void
     {
+        $this->narrowPlaces($query, $projectIdColumn, $taskIdColumn, fn (EloquentBuilder $rows, string $permission, ScopeColumns $columns) => $this->scope->apply($rows, $request, $permission, $columns));
+    }
+
+    public function narrowToPlacesSeenBy(string $userId, EloquentBuilder|QueryBuilder $query, string $projectIdColumn, string $taskIdColumn): void
+    {
+        $this->narrowPlaces($query, $projectIdColumn, $taskIdColumn, fn (EloquentBuilder $rows, string $permission, ScopeColumns $columns) => $this->scope->applyForUser($rows, $userId, $permission, $columns));
+    }
+
+    /**
+     * @param  EloquentBuilder<*>|QueryBuilder  $query
+     * @param  Closure(EloquentBuilder<*>, string, ScopeColumns): void  $narrow  to what the person sees with a permission
+     */
+    private function narrowPlaces(EloquentBuilder|QueryBuilder $query, string $projectIdColumn, string $taskIdColumn, Closure $narrow): void
+    {
         $live = Project::query()->whereColumn('projects.id', $projectIdColumn);
         $project = $live->clone();
-        $this->scope->apply($project, $request, 'project.view', ScopeColumns::projects());
+        $narrow($project, 'project.view', ScopeColumns::projects());
         $task = Task::query()->whereColumn('tasks.id', $taskIdColumn);
-        $this->scope->apply($task, $request, 'task.view', ScopeColumns::tasks());
+        $narrow($task, 'task.view', ScopeColumns::tasks());
 
         $query->whereExists($live->toBase())->where(fn (EloquentBuilder|QueryBuilder $seen) => $seen
             ->where(fn (EloquentBuilder|QueryBuilder $itself) => $itself->whereNull($taskIdColumn)->whereExists($project->toBase()))
@@ -168,6 +183,29 @@ final class CheckedWorkPlaces implements WorkPlaces
 
             return $scope === DataScope::Tenant || ($scope !== null && isset($there[$user]));
         }));
+    }
+
+    public function assignedTasksDueOn(string $date): array
+    {
+        $rows = Task::query()
+            ->join('tenant_users', fn (JoinClause $join) => $join->on('tenant_users.id', '=', 'tasks.assignee_tenant_user_id')->on('tenant_users.tenant_id', '=', 'tasks.tenant_id'))
+            ->join('projects', fn (JoinClause $join) => $join->on('projects.id', '=', 'tasks.project_id')->on('projects.tenant_id', '=', 'tasks.tenant_id'))
+            ->whereNull('tenant_users.deleted_at')->where('tenant_users.status', 'ACTIVE')
+            ->whereNull('projects.deleted_at')->where('projects.status', '!=', ProjectStatus::ARCHIVED)
+            ->where('tasks.due_date', $date)->whereNotIn('tasks.status', Task::FINISHED)
+            ->orderBy('tasks.id')->toBase()
+            ->get(['tasks.id', 'tasks.project_id', 'tenant_users.user_id', 'tenant_users.id as membership_id']);
+
+        $found = [];
+        foreach ($rows->groupBy('user_id') as $userId => $theirs) {
+            $seen = Task::query()->whereKey($theirs->pluck('id')->all());
+            $this->scope->applyForUser($seen, (string) $userId, 'task.view', ScopeColumns::tasks());
+            foreach ($theirs->whereIn('id', $seen->pluck('tasks.id')->all()) as $task) {
+                $found[] = ['project_id' => (string) $task->project_id, 'task_id' => (string) $task->id, 'user_id' => (string) $userId, 'membership_id' => (string) $task->membership_id];
+            }
+        }
+
+        return $found;
     }
 
     public function hold(WorkPlace $place): void

@@ -3,6 +3,7 @@
 namespace App\Modules\Notification\Infrastructure\Services;
 
 use App\Modules\Notification\Infrastructure\Persistence\Models\Notification;
+use App\Modules\Notification\Infrastructure\Persistence\Models\NotificationPreference;
 use App\Modules\Project\Contracts\WorkPlaces;
 use App\Modules\Work\Contracts\LiveComments;
 use App\Shared\Contracts\MemberProfiles;
@@ -60,6 +61,28 @@ final class NotificationReader
         $this->name($notifications);
 
         return $page;
+    }
+
+    /**
+     * Those of the notifications named that are still to be told by email to a person who is not the caller: not read in the
+     * app, of a type whose email is still on, and under the terms of query().
+     *
+     * @param  list<string>  $ids
+     * @return array{total: int, newest: list<Notification>} with names, at most $most of them
+     */
+    public function forEmail(string $userId, string $membershipId, array $ids, int $most): array
+    {
+        $query = Notification::query()->whereKey($ids)->where('notifications.tenant_user_id', $membershipId)
+            ->where('notifications.by_email', true)->whereNull('notifications.read_at')
+            ->whereNotIn('notifications.type', NotificationPreference::query()->select('type')->where('tenant_user_id', $membershipId)->where('by_email', false));
+        $this->places->narrowToPlacesSeenBy($userId, $query, 'notifications.project_id', 'notifications.task_id');
+        $this->comments->narrowToLive($query, 'notifications.comment_id');
+        $total = $query->count();
+        /** @var list<Notification> $newest */
+        $newest = $query->orderByDesc('notifications.created_at')->orderByDesc('notifications.id')->limit($most)->get()->all();
+        $this->name($newest);
+
+        return ['total' => $total, 'newest' => $newest];
     }
 
     /** @param  list<Notification>  $notifications */

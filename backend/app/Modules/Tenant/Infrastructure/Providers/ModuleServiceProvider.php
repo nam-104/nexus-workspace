@@ -11,6 +11,7 @@ use App\Modules\Tenant\Infrastructure\Services\EloquentMemberEmployee;
 use App\Modules\Tenant\Infrastructure\Services\EloquentMemberOffboarding;
 use App\Modules\Tenant\Infrastructure\Services\EloquentMembershipVerifier;
 use App\Modules\Tenant\Infrastructure\Services\EloquentTenantLister;
+use App\Modules\Tenant\Infrastructure\Services\EloquentTenantNames;
 use App\Modules\Tenant\Infrastructure\Services\EloquentTenantResolver;
 use App\Modules\Tenant\Infrastructure\Services\QueueInvitationNotifier;
 use App\Modules\Tenant\Presentation\Console\E2eExpireInvitationCommand;
@@ -25,6 +26,7 @@ use App\Shared\Contracts\MemberEmployee;
 use App\Shared\Contracts\MemberOffboarding;
 use App\Shared\Contracts\MembershipVerifier;
 use App\Shared\Contracts\TenantLister;
+use App\Shared\Contracts\TenantNames;
 use App\Shared\Contracts\TenantResolver;
 use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Support\ServiceProvider;
@@ -39,6 +41,7 @@ class ModuleServiceProvider extends ServiceProvider
     {
         $this->app->bind(TenantResolver::class, EloquentTenantResolver::class);
         $this->app->bind(MembershipVerifier::class, EloquentMembershipVerifier::class);
+        $this->app->bind(TenantNames::class, EloquentTenantNames::class);
         $this->app->bind(TenantLister::class, EloquentTenantLister::class);
         $this->app->bind(MemberEmployee::class, EloquentMemberEmployee::class);
         $this->app->bind(EmployeeMembership::class, EloquentEmployeeMembership::class);

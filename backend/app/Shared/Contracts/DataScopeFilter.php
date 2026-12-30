@@ -24,6 +24,13 @@ interface DataScopeFilter
      */
     public function apply(EloquentBuilder|QueryBuilder $query, Request $request, string $permission, ScopeColumns $columns): void;
 
+    /**
+     * apply() for a person named by id, when there is no request of theirs (a job). Not cached, like coversForUser().
+     *
+     * @param  EloquentBuilder<*>|QueryBuilder  $query
+     */
+    public function applyForUser(EloquentBuilder|QueryBuilder $query, string $userId, string $permission, ScopeColumns $columns): void;
+
     public function covers(Request $request, string $permission, ScopedRecord $record): bool;
 
     /**

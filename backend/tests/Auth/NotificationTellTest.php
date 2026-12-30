@@ -1,6 +1,7 @@
 <?php
 
 use App\Modules\Notification\Infrastructure\Jobs\AnnounceNotifications;
+use App\Modules\Notification\Infrastructure\Jobs\TakeNotificationsForEmail;
 use App\Modules\Project\Events\ProjectActivityRecorded;
 use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Support\Facades\DB;
@@ -16,7 +17,7 @@ use Tests\Support\TenantRun;
 // Task P3-10, step 10.2: who is notified when a task is given to somebody and when a comment mentions people. What goes over
 // the realtime channels is in RealtimeActivityTest.
 
-beforeEach(fn () => Queue::fake([AnnounceNotifications::class]));
+beforeEach(fn () => Queue::fake([AnnounceNotifications::class, TakeNotificationsForEmail::class]));
 
 /**
  * @param  array<string, string>  $grants

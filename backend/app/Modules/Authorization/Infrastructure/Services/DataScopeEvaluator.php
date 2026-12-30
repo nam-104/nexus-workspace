@@ -63,8 +63,20 @@ class DataScopeEvaluator implements DataScopeFilter
 
     public function apply(EloquentBuilder|QueryBuilder $query, Request $request, string $permission, ScopeColumns $columns): void
     {
-        $reach = $this->reach($request, $permission);
+        $this->narrow($query, $this->reach($request, $permission), $permission, $columns);
+    }
 
+    public function applyForUser(EloquentBuilder|QueryBuilder $query, string $userId, string $permission, ScopeColumns $columns): void
+    {
+        $tenantId = $this->context->current();
+        $this->narrow($query, $tenantId === null ? new ScopeReach(null) : $this->work($tenantId, $userId, $permission), $permission, $columns);
+    }
+
+    /**
+     * @param  EloquentBuilder<*>|QueryBuilder  $query
+     */
+    private function narrow(EloquentBuilder|QueryBuilder $query, ScopeReach $reach, string $permission, ScopeColumns $columns): void
+    {
         match ($reach->scope) {
             DataScope::Tenant => null,
             DataScope::Own => $this->applyOwn($query, $reach, $columns),

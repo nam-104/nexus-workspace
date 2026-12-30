@@ -54,6 +54,13 @@ interface WorkPlaces
     public function narrowToSeenPlaces(Request $request, EloquentBuilder|QueryBuilder $query, string $projectIdColumn, string $taskIdColumn): void;
 
     /**
+     * narrowToSeenPlaces for a person named by id, as things are now. For a job, where there is no caller.
+     *
+     * @param  EloquentBuilder<*>|QueryBuilder  $query
+     */
+    public function narrowToPlacesSeenBy(string $userId, EloquentBuilder|QueryBuilder $query, string $projectIdColumn, string $taskIdColumn): void;
+
+    /**
      * Whether the caller, who sees the project of the place, sees every task of it (task.view), whoever made it or has it:
      * those there are and those to come. False for who sees only their own.
      */
@@ -112,6 +119,15 @@ interface WorkPlaces
      * @return list<string>
      */
     public function followersOf(string $projectId, array $taskIds, array $alsoUserIds = []): array;
+
+    /**
+     * The tasks due on that day that are still work (not done, not cancelled, in a project that is not archived) and whose
+     * assignee, an active member of the tenant, sees them (task.view) as things are now. For a command, where there is no caller.
+     *
+     * @param  string  $date  Y-m-d
+     * @return list<array{project_id: string, task_id: string, user_id: string, membership_id: string}> of whom each task is
+     */
+    public function assignedTasksDueOn(string $date): array;
 
     /**
      * Holds the place as it is until the end of the caller's transaction: archiving or deleting the project, deleting the
