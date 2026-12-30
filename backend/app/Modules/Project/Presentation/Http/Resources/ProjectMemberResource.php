@@ -24,6 +24,7 @@ class ProjectMemberResource extends JsonResource
         return [
             'project_id' => $member->project_id,
             'user_id' => $member->user_id,
+            'full_name' => $member->fullName,
             'role' => $member->role,
             'status' => $member->status,
             'created_at' => $member->created_at->toIso8601String(),

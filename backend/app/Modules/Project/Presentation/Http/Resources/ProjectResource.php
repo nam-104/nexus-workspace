@@ -8,6 +8,7 @@ use Illuminate\Http\Resources\Json\JsonResource;
 
 /**
  * A project. status_before_archive is set only while the project is ARCHIVED: the status restoring goes back to.
+ * abilities is what the caller may do with it (ProjectAccess::tell, which every answer goes through).
  *
  * @property Project $resource
  */
@@ -31,6 +32,7 @@ class ProjectResource extends JsonResource
             'created_by' => $project->created_by,
             'created_at' => $project->created_at->toIso8601String(),
             'updated_at' => $project->updated_at->toIso8601String(),
+            'abilities' => $project->abilities,
         ];
     }
 }

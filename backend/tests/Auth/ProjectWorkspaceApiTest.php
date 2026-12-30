@@ -90,7 +90,7 @@ it('creates a workspace, makes the creator its first owner, and writes an audit 
     $response = pwCall($admin['token'], $tenant, 'POST', PW_URI, ['code' => 'MOBILE', 'name' => 'Mobile apps', 'description' => 'iOS and Android'])->assertCreated();
     $id = (string) $response->json('data.id');
 
-    expect(array_keys($response->json('data')))->toBe(['id', 'code', 'name', 'description', 'created_by', 'created_at', 'updated_at'])
+    expect(array_keys($response->json('data')))->toBe(['id', 'code', 'name', 'description', 'created_by', 'created_at', 'updated_at', 'abilities'])
         ->and($response->json('data.created_by'))->toBe($admin['user'])
         ->and(Fx::db()->table('workspaces')->where('id', $id)->where('tenant_id', $tenant)->exists())->toBeTrue()
         ->and(pwRole($tenant, $id, $admin['tu']))->toBe('OWNER');
@@ -312,7 +312,7 @@ it('lists the members with role and status, and leaves out someone who left the 
 
     $data = pwCall($admin['token'], $tenant, 'GET', PW_URI."/{$ws}/members?sort=role")->assertOk()->json('data');
 
-    expect(array_keys($data[0]))->toBe(['workspace_id', 'user_id', 'role', 'status', 'created_at'])
+    expect(array_keys($data[0]))->toBe(['workspace_id', 'user_id', 'full_name', 'role', 'status', 'created_at'])
         ->and(array_map(fn ($m) => [$m['user_id'], $m['role'], $m['status']], $data))->toBe([
             [$suspended['user'], 'MEMBER', 'SUSPENDED'],
             [$active['user'], 'OWNER', 'ACTIVE'],
@@ -503,6 +503,7 @@ it('reads the workspace list and the people of a workspace with a constant numbe
     $caller = pwPerson($tenant, $scope === 'TENANT' ? PW_ADMIN : PW_PARTICIPANT);
     $ws = Fx::workspace($tenant, 'MOBILE');
     Fx::workspaceMember($tenant, $ws, $caller['tu'], 'OWNER');
+    pwBystander($tenant);
     $log = [];
     DB::listen(function (QueryExecuted $query) use (&$log) {
         // PARTICIPANT narrows by the list of the caller's workspaces: one placeholder each, still one statement.
@@ -514,7 +515,7 @@ it('reads the workspace list and the people of a workspace with a constant numbe
 
         return array_slice($log, $before);
     };
-    $lists = [PW_URI, PW_URI."/{$ws}/members"];
+    $lists = [PW_URI, PW_URI."/{$ws}/members", PW_URI."/{$ws}/member-candidates"];
 
     // The first call of each warms what is cached for the person; the second is the count to compare.
     foreach ($lists as $uri) {
@@ -526,6 +527,7 @@ it('reads the workspace list and the people of a workspace with a constant numbe
         $more = Fx::workspace($tenant, "MORE-{$i}");
         Fx::workspaceMember($tenant, $more, $caller['tu'], 'MEMBER');
         Fx::workspaceMember($tenant, $ws, pwBystander($tenant, $i % 3 === 0 ? 'SUSPENDED' : 'ACTIVE')['tu'], 'MEMBER');
+        pwBystander($tenant);
     }
     $many = array_map($queries, $lists);
     Carbon::setTestNow();

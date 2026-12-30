@@ -7,7 +7,7 @@ use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
 /**
- * A project workspace.
+ * A project workspace. abilities is what the caller may do with it (WorkspaceAccess::tell, which every answer goes through).
  *
  * @property Workspace $resource
  */
@@ -28,6 +28,7 @@ class WorkspaceResource extends JsonResource
             'created_by' => $workspace->created_by,
             'created_at' => $workspace->created_at->toIso8601String(),
             'updated_at' => $workspace->updated_at->toIso8601String(),
+            'abilities' => $workspace->abilities,
         ];
     }
 }

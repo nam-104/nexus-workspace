@@ -2,9 +2,13 @@
 
 namespace App\Modules\Project\Presentation\Http\Controllers;
 
+use App\Modules\Project\Application\CodeNameSearch;
 use App\Modules\Project\Application\Projects\ManageProjects;
 use App\Modules\Project\Application\Projects\ProjectAccess;
+use App\Modules\Project\Domain\ProjectStatus;
 use App\Modules\Project\Infrastructure\Persistence\Models\Project;
+use App\Modules\Project\Infrastructure\Persistence\Models\ProjectMember;
+use App\Modules\Project\Infrastructure\Services\MemberNames;
 use App\Modules\Project\Infrastructure\Services\ProjectRoster;
 use App\Modules\Project\Presentation\Http\Requests\AddProjectMemberRequest;
 use App\Modules\Project\Presentation\Http\Requests\ChangeProjectStatusRequest;
@@ -20,6 +24,7 @@ use App\Shared\Database\Query\ListResponse;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
 
@@ -32,6 +37,9 @@ use Illuminate\Validation\Rule;
  * an active `OWNER` of. With `PARTICIPANT` any of those may look; changing a project needs `MANAGER` in it or `OWNER` of its
  * workspace. A project moves `PLANNED` → `ACTIVE` → `ON_HOLD` or `COMPLETED`, back to `ACTIVE` from either; any status
  * but `ARCHIVED` can be archived, and an archived project is read-only until it is restored to the status it left.
+ *
+ * `abilities` says what the person who asks may do with the project as it is now: `update` (its fields, status, archiving,
+ * board, labels and sprints), `restore`, `manage_members` and `delete`.
  */
 class ProjectController
 {
@@ -45,23 +53,26 @@ class ProjectController
      *
      * @queryParam filter[workspace_id] string Only the projects of this workspace (a UUID). Example: 0198a1c2-0000-7000-8000-000000000060
      * @queryParam filter[status] string Only the projects in this status: PLANNED, ACTIVE, ON_HOLD, COMPLETED or ARCHIVED. Example: ACTIVE
+     * @queryParam filter[archived] string `false` leaves archived projects out, `true` keeps only them; without it both are listed. Example: false
+     * @queryParam filter[q] string Only the projects whose code or name contains this text, whatever the letter case; at most 100 characters. Example: mob
      * @queryParam filter[code] string Only the project with exactly this code. Example: MOB
      * @queryParam filter[name] string Only the projects with exactly this name. Example: Mobile app 2.0
      * @queryParam sort string Fields to sort by. Example: -created_at
      * @queryParam page integer Page number. Example: 1
      * @queryParam per_page integer Projects per page, at most 100. Example: 20
      *
-     * @response 200 {"data": [{"id": "0198a1c2-0000-7000-8000-000000000070", "workspace_id": "0198a1c2-0000-7000-8000-000000000060", "code": "MOB", "name": "Mobile app 2.0", "description": null, "status": "ACTIVE", "status_before_archive": null, "created_by": "0198a1c2-0000-7000-8000-000000000010", "created_at": "2026-12-22T00:00:00+00:00", "updated_at": "2026-12-22T00:00:00+00:00"}], "meta": {"current_page": 1, "per_page": 20, "total": 1}}
+     * @response 200 {"data": [{"id": "0198a1c2-0000-7000-8000-000000000070", "workspace_id": "0198a1c2-0000-7000-8000-000000000060", "code": "MOB", "name": "Mobile app 2.0", "description": null, "status": "ACTIVE", "status_before_archive": null, "created_by": "0198a1c2-0000-7000-8000-000000000010", "created_at": "2026-12-22T00:00:00+00:00", "updated_at": "2026-12-22T00:00:00+00:00", "abilities": {"update": true, "restore": false, "manage_members": true, "delete": true}}], "meta": {"current_page": 1, "per_page": 20, "total": 1}}
      * @response 401 {"error": {"code": "unauthenticated", "message": "Authentication is required."}}
      * @response 403 {"error": {"code": "forbidden", "message": "This action is not permitted."}}
      * @response 422 {"error": {"code": "validation_failed", "message": "The given data was invalid.", "details": {"fields": {"filter.status": ["The selected filter.status is invalid."]}}}}
      * @response 422 {"error": {"code": "validation_failed", "message": "The given data was invalid.", "details": {"fields": {"sort": ["Sorting by [description] is not allowed. Allowed: code, name, status, created_at."]}}}}
      */
-    public function index(Request $request, DataScopeFilter $scope): JsonResponse
+    public function index(Request $request, DataScopeFilter $scope, ProjectAccess $access): JsonResponse
     {
         Validator::make($request->query(), [
             'filter.workspace_id' => ['uuid'],
             'filter.status' => [Rule::in(Project::STATUSES)],
+            'filter.archived' => ['sometimes', 'required', 'in:true,false'],
         ])->validate();
 
         $list = new ListQuery(
@@ -73,7 +84,18 @@ class ProjectController
         $query = Project::query();
         $scope->apply($query, $request, 'project.view', ScopeColumns::projects());
 
-        return response()->json(ListResponse::of($list->paginate($query, $request->query()), ProjectResource::class));
+        $input = CodeNameSearch::apply($query, $request);
+        if (Arr::has($input, 'filter.archived')) {
+            $query->where('status', Arr::get($input, 'filter.archived') === 'true' ? '=' : '<>', ProjectStatus::ARCHIVED);
+            Arr::forget($input, 'filter.archived');
+        }
+
+        $page = $list->paginate($query, $input);
+        /** @var list<Project> $projects */
+        $projects = $page->items();
+        $access->tell($request, $projects);
+
+        return response()->json(ListResponse::of($page, ProjectResource::class));
     }
 
     /**
@@ -83,7 +105,7 @@ class ProjectController
      * the person must be an active `OWNER` or `MEMBER` of the workspace (not a `VIEWER`). The person becomes the project's
      * `MANAGER` when they are an active member of the workspace; with `TENANT` scope alone they are not put in it.
      *
-     * @response 201 {"data": {"id": "0198a1c2-0000-7000-8000-000000000070", "workspace_id": "0198a1c2-0000-7000-8000-000000000060", "code": "MOB", "name": "Mobile app 2.0", "description": null, "status": "PLANNED", "status_before_archive": null, "created_by": "0198a1c2-0000-7000-8000-000000000010", "created_at": "2026-12-22T00:00:00+00:00", "updated_at": "2026-12-22T00:00:00+00:00"}}
+     * @response 201 {"data": {"id": "0198a1c2-0000-7000-8000-000000000070", "workspace_id": "0198a1c2-0000-7000-8000-000000000060", "code": "MOB", "name": "Mobile app 2.0", "description": null, "status": "PLANNED", "status_before_archive": null, "created_by": "0198a1c2-0000-7000-8000-000000000010", "created_at": "2026-12-22T00:00:00+00:00", "updated_at": "2026-12-22T00:00:00+00:00", "abilities": {"update": true, "restore": false, "manage_members": true, "delete": true}}}
      * @response 401 {"error": {"code": "unauthenticated", "message": "Authentication is required."}}
      * @response 403 {"error": {"code": "forbidden", "message": "This action is not permitted."}}
      * @response 409 {"error": {"code": "project_code_taken", "message": "Another project is already called [MOB]."}}
@@ -102,7 +124,7 @@ class ProjectController
             (string) $request->user()?->getAuthIdentifier(),
         );
 
-        return (new ProjectResource($project))->response()->setStatusCode(201);
+        return $this->answer($request, $access, $project)->setStatusCode(201);
     }
 
     /**
@@ -112,7 +134,7 @@ class ProjectController
      *
      * @urlParam project string required The project id. Example: 0198a1c2-0000-7000-8000-000000000070
      *
-     * @response 200 {"data": {"id": "0198a1c2-0000-7000-8000-000000000070", "workspace_id": "0198a1c2-0000-7000-8000-000000000060", "code": "MOB", "name": "Mobile app 2.0", "description": null, "status": "ARCHIVED", "status_before_archive": "COMPLETED", "created_by": "0198a1c2-0000-7000-8000-000000000010", "created_at": "2026-12-22T00:00:00+00:00", "updated_at": "2026-12-22T00:00:00+00:00"}}
+     * @response 200 {"data": {"id": "0198a1c2-0000-7000-8000-000000000070", "workspace_id": "0198a1c2-0000-7000-8000-000000000060", "code": "MOB", "name": "Mobile app 2.0", "description": null, "status": "ARCHIVED", "status_before_archive": "COMPLETED", "created_by": "0198a1c2-0000-7000-8000-000000000010", "created_at": "2026-12-22T00:00:00+00:00", "updated_at": "2026-12-22T00:00:00+00:00", "abilities": {"update": false, "restore": true, "manage_members": false, "delete": true}}}
      * @response 401 {"error": {"code": "unauthenticated", "message": "Authentication is required."}}
      * @response 403 {"error": {"code": "forbidden", "message": "This action is not permitted."}}
      * @response 404 {"error": {"code": "not_found", "message": "The resource was not found."}}
@@ -121,7 +143,7 @@ class ProjectController
     {
         $access->forView($request, $project);
 
-        return (new ProjectResource($project))->response();
+        return $this->answer($request, $access, $project);
     }
 
     /**
@@ -133,7 +155,7 @@ class ProjectController
      *
      * @urlParam project string required The project id. Example: 0198a1c2-0000-7000-8000-000000000070
      *
-     * @response 200 {"data": {"id": "0198a1c2-0000-7000-8000-000000000070", "workspace_id": "0198a1c2-0000-7000-8000-000000000060", "code": "MOB", "name": "Mobile app 2.1", "description": null, "status": "ACTIVE", "status_before_archive": null, "created_by": "0198a1c2-0000-7000-8000-000000000010", "created_at": "2026-12-22T00:00:00+00:00", "updated_at": "2026-12-22T00:00:00+00:00"}}
+     * @response 200 {"data": {"id": "0198a1c2-0000-7000-8000-000000000070", "workspace_id": "0198a1c2-0000-7000-8000-000000000060", "code": "MOB", "name": "Mobile app 2.1", "description": null, "status": "ACTIVE", "status_before_archive": null, "created_by": "0198a1c2-0000-7000-8000-000000000010", "created_at": "2026-12-22T00:00:00+00:00", "updated_at": "2026-12-22T00:00:00+00:00", "abilities": {"update": true, "restore": false, "manage_members": true, "delete": true}}}
      * @response 401 {"error": {"code": "unauthenticated", "message": "Authentication is required."}}
      * @response 403 {"error": {"code": "forbidden", "message": "This action is not permitted."}}
      * @response 404 {"error": {"code": "not_found", "message": "The resource was not found."}}
@@ -144,7 +166,7 @@ class ProjectController
     {
         $access->forChange($request, 'project.update', $project);
 
-        return (new ProjectResource($projects->update($project, $request->changes())))->response();
+        return $this->answer($request, $access, $projects->update($project, $request->changes()));
     }
 
     /**
@@ -156,7 +178,7 @@ class ProjectController
      *
      * @urlParam project string required The project id. Example: 0198a1c2-0000-7000-8000-000000000070
      *
-     * @response 200 {"data": {"id": "0198a1c2-0000-7000-8000-000000000070", "workspace_id": "0198a1c2-0000-7000-8000-000000000060", "code": "MOB", "name": "Mobile app 2.0", "description": null, "status": "ACTIVE", "status_before_archive": null, "created_by": "0198a1c2-0000-7000-8000-000000000010", "created_at": "2026-12-22T00:00:00+00:00", "updated_at": "2026-12-22T00:00:00+00:00"}}
+     * @response 200 {"data": {"id": "0198a1c2-0000-7000-8000-000000000070", "workspace_id": "0198a1c2-0000-7000-8000-000000000060", "code": "MOB", "name": "Mobile app 2.0", "description": null, "status": "ACTIVE", "status_before_archive": null, "created_by": "0198a1c2-0000-7000-8000-000000000010", "created_at": "2026-12-22T00:00:00+00:00", "updated_at": "2026-12-22T00:00:00+00:00", "abilities": {"update": true, "restore": false, "manage_members": true, "delete": true}}}
      * @response 401 {"error": {"code": "unauthenticated", "message": "Authentication is required."}}
      * @response 403 {"error": {"code": "forbidden", "message": "This action is not permitted."}}
      * @response 404 {"error": {"code": "not_found", "message": "The resource was not found."}}
@@ -168,7 +190,7 @@ class ProjectController
     {
         $access->forChange($request, 'project.update', $project);
 
-        return (new ProjectResource($projects->changeStatus($project, (string) $request->validated('status'))))->response();
+        return $this->answer($request, $access, $projects->changeStatus($project, (string) $request->validated('status')));
     }
 
     /**
@@ -179,7 +201,7 @@ class ProjectController
      *
      * @urlParam project string required The project id. Example: 0198a1c2-0000-7000-8000-000000000070
      *
-     * @response 200 {"data": {"id": "0198a1c2-0000-7000-8000-000000000070", "workspace_id": "0198a1c2-0000-7000-8000-000000000060", "code": "MOB", "name": "Mobile app 2.0", "description": null, "status": "ARCHIVED", "status_before_archive": "COMPLETED", "created_by": "0198a1c2-0000-7000-8000-000000000010", "created_at": "2026-12-22T00:00:00+00:00", "updated_at": "2026-12-22T00:00:00+00:00"}}
+     * @response 200 {"data": {"id": "0198a1c2-0000-7000-8000-000000000070", "workspace_id": "0198a1c2-0000-7000-8000-000000000060", "code": "MOB", "name": "Mobile app 2.0", "description": null, "status": "ARCHIVED", "status_before_archive": "COMPLETED", "created_by": "0198a1c2-0000-7000-8000-000000000010", "created_at": "2026-12-22T00:00:00+00:00", "updated_at": "2026-12-22T00:00:00+00:00", "abilities": {"update": false, "restore": true, "manage_members": false, "delete": true}}}
      * @response 401 {"error": {"code": "unauthenticated", "message": "Authentication is required."}}
      * @response 403 {"error": {"code": "forbidden", "message": "This action is not permitted."}}
      * @response 404 {"error": {"code": "not_found", "message": "The resource was not found."}}
@@ -189,7 +211,7 @@ class ProjectController
     {
         $access->forChange($request, 'project.update', $project);
 
-        return (new ProjectResource($projects->archive($project)))->response();
+        return $this->answer($request, $access, $projects->archive($project));
     }
 
     /**
@@ -199,7 +221,7 @@ class ProjectController
      *
      * @urlParam project string required The project id. Example: 0198a1c2-0000-7000-8000-000000000070
      *
-     * @response 200 {"data": {"id": "0198a1c2-0000-7000-8000-000000000070", "workspace_id": "0198a1c2-0000-7000-8000-000000000060", "code": "MOB", "name": "Mobile app 2.0", "description": null, "status": "COMPLETED", "status_before_archive": null, "created_by": "0198a1c2-0000-7000-8000-000000000010", "created_at": "2026-12-22T00:00:00+00:00", "updated_at": "2026-12-22T00:00:00+00:00"}}
+     * @response 200 {"data": {"id": "0198a1c2-0000-7000-8000-000000000070", "workspace_id": "0198a1c2-0000-7000-8000-000000000060", "code": "MOB", "name": "Mobile app 2.0", "description": null, "status": "COMPLETED", "status_before_archive": null, "created_by": "0198a1c2-0000-7000-8000-000000000010", "created_at": "2026-12-22T00:00:00+00:00", "updated_at": "2026-12-22T00:00:00+00:00", "abilities": {"update": true, "restore": false, "manage_members": true, "delete": true}}}
      * @response 401 {"error": {"code": "unauthenticated", "message": "Authentication is required."}}
      * @response 403 {"error": {"code": "forbidden", "message": "This action is not permitted."}}
      * @response 404 {"error": {"code": "not_found", "message": "The resource was not found."}}
@@ -209,7 +231,7 @@ class ProjectController
     {
         $access->forChange($request, 'project.update', $project);
 
-        return (new ProjectResource($projects->restore($project)))->response();
+        return $this->answer($request, $access, $projects->restore($project));
     }
 
     /**
@@ -248,13 +270,13 @@ class ProjectController
      * @queryParam page integer Page number. Example: 1
      * @queryParam per_page integer Members per page, at most 100. Example: 20
      *
-     * @response 200 {"data": [{"project_id": "0198a1c2-0000-7000-8000-000000000070", "user_id": "0198a1c2-0000-7000-8000-000000000010", "role": "MANAGER", "status": "ACTIVE", "created_at": "2026-12-22T00:00:00+00:00"}], "meta": {"current_page": 1, "per_page": 20, "total": 1}}
+     * @response 200 {"data": [{"project_id": "0198a1c2-0000-7000-8000-000000000070", "user_id": "0198a1c2-0000-7000-8000-000000000010", "full_name": "Alice Nguyen", "role": "MANAGER", "status": "ACTIVE", "created_at": "2026-12-22T00:00:00+00:00"}], "meta": {"current_page": 1, "per_page": 20, "total": 1}}
      * @response 401 {"error": {"code": "unauthenticated", "message": "Authentication is required."}}
      * @response 403 {"error": {"code": "forbidden", "message": "This action is not permitted."}}
      * @response 404 {"error": {"code": "not_found", "message": "The resource was not found."}}
      * @response 422 {"error": {"code": "validation_failed", "message": "The given data was invalid.", "details": {"fields": {"sort": ["Sorting by [user_id] is not allowed. Allowed: created_at, role."]}}}}
      */
-    public function members(Request $request, Project $project, ProjectAccess $access, ProjectRoster $roster): JsonResponse
+    public function members(Request $request, Project $project, ProjectAccess $access, ProjectRoster $roster, MemberNames $names): JsonResponse
     {
         $access->forView($request, $project);
 
@@ -264,7 +286,12 @@ class ProjectController
             tieBreaker: 'project_members.tenant_user_id',
         );
 
-        return response()->json(ListResponse::of($list->paginate($roster->members($project->id), $request->query()), ProjectMemberResource::class));
+        $page = $list->paginate($roster->members($project->id), $request->query());
+        /** @var list<ProjectMember> $members */
+        $members = $page->items();
+        $names->put($members);
+
+        return response()->json(ListResponse::of($page, ProjectMemberResource::class));
     }
 
     /**
@@ -275,7 +302,7 @@ class ProjectController
      *
      * @urlParam project string required The project id. Example: 0198a1c2-0000-7000-8000-000000000070
      *
-     * @response 201 {"data": {"project_id": "0198a1c2-0000-7000-8000-000000000070", "user_id": "0198a1c2-0000-7000-8000-000000000011", "role": "MEMBER", "status": "ACTIVE", "created_at": "2026-12-22T00:00:00+00:00"}}
+     * @response 201 {"data": {"project_id": "0198a1c2-0000-7000-8000-000000000070", "user_id": "0198a1c2-0000-7000-8000-000000000011", "full_name": "Binh Tran", "role": "MEMBER", "status": "ACTIVE", "created_at": "2026-12-22T00:00:00+00:00"}}
      * @response 401 {"error": {"code": "unauthenticated", "message": "Authentication is required."}}
      * @response 403 {"error": {"code": "forbidden", "message": "This action is not permitted."}}
      * @response 404 {"error": {"code": "not_found", "message": "The resource was not found."}}
@@ -284,11 +311,12 @@ class ProjectController
      * @response 422 {"error": {"code": "project_member_not_in_workspace", "message": "The person is not an active member of the project's workspace."}}
      * @response 422 {"error": {"code": "validation_failed", "message": "The given data was invalid.", "details": {"fields": {"role": ["The selected role is invalid."]}}}}
      */
-    public function addMember(AddProjectMemberRequest $request, Project $project, ProjectAccess $access, ManageProjects $projects): JsonResponse
+    public function addMember(AddProjectMemberRequest $request, Project $project, ProjectAccess $access, ManageProjects $projects, MemberNames $names): JsonResponse
     {
         $access->forChange($request, 'project.manage_members', $project);
 
         $member = $projects->addMember($project, (string) $request->validated('user_id'), (string) $request->validated('role'));
+        $names->put([$member]);
 
         return (new ProjectMemberResource($member))->response()->setStatusCode(201);
     }
@@ -302,18 +330,21 @@ class ProjectController
      * @urlParam project string required The project id. Example: 0198a1c2-0000-7000-8000-000000000070
      * @urlParam user string required The user id of the member. Example: 0198a1c2-0000-7000-8000-000000000011
      *
-     * @response 200 {"data": {"project_id": "0198a1c2-0000-7000-8000-000000000070", "user_id": "0198a1c2-0000-7000-8000-000000000011", "role": "VIEWER", "status": "ACTIVE", "created_at": "2026-12-22T00:00:00+00:00"}}
+     * @response 200 {"data": {"project_id": "0198a1c2-0000-7000-8000-000000000070", "user_id": "0198a1c2-0000-7000-8000-000000000011", "full_name": "Binh Tran", "role": "VIEWER", "status": "ACTIVE", "created_at": "2026-12-22T00:00:00+00:00"}}
      * @response 401 {"error": {"code": "unauthenticated", "message": "Authentication is required."}}
      * @response 403 {"error": {"code": "forbidden", "message": "This action is not permitted."}}
      * @response 404 {"error": {"code": "not_found", "message": "The resource was not found."}}
      * @response 409 {"error": {"code": "project_archived", "message": "This project is archived. Restore it first."}}
      * @response 422 {"error": {"code": "validation_failed", "message": "The given data was invalid.", "details": {"fields": {"role": ["The selected role is invalid."]}}}}
      */
-    public function updateMember(UpdateProjectMemberRequest $request, Project $project, string $user, ProjectAccess $access, ManageProjects $projects): JsonResponse
+    public function updateMember(UpdateProjectMemberRequest $request, Project $project, string $user, ProjectAccess $access, ManageProjects $projects, MemberNames $names): JsonResponse
     {
         $access->forChange($request, 'project.manage_members', $project);
 
-        return (new ProjectMemberResource($projects->changeMemberRole($project, $user, (string) $request->validated('role'))))->response();
+        $member = $projects->changeMemberRole($project, $user, (string) $request->validated('role'));
+        $names->put([$member]);
+
+        return (new ProjectMemberResource($member))->response();
     }
 
     /**
@@ -337,5 +368,13 @@ class ProjectController
         $projects->removeMember($project, $user);
 
         return response()->noContent();
+    }
+
+    /** The project as every answer gives it, with what the caller may do with it. */
+    private function answer(Request $request, ProjectAccess $access, Project $project): JsonResponse
+    {
+        $access->tell($request, [$project]);
+
+        return (new ProjectResource($project))->response();
     }
 }

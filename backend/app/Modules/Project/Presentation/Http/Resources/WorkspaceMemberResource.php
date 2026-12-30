@@ -24,6 +24,7 @@ class WorkspaceMemberResource extends JsonResource
         return [
             'workspace_id' => $member->workspace_id,
             'user_id' => $member->user_id,
+            'full_name' => $member->fullName,
             'role' => $member->role,
             'status' => $member->status,
             'created_at' => $member->created_at->toIso8601String(),

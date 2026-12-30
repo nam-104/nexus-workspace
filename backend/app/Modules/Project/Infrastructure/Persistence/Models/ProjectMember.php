@@ -35,6 +35,9 @@ class ProjectMember extends Model
 
     protected $table = 'project_members';
 
+    /** The name of the person, from Identity: set by MemberNames, not a column. */
+    public ?string $fullName = null;
+
     public $incrementing = false;
 
     public $timestamps = false;

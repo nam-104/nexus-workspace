@@ -19,6 +19,7 @@ Route::middleware(['auth:sanctum', 'human', 'tenant'])->prefix('project-workspac
     Route::patch('{workspace}', [WorkspaceController::class, 'update'])->middleware('permission:project_workspace.update')->whereUuid('workspace');
     Route::delete('{workspace}', [WorkspaceController::class, 'destroy'])->middleware('permission:project_workspace.delete')->whereUuid('workspace');
     Route::get('{workspace}/members', [WorkspaceController::class, 'members'])->middleware('permission:project_workspace.view')->whereUuid('workspace');
+    Route::get('{workspace}/member-candidates', [WorkspaceController::class, 'memberCandidates'])->middleware('permission:project_workspace.manage_members')->whereUuid('workspace');
     Route::post('{workspace}/members', [WorkspaceController::class, 'addMember'])->middleware('permission:project_workspace.manage_members')->whereUuid('workspace');
     Route::patch('{workspace}/members/{user}', [WorkspaceController::class, 'updateMember'])->middleware('permission:project_workspace.manage_members')->whereUuid(['workspace', 'user']);
     Route::delete('{workspace}/members/{user}', [WorkspaceController::class, 'removeMember'])->middleware('permission:project_workspace.manage_members')->whereUuid(['workspace', 'user']);

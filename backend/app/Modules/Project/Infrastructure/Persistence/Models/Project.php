@@ -38,6 +38,9 @@ class Project extends Model implements ScopedRecord
 
     protected $table = 'projects';
 
+    /** @var array<string, bool>|null what the caller may do with it: set by ProjectAccess::tell(), not a column */
+    public ?array $abilities = null;
+
     /** The status, what it goes back to and the creator are set by the use cases, never from input. */
     protected $fillable = ['workspace_id', 'code', 'name', 'description'];
 

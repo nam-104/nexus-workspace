@@ -26,6 +26,23 @@ class EloquentMemberProfiles implements MemberProfiles
 
     public function narrowToMatching(Builder $query, string $userIdColumn, string $text): void
     {
+        $this->narrow($query, $userIdColumn, $text, ['full_name', 'email']);
+    }
+
+    public function narrowToNamed(Builder $query, string $userIdColumn, string $text): void
+    {
+        $this->narrow($query, $userIdColumn, $text, ['full_name']);
+    }
+
+    public function orderByName(Builder $query, string $userIdColumn): void
+    {
+        $users = (new User)->getTable();
+        $query->orderBy(fn (Builder $name) => $name->selectRaw('lower(full_name)')->from($users)->whereColumn("{$users}.id", $userIdColumn));
+    }
+
+    /** @param  non-empty-list<string>  $columns  of users, any of which may hold the text */
+    private function narrow(Builder $query, string $userIdColumn, string $text, array $columns): void
+    {
         // The text is a plain piece of a name or an address: the wildcards of LIKE have no meaning in it.
         $like = '%'.str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], trim($text)).'%';
         $users = (new User)->getTable();
@@ -36,6 +53,10 @@ class EloquentMemberProfiles implements MemberProfiles
             ->selectRaw('1')
             ->from($users)
             ->whereColumn("{$users}.id", $userIdColumn)
-            ->where(fn (Builder $name) => $name->where("{$users}.full_name", 'ilike', $like)->orWhere("{$users}.email", 'ilike', $like)));
+            ->where(function (Builder $match) use ($users, $columns, $like): void {
+                foreach ($columns as $column) {
+                    $match->orWhere("{$users}.{$column}", 'ilike', $like);
+                }
+            }));
     }
 }

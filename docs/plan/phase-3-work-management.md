@@ -16,7 +16,7 @@ Mục tiêu: workspace, project, task, Kanban, sprint, thảo luận, activity l
 | P3-08 | File đính kèm | P3-03 | Xong | [bằng chứng](../evidence/P3-08/index.md) (vào `main` 28/12/2026, CI run 52256065949 xanh) |
 | P3-09 | Realtime (WebSocket) theo tenant | P3-04, P3-06 | Xong | [bằng chứng](../evidence/P3-09/index.md) (vào `main` 30/12/2026, CI run 52673034782 xanh) |
 | P3-10 | Thông báo | P3-06, P3-09 | Xong | [bằng chứng](../evidence/P3-10/index.md) (vào `main` 30/12/2026, CI run 52701859451 xanh) |
-| P3-11 | Giao diện workspace và project | P3-01, P3-02 | Chưa làm | |
+| P3-11 | Giao diện workspace và project | P3-01, P3-02 | Đang làm | |
 | P3-12 | Giao diện Kanban | P3-04, P3-05 | Chưa làm | |
 | P3-13 | Giao diện chi tiết task, thảo luận, activity, file | P3-06, P3-07, P3-08 | Chưa làm | |
 | P3-14 | Giao diện realtime và thông báo | P3-09, P3-10 | Chưa làm | |
@@ -104,12 +104,13 @@ Mục tiêu: workspace, project, task, Kanban, sprint, thảo luận, activity l
 - **Xong khi:** test idempotent cho job thông báo xanh.
 - **Tình trạng (30/12/2026):** 10.1 xong (bảng `notifications`, `notification_preferences`; tối đa 20 người nhắc trong một bình luận). 10.2 xong (thông báo khi giao task và nhắc tên, ghi trong transaction của thao tác; realtime sau commit). 10.3 xong (API danh sách, số chưa đọc, đánh dấu đã đọc, cài đặt; lọc quyền trong truy vấn). 10.4 xong (email gom nhóm sau 10 phút, đánh dấu trước rồi mới gửi, kiểm lại quyền và cài đặt lúc gửi; lệnh `notifications:remind-due-tasks`). Link trong email là `/projects/{id}/tasks/{id}?tenant={id}` và `/projects/{id}?tenant={id}`: P3-11, P3-13, P3-14 phải mở được. 10.5 xong (nhiều tenant, worker và máy chủ thư thật, ca tấn công). CI `main` (run 52701859451: Pest 3675, e2e với backend thật 167) xanh. Kết quả, giới hạn và điều task sau cần biết ở [bằng chứng](../evidence/P3-10/index.md).
 
-### P3-11 · Giao diện workspace và project — `Chưa làm`
+### P3-11 · Giao diện workspace và project — `Đang làm`
 - **Phụ thuộc:** P3-01, P3-02.
 - **Việc làm:** danh sách và chi tiết workspace, thành viên workspace, danh sách project (lọc, trạng thái), tạo/sửa project, lưu trữ.
 - **Kiểm tra task:** ảnh đủ trạng thái (rỗng, nhiều project, lỗi, 403) ở 4 khung; E2E tạo workspace và project, mời thành viên; axe.
 - **Kiểm tra chéo:** khớp API P3-01/P3-02; hiển thị đúng theo scope `PARTICIPANT`; khung app P1-13.
 - **Xong khi:** `docs/evidence/P3-11/`.
+- **Tình trạng (30/12/2026):** 11.1 xong (backend cho giao diện: `abilities` trên không gian dự án và dự án theo đúng luật của endpoint; `full_name` của thành viên, không có email; `filter[q]` theo mã và tên; `filter[archived]`; `GET /project-workspaces/{id}/member-candidates` chỉ trả id và họ tên, tìm theo tên, dùng quyền `project_workspace.manage_members`). Còn 11.2 `?tenant=`, 11.3 màn không gian dự án, 11.4 màn dự án, 11.5 E2E và bằng chứng.
 
 ### P3-12 · Giao diện Kanban — `Chưa làm`
 - **Phụ thuộc:** P3-04, P3-05.

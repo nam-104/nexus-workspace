@@ -32,6 +32,9 @@ class Workspace extends Model implements ScopedRecord
 
     protected $table = 'workspaces';
 
+    /** @var array<string, bool>|null what the caller may do with it: set by WorkspaceAccess::tell(), not a column */
+    public ?array $abilities = null;
+
     protected $fillable = ['code', 'name', 'description'];
 
     public function scopeEmployeeId(): ?string

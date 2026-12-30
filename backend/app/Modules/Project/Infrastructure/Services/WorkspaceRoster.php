@@ -5,6 +5,7 @@ namespace App\Modules\Project\Infrastructure\Services;
 use App\Modules\Project\Infrastructure\Persistence\Models\WorkspaceMember;
 use App\Shared\MultiTenancy\TenantContext;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -53,6 +54,38 @@ final class WorkspaceRoster
         return $role === null ? null : (string) $role;
     }
 
+    /**
+     * activeRoleOf() for many workspaces in one statement. A workspace the user holds no role in is missing.
+     *
+     * @param  list<string>  $workspaceIds
+     * @return array<string, string> workspace id => role
+     */
+    public function activeRolesOf(array $workspaceIds, string $userId): array
+    {
+        return $workspaceIds === [] ? [] : $this->people()
+            ->whereIn('workspace_members.workspace_id', $workspaceIds)
+            ->where('tenant_users.user_id', $userId)
+            ->where('tenant_users.status', 'ACTIVE')
+            ->pluck('workspace_members.role', 'workspace_members.workspace_id')
+            ->all();
+    }
+
+    /**
+     * Who could be put in the workspace: the live, ACTIVE members of the tenant who are not in it (what addMember takes).
+     */
+    public function candidates(string $workspaceId): QueryBuilder
+    {
+        return DB::table('tenant_users')
+            ->where('tenant_users.tenant_id', $this->tenantId())
+            ->where('tenant_users.status', 'ACTIVE')
+            ->whereNull('tenant_users.deleted_at')
+            ->whereNotExists(fn (QueryBuilder $in) => $in->selectRaw('1')->from('workspace_members')
+                ->whereColumn('workspace_members.tenant_id', 'tenant_users.tenant_id')
+                ->whereColumn('workspace_members.tenant_user_id', 'tenant_users.id')
+                ->where('workspace_members.workspace_id', $workspaceId))
+            ->select('tenant_users.user_id');
+    }
+
     /** Owners of the workspace whose tenant membership is ACTIVE and not soft-deleted. */
     public function activeOwnerCount(string $workspaceId): int
     {
@@ -69,10 +102,15 @@ final class WorkspaceRoster
      */
     public function members(string $workspaceId): Builder
     {
+        return $this->people()->where('workspace_members.workspace_id', $workspaceId);
+    }
+
+    /** @return Builder<WorkspaceMember> the members of every workspace of the tenant, by their live tenant membership */
+    private function people(): Builder
+    {
         return WorkspaceMember::query()
             ->join('tenant_users', fn ($join) => $join->on('tenant_users.id', '=', 'workspace_members.tenant_user_id')->on('tenant_users.tenant_id', '=', 'workspace_members.tenant_id'))
             ->whereNull('tenant_users.deleted_at')
-            ->where('workspace_members.workspace_id', $workspaceId)
             ->select(['workspace_members.*', 'tenant_users.user_id', 'tenant_users.status']);
     }
 

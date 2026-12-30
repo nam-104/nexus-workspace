@@ -1020,6 +1020,17 @@ it('answers the project workspace endpoints as documented', function () {
     expectDocumented('POST', $members, Http::send('POST', "{$base}/{$id}/members", $writer, ['user_id' => $missing, 'role' => 'MEMBER']));
     expectDocumented('POST', $members, Http::send('POST', "{$base}/{$id}/members", $writer, ['user_id' => $newcomer, 'role' => 'ADMIN']));
 
+    // GET /project-workspaces/{workspace}/member-candidates
+    $candidates = '/api/v1/project-workspaces/{workspace_id}/member-candidates';
+    $free = Http::send('GET', "{$base}/{$id}/member-candidates", $writer);
+    expectDocumented('GET', $candidates, $free);
+    expect($free->json('data'))->not->toBeEmpty()
+        ->and(itemFields($free->json('data.0')))->toBe(OpenApiSpec::dataFields('GET', $candidates, 200));
+    expectDocumented('GET', $candidates, Http::send('GET', "{$base}/{$id}/member-candidates", $anonymous));
+    expectDocumented('GET', $candidates, Http::send('GET', "{$base}/{$id}/member-candidates", $viewer)); // VIEWER, not OWNER
+    expectDocumented('GET', $candidates, Http::send('GET', "{$base}/{$missing}/member-candidates", $writer));
+    expectDocumented('GET', $candidates, Http::send('GET', "{$base}/{$id}/member-candidates?filter[q]=".str_repeat('x', 101), $writer));
+
     // GET /project-workspaces/{workspace}/members
     $people = Http::send('GET', "{$base}/{$id}/members", $viewer);
     expectDocumented('GET', $members, $people);

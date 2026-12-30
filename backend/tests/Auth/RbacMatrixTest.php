@@ -278,15 +278,16 @@ it('lets each kind of person through the routes of the project workspaces by the
     $answers['change role'] = matrixCall($token, $tenant, 'PATCH', "{$uri}/{$w}/members/{$other}", ['role' => 'VIEWER'])->getStatusCode();
     [$w, $other] = $fresh();
     $answers['remove'] = matrixCall($token, $tenant, 'DELETE', "{$uri}/{$w}/members/{$other}")->getStatusCode();
+    $answers['candidates'] = matrixCall($token, $tenant, 'GET', "{$uri}/{$fresh()[0]}/member-candidates")->getStatusCode();
 
     expect(array_values($answers))->toBe($expected);
 })->with([
-    'owner' => ['owner', [200, 201, 200, 200, 204, 200, 201, 200, 204]],
-    'admin' => ['admin', [200, 201, 200, 200, 204, 200, 201, 200, 204]],
-    'member' => ['member', [200, 403, 200, 200, 204, 200, 201, 200, 204]],
-    'view only' => ['view only', [200, 403, 200, 403, 403, 200, 403, 403, 403]],
-    'create only' => ['create only', [403, 201, 403, 403, 403, 403, 403, 403, 403]],
-    'no role' => ['no role', [403, 403, 403, 403, 403, 403, 403, 403, 403]],
+    'owner' => ['owner', [200, 201, 200, 200, 204, 200, 201, 200, 204, 200]],
+    'admin' => ['admin', [200, 201, 200, 200, 204, 200, 201, 200, 204, 200]],
+    'member' => ['member', [200, 403, 200, 200, 204, 200, 201, 200, 204, 200]],
+    'view only' => ['view only', [200, 403, 200, 403, 403, 200, 403, 403, 403, 403]],
+    'create only' => ['create only', [403, 201, 403, 403, 403, 403, 403, 403, 403, 403]],
+    'no role' => ['no role', [403, 403, 403, 403, 403, 403, 403, 403, 403, 403]],
 ])->group('auth', 'rbac', 'sec');
 
 /**

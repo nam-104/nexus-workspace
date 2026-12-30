@@ -2,14 +2,19 @@
 
 namespace App\Modules\Project\Presentation\Http\Controllers;
 
+use App\Modules\Project\Application\CodeNameSearch;
 use App\Modules\Project\Application\Workspaces\ManageWorkspaces;
 use App\Modules\Project\Application\Workspaces\WorkspaceAccess;
 use App\Modules\Project\Infrastructure\Persistence\Models\Workspace;
+use App\Modules\Project\Infrastructure\Persistence\Models\WorkspaceMember;
+use App\Modules\Project\Infrastructure\Services\CandidateReader;
+use App\Modules\Project\Infrastructure\Services\MemberNames;
 use App\Modules\Project\Infrastructure\Services\WorkspaceRoster;
 use App\Modules\Project\Presentation\Http\Requests\AddWorkspaceMemberRequest;
 use App\Modules\Project\Presentation\Http\Requests\StoreWorkspaceRequest;
 use App\Modules\Project\Presentation\Http\Requests\UpdateWorkspaceMemberRequest;
 use App\Modules\Project\Presentation\Http\Requests\UpdateWorkspaceRequest;
+use App\Modules\Project\Presentation\Http\Resources\MemberCandidateResource;
 use App\Modules\Project\Presentation\Http\Resources\WorkspaceMemberResource;
 use App\Modules\Project\Presentation\Http\Resources\WorkspaceResource;
 use App\Shared\Contracts\DataScopeFilter;
@@ -29,6 +34,9 @@ use Illuminate\Http\Response;
  * `TENANT` all of them, whatever their role in it, `PARTICIPANT` the ones they are an active member of. With
  * `PARTICIPANT` any role may look, and only an `OWNER` of the workspace may change it or its members. A workspace always
  * keeps at least one owner whose membership of the tenant is `ACTIVE`.
+ *
+ * `abilities` says what the person who asks may do with the workspace: `update`, `delete`, `manage_members` and
+ * `create_project`. An action may still be refused for its state (a workspace that holds projects is not deleted).
  */
 class WorkspaceController
 {
@@ -40,18 +48,19 @@ class WorkspaceController
      * `created_at`, `-` in front for descending; default `name`), page with `page` and `per_page` (20 by default, at most
      * 100).
      *
+     * @queryParam filter[q] string Only the workspaces whose code or name contains this text, whatever the letter case; at most 100 characters. Example: mob
      * @queryParam filter[code] string Only the workspace with exactly this code. Example: MOBILE
      * @queryParam filter[name] string Only the workspaces with exactly this name. Example: Mobile apps
      * @queryParam sort string Fields to sort by. Example: -created_at
      * @queryParam page integer Page number. Example: 1
      * @queryParam per_page integer Workspaces per page, at most 100. Example: 20
      *
-     * @response 200 {"data": [{"id": "0198a1c2-0000-7000-8000-000000000060", "code": "MOBILE", "name": "Mobile apps", "description": null, "created_by": "0198a1c2-0000-7000-8000-000000000010", "created_at": "2026-12-22T00:00:00+00:00", "updated_at": "2026-12-22T00:00:00+00:00"}], "meta": {"current_page": 1, "per_page": 20, "total": 1}}
+     * @response 200 {"data": [{"id": "0198a1c2-0000-7000-8000-000000000060", "code": "MOBILE", "name": "Mobile apps", "description": null, "created_by": "0198a1c2-0000-7000-8000-000000000010", "created_at": "2026-12-22T00:00:00+00:00", "updated_at": "2026-12-22T00:00:00+00:00", "abilities": {"update": true, "delete": true, "manage_members": true, "create_project": true}}], "meta": {"current_page": 1, "per_page": 20, "total": 1}}
      * @response 401 {"error": {"code": "unauthenticated", "message": "Authentication is required."}}
      * @response 403 {"error": {"code": "forbidden", "message": "This action is not permitted."}}
      * @response 422 {"error": {"code": "validation_failed", "message": "The given data was invalid.", "details": {"fields": {"sort": ["Sorting by [description] is not allowed. Allowed: code, name, created_at."]}}}}
      */
-    public function index(Request $request, DataScopeFilter $scope): JsonResponse
+    public function index(Request $request, DataScopeFilter $scope, WorkspaceAccess $access): JsonResponse
     {
         $list = new ListQuery(
             sortable: ['code' => 'code', 'name' => 'name', 'created_at' => 'created_at'],
@@ -62,7 +71,12 @@ class WorkspaceController
         $query = Workspace::query();
         $scope->apply($query, $request, 'project_workspace.view', ScopeColumns::workspaces());
 
-        return response()->json(ListResponse::of($list->paginate($query, $request->query()), WorkspaceResource::class));
+        $page = $list->paginate($query, CodeNameSearch::apply($query, $request));
+        /** @var list<Workspace> $workspaces */
+        $workspaces = $page->items();
+        $access->tell($request, $workspaces);
+
+        return response()->json(ListResponse::of($page, WorkspaceResource::class));
     }
 
     /**
@@ -70,13 +84,13 @@ class WorkspaceController
      *
      * The person who creates it becomes its first `OWNER`. The code must be free among the live workspaces of the tenant.
      *
-     * @response 201 {"data": {"id": "0198a1c2-0000-7000-8000-000000000060", "code": "MOBILE", "name": "Mobile apps", "description": "Everything about the iOS and Android apps.", "created_by": "0198a1c2-0000-7000-8000-000000000010", "created_at": "2026-12-22T00:00:00+00:00", "updated_at": "2026-12-22T00:00:00+00:00"}}
+     * @response 201 {"data": {"id": "0198a1c2-0000-7000-8000-000000000060", "code": "MOBILE", "name": "Mobile apps", "description": "Everything about the iOS and Android apps.", "created_by": "0198a1c2-0000-7000-8000-000000000010", "created_at": "2026-12-22T00:00:00+00:00", "updated_at": "2026-12-22T00:00:00+00:00", "abilities": {"update": true, "delete": true, "manage_members": true, "create_project": true}}}
      * @response 401 {"error": {"code": "unauthenticated", "message": "Authentication is required."}}
      * @response 403 {"error": {"code": "forbidden", "message": "This action is not permitted."}}
      * @response 409 {"error": {"code": "workspace_code_taken", "message": "Another workspace is already called [MOBILE]."}}
      * @response 422 {"error": {"code": "validation_failed", "message": "The given data was invalid.", "details": {"fields": {"code": ["The code field is required."]}}}}
      */
-    public function store(StoreWorkspaceRequest $request, ManageWorkspaces $workspaces): JsonResponse
+    public function store(StoreWorkspaceRequest $request, WorkspaceAccess $access, ManageWorkspaces $workspaces): JsonResponse
     {
         $workspace = $workspaces->create(
             (string) $request->validated('code'),
@@ -84,6 +98,8 @@ class WorkspaceController
             $request->validated('description'),
             (string) $request->user()?->getAuthIdentifier(),
         );
+
+        $access->tell($request, [$workspace]);
 
         return (new WorkspaceResource($workspace))->response()->setStatusCode(201);
     }
@@ -95,7 +111,7 @@ class WorkspaceController
      *
      * @urlParam workspace string required The workspace id. Example: 0198a1c2-0000-7000-8000-000000000060
      *
-     * @response 200 {"data": {"id": "0198a1c2-0000-7000-8000-000000000060", "code": "MOBILE", "name": "Mobile apps", "description": null, "created_by": "0198a1c2-0000-7000-8000-000000000010", "created_at": "2026-12-22T00:00:00+00:00", "updated_at": "2026-12-22T00:00:00+00:00"}}
+     * @response 200 {"data": {"id": "0198a1c2-0000-7000-8000-000000000060", "code": "MOBILE", "name": "Mobile apps", "description": null, "created_by": "0198a1c2-0000-7000-8000-000000000010", "created_at": "2026-12-22T00:00:00+00:00", "updated_at": "2026-12-22T00:00:00+00:00", "abilities": {"update": true, "delete": true, "manage_members": true, "create_project": true}}}
      * @response 401 {"error": {"code": "unauthenticated", "message": "Authentication is required."}}
      * @response 403 {"error": {"code": "forbidden", "message": "This action is not permitted."}}
      * @response 404 {"error": {"code": "not_found", "message": "The resource was not found."}}
@@ -103,6 +119,7 @@ class WorkspaceController
     public function show(Request $request, Workspace $workspace, WorkspaceAccess $access): JsonResponse
     {
         $access->forView($request, $workspace);
+        $access->tell($request, [$workspace]);
 
         return (new WorkspaceResource($workspace))->response();
     }
@@ -115,7 +132,7 @@ class WorkspaceController
      *
      * @urlParam workspace string required The workspace id. Example: 0198a1c2-0000-7000-8000-000000000060
      *
-     * @response 200 {"data": {"id": "0198a1c2-0000-7000-8000-000000000060", "code": "MOBILE-APPS", "name": "Mobile apps", "description": null, "created_by": "0198a1c2-0000-7000-8000-000000000010", "created_at": "2026-12-22T00:00:00+00:00", "updated_at": "2026-12-22T00:00:00+00:00"}}
+     * @response 200 {"data": {"id": "0198a1c2-0000-7000-8000-000000000060", "code": "MOBILE-APPS", "name": "Mobile apps", "description": null, "created_by": "0198a1c2-0000-7000-8000-000000000010", "created_at": "2026-12-22T00:00:00+00:00", "updated_at": "2026-12-22T00:00:00+00:00", "abilities": {"update": true, "delete": true, "manage_members": true, "create_project": true}}}
      * @response 401 {"error": {"code": "unauthenticated", "message": "Authentication is required."}}
      * @response 403 {"error": {"code": "forbidden", "message": "This action is not permitted."}}
      * @response 404 {"error": {"code": "not_found", "message": "The resource was not found."}}
@@ -126,7 +143,10 @@ class WorkspaceController
     {
         $access->forChange($request, 'project_workspace.update', $workspace);
 
-        return (new WorkspaceResource($workspaces->update($workspace, $request->changes())))->response();
+        $workspace = $workspaces->update($workspace, $request->changes());
+        $access->tell($request, [$workspace]);
+
+        return (new WorkspaceResource($workspace))->response();
     }
 
     /**
@@ -166,13 +186,13 @@ class WorkspaceController
      * @queryParam page integer Page number. Example: 1
      * @queryParam per_page integer Members per page, at most 100. Example: 20
      *
-     * @response 200 {"data": [{"workspace_id": "0198a1c2-0000-7000-8000-000000000060", "user_id": "0198a1c2-0000-7000-8000-000000000010", "role": "OWNER", "status": "ACTIVE", "created_at": "2026-12-22T00:00:00+00:00"}], "meta": {"current_page": 1, "per_page": 20, "total": 1}}
+     * @response 200 {"data": [{"workspace_id": "0198a1c2-0000-7000-8000-000000000060", "user_id": "0198a1c2-0000-7000-8000-000000000010", "full_name": "Alice Nguyen", "role": "OWNER", "status": "ACTIVE", "created_at": "2026-12-22T00:00:00+00:00"}], "meta": {"current_page": 1, "per_page": 20, "total": 1}}
      * @response 401 {"error": {"code": "unauthenticated", "message": "Authentication is required."}}
      * @response 403 {"error": {"code": "forbidden", "message": "This action is not permitted."}}
      * @response 404 {"error": {"code": "not_found", "message": "The resource was not found."}}
      * @response 422 {"error": {"code": "validation_failed", "message": "The given data was invalid.", "details": {"fields": {"sort": ["Sorting by [user_id] is not allowed. Allowed: created_at, role."]}}}}
      */
-    public function members(Request $request, Workspace $workspace, WorkspaceAccess $access, WorkspaceRoster $roster): JsonResponse
+    public function members(Request $request, Workspace $workspace, WorkspaceAccess $access, WorkspaceRoster $roster, MemberNames $names): JsonResponse
     {
         $access->forView($request, $workspace);
 
@@ -182,7 +202,39 @@ class WorkspaceController
             tieBreaker: 'workspace_members.tenant_user_id',
         );
 
-        return response()->json(ListResponse::of($list->paginate($roster->members($workspace->id), $request->query()), WorkspaceMemberResource::class));
+        $page = $list->paginate($roster->members($workspace->id), $request->query());
+        /** @var list<WorkspaceMember> $members */
+        $members = $page->items();
+        $names->put($members);
+
+        return response()->json(ListResponse::of($page, WorkspaceMemberResource::class));
+    }
+
+    /**
+     * List who can be put in a project workspace
+     *
+     * The people of the tenant whose membership is `ACTIVE` and who are not in the workspace yet, by name: only the id and
+     * the name, for the person who manages the members of this workspace and may not hold `member.view`. Needs what adding
+     * a member needs. Search with `filter[q]` (names only, never e-mail addresses), page with `page` and `per_page` (20 by
+     * default, at most 100). The list takes no `sort`.
+     *
+     * @urlParam workspace string required The workspace id. Example: 0198a1c2-0000-7000-8000-000000000060
+     *
+     * @queryParam filter[q] string Only the people whose name contains this text, whatever the letter case; at most 100 characters. Example: binh
+     * @queryParam page integer Page number. Example: 1
+     * @queryParam per_page integer People per page, at most 100. Example: 20
+     *
+     * @response 200 {"data": [{"id": "0198a1c2-0000-7000-8000-000000000011", "full_name": "Binh Tran"}], "meta": {"current_page": 1, "per_page": 20, "total": 1}}
+     * @response 401 {"error": {"code": "unauthenticated", "message": "Authentication is required."}}
+     * @response 403 {"error": {"code": "forbidden", "message": "This action is not permitted."}}
+     * @response 404 {"error": {"code": "not_found", "message": "The resource was not found."}}
+     * @response 422 {"error": {"code": "validation_failed", "message": "The given data was invalid.", "details": {"fields": {"filter.q": ["The filter.q field must not be greater than 100 characters."]}}}}
+     */
+    public function memberCandidates(Request $request, Workspace $workspace, WorkspaceAccess $access, CandidateReader $candidates): JsonResponse
+    {
+        $access->forChange($request, 'project_workspace.manage_members', $workspace);
+
+        return response()->json(ListResponse::of($candidates->page($workspace->id, $request->query()), MemberCandidateResource::class));
     }
 
     /**
@@ -193,7 +245,7 @@ class WorkspaceController
      *
      * @urlParam workspace string required The workspace id. Example: 0198a1c2-0000-7000-8000-000000000060
      *
-     * @response 201 {"data": {"workspace_id": "0198a1c2-0000-7000-8000-000000000060", "user_id": "0198a1c2-0000-7000-8000-000000000011", "role": "MEMBER", "status": "ACTIVE", "created_at": "2026-12-22T00:00:00+00:00"}}
+     * @response 201 {"data": {"workspace_id": "0198a1c2-0000-7000-8000-000000000060", "user_id": "0198a1c2-0000-7000-8000-000000000011", "full_name": "Binh Tran", "role": "MEMBER", "status": "ACTIVE", "created_at": "2026-12-22T00:00:00+00:00"}}
      * @response 401 {"error": {"code": "unauthenticated", "message": "Authentication is required."}}
      * @response 403 {"error": {"code": "forbidden", "message": "This action is not permitted."}}
      * @response 404 {"error": {"code": "not_found", "message": "The resource was not found."}}
@@ -201,11 +253,12 @@ class WorkspaceController
      * @response 422 {"error": {"code": "workspace_member_not_found", "message": "The person is not an active member of the organisation."}}
      * @response 422 {"error": {"code": "validation_failed", "message": "The given data was invalid.", "details": {"fields": {"role": ["The selected role is invalid."]}}}}
      */
-    public function addMember(AddWorkspaceMemberRequest $request, Workspace $workspace, WorkspaceAccess $access, ManageWorkspaces $workspaces): JsonResponse
+    public function addMember(AddWorkspaceMemberRequest $request, Workspace $workspace, WorkspaceAccess $access, ManageWorkspaces $workspaces, MemberNames $names): JsonResponse
     {
         $access->forChange($request, 'project_workspace.manage_members', $workspace);
 
         $member = $workspaces->addMember($workspace, (string) $request->validated('user_id'), (string) $request->validated('role'));
+        $names->put([$member]);
 
         return (new WorkspaceMemberResource($member))->response()->setStatusCode(201);
     }
@@ -219,18 +272,21 @@ class WorkspaceController
      * @urlParam workspace string required The workspace id. Example: 0198a1c2-0000-7000-8000-000000000060
      * @urlParam user string required The user id of the member. Example: 0198a1c2-0000-7000-8000-000000000011
      *
-     * @response 200 {"data": {"workspace_id": "0198a1c2-0000-7000-8000-000000000060", "user_id": "0198a1c2-0000-7000-8000-000000000011", "role": "VIEWER", "status": "ACTIVE", "created_at": "2026-12-22T00:00:00+00:00"}}
+     * @response 200 {"data": {"workspace_id": "0198a1c2-0000-7000-8000-000000000060", "user_id": "0198a1c2-0000-7000-8000-000000000011", "full_name": "Binh Tran", "role": "VIEWER", "status": "ACTIVE", "created_at": "2026-12-22T00:00:00+00:00"}}
      * @response 401 {"error": {"code": "unauthenticated", "message": "Authentication is required."}}
      * @response 403 {"error": {"code": "forbidden", "message": "This action is not permitted."}}
      * @response 404 {"error": {"code": "not_found", "message": "The resource was not found."}}
      * @response 409 {"error": {"code": "workspace_last_owner", "message": "A workspace keeps at least one active owner. Make someone else owner first."}}
      * @response 422 {"error": {"code": "validation_failed", "message": "The given data was invalid.", "details": {"fields": {"role": ["The selected role is invalid."]}}}}
      */
-    public function updateMember(UpdateWorkspaceMemberRequest $request, Workspace $workspace, string $user, WorkspaceAccess $access, ManageWorkspaces $workspaces): JsonResponse
+    public function updateMember(UpdateWorkspaceMemberRequest $request, Workspace $workspace, string $user, WorkspaceAccess $access, ManageWorkspaces $workspaces, MemberNames $names): JsonResponse
     {
         $access->forChange($request, 'project_workspace.manage_members', $workspace);
 
-        return (new WorkspaceMemberResource($workspaces->changeRole($workspace, $user, (string) $request->validated('role'))))->response();
+        $member = $workspaces->changeRole($workspace, $user, (string) $request->validated('role'));
+        $names->put([$member]);
+
+        return (new WorkspaceMemberResource($member))->response();
     }
 
     /**

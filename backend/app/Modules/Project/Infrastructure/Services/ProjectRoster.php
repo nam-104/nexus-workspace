@@ -38,6 +38,22 @@ final class ProjectRoster
     }
 
     /**
+     * activeRoleOf() for many projects in one statement. A project the user holds no role in is missing.
+     *
+     * @param  list<string>  $projectIds
+     * @return array<string, string> project id => role
+     */
+    public function activeRolesOf(array $projectIds, string $userId): array
+    {
+        return $projectIds === [] ? [] : $this->people()
+            ->whereIn('project_members.project_id', $projectIds)
+            ->where('tenant_users.user_id', $userId)
+            ->where('tenant_users.status', 'ACTIVE')
+            ->pluck('project_members.role', 'project_members.project_id')
+            ->all();
+    }
+
+    /**
      * The tenant membership of a user who can be given tasks of the project (an ACTIVE MANAGER or MEMBER of it), or null:
      * a VIEWER, someone outside the project and someone whose membership is not ACTIVE get none.
      */
@@ -59,10 +75,15 @@ final class ProjectRoster
      */
     public function members(string $projectId): Builder
     {
+        return $this->people()->where('project_members.project_id', $projectId);
+    }
+
+    /** @return Builder<ProjectMember> the members of every project of the tenant, by their live tenant membership */
+    private function people(): Builder
+    {
         return ProjectMember::query()
             ->join('tenant_users', fn (JoinClause $join) => $join->on('tenant_users.id', '=', 'project_members.tenant_user_id')->on('tenant_users.tenant_id', '=', 'project_members.tenant_id'))
             ->whereNull('tenant_users.deleted_at')
-            ->where('project_members.project_id', $projectId)
             ->select(['project_members.*', 'tenant_users.user_id', 'tenant_users.status']);
     }
 }

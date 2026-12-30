@@ -137,6 +137,7 @@ function sweepCases(array $ids): array
         'PATCH api/v1/project-workspaces/{workspace}' => ["/api/v1/project-workspaces/{$ids['workspace']}", ['name' => 'Renamed']],
         'DELETE api/v1/project-workspaces/{workspace}' => ["/api/v1/project-workspaces/{$ids['workspace']}", []],
         'GET api/v1/project-workspaces/{workspace}/members' => ["/api/v1/project-workspaces/{$ids['workspace']}/members", []],
+        'GET api/v1/project-workspaces/{workspace}/member-candidates' => ["/api/v1/project-workspaces/{$ids['workspace']}/member-candidates", []],
         'POST api/v1/project-workspaces/{workspace}/members' => ["/api/v1/project-workspaces/{$ids['workspace']}/members", ['user_id' => $ids['user'], 'role' => 'MEMBER']],
         'PATCH api/v1/project-workspaces/{workspace}/members/{user}' => ["/api/v1/project-workspaces/{$ids['workspace']}/members/{$ids['user']}", ['role' => 'VIEWER']],
         'DELETE api/v1/project-workspaces/{workspace}/members/{user}' => ["/api/v1/project-workspaces/{$ids['workspace']}/members/{$ids['user']}", []],

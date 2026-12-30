@@ -25,4 +25,13 @@ interface MemberProfiles
      * @param  string  $userIdColumn  the account id column of the caller's query, with its table (for example tenant_users.user_id)
      */
     public function narrowToMatching(Builder $query, string $userIdColumn, string $text): void;
+
+    /**
+     * narrowToMatching() by the name alone, for a caller who may see names but not e-mail addresses: a match on an address
+     * would tell them what it is.
+     */
+    public function narrowToNamed(Builder $query, string $userIdColumn, string $text): void;
+
+    /** Orders a query over memberships by the name of the account, whatever its letter case. */
+    public function orderByName(Builder $query, string $userIdColumn): void;
 }

@@ -32,6 +32,9 @@ class WorkspaceMember extends Model
 
     protected $table = 'workspace_members';
 
+    /** The name of the person, from Identity: set by MemberNames, not a column. */
+    public ?string $fullName = null;
+
     public $incrementing = false;
 
     public $timestamps = false;

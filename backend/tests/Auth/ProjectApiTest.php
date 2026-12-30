@@ -67,7 +67,7 @@ it('creates a PLANNED project, makes its creator the MANAGER when they are in th
     $response = prjCall($admin['token'], $tenant, 'POST', PRJ_URI, ['workspace_id' => $ws, 'code' => 'MOB', 'name' => 'Mobile', 'description' => 'Apps'])->assertCreated();
     $id = (string) $response->json('data.id');
 
-    expect(array_keys($response->json('data')))->toBe(['id', 'workspace_id', 'code', 'name', 'description', 'status', 'status_before_archive', 'created_by', 'created_at', 'updated_at'])
+    expect(array_keys($response->json('data')))->toBe(['id', 'workspace_id', 'code', 'name', 'description', 'status', 'status_before_archive', 'created_by', 'created_at', 'updated_at', 'abilities'])
         ->and($response->json('data.status'))->toBe('PLANNED')
         ->and($response->json('data.created_by'))->toBe($admin['user'])
         ->and(Fx::db()->table('project_members')->where('project_id', $id)->get(['tenant_user_id', 'role'])->map(fn ($r) => [$r->tenant_user_id, $r->role])->all())->toBe([[$admin['tu'], 'MANAGER']]);
@@ -510,7 +510,7 @@ it('lists the people of a project with role and status, archived projects too, a
 
     $data = prjCall($world['people']['ann']['token'], $world['tenant'], 'GET', PRJ_URI.'/'.$world['p']['A3'].'/members?sort=role')->assertOk()->json('data');
 
-    expect(array_keys($data[0]))->toBe(['project_id', 'user_id', 'role', 'status', 'created_at'])
+    expect(array_keys($data[0]))->toBe(['project_id', 'user_id', 'full_name', 'role', 'status', 'created_at'])
         ->and(array_map(fn ($m) => [$m['user_id'], $m['role'], $m['status']], $data))->toBe([
             [$world['people']['bob']['user'], 'MANAGER', 'ACTIVE'],
             [$suspended['user'], 'VIEWER', 'SUSPENDED'],
