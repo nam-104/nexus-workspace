@@ -70,6 +70,20 @@ Nút chỉ có biểu tượng, luôn kèm tooltip lấy từ `aria-label`.
 
 Sự kiện: `update:modelValue`. Nhãn luôn hiện (không dùng placeholder thay nhãn). `error` và `hint` được nối vào `aria-describedby`, lỗi đứng trước. Thuộc tính khác (`name`, `autocomplete`...) đi thẳng vào thẻ `input`.
 
+### BaseTextarea
+
+Văn bản nhiều dòng. Nhãn, `hint`, `error`, `aria-describedby` và cách chuyển thuộc tính khác giống BaseInput.
+
+| Prop | Kiểu | Mặc định |
+| --- | --- | --- |
+| `label` | string (bắt buộc) | |
+| `modelValue` | string | `''` |
+| `rows` | number | `4` |
+| `placeholder`, `hint`, `error` | string | |
+| `required`, `disabled` | boolean | `false` |
+
+Sự kiện: `update:modelValue`. Người dùng kéo được chiều cao, không kéo được chiều ngang.
+
 ### BaseSelect
 
 | Prop | Kiểu | Mặc định |

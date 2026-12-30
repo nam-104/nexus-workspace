@@ -15,6 +15,7 @@ import BaseDrawer from '@/components/ui/BaseDrawer.vue'
 import BaseDropdown from '@/components/ui/BaseDropdown.vue'
 import BaseIconButton from '@/components/ui/BaseIconButton.vue'
 import BaseInput from '@/components/ui/BaseInput.vue'
+import BaseTextarea from '@/components/ui/BaseTextarea.vue'
 import BaseSelect from '@/components/ui/BaseSelect.vue'
 import BaseSkeleton from '@/components/ui/BaseSkeleton.vue'
 import BaseTabs from '@/components/ui/BaseTabs.vue'
@@ -189,6 +190,7 @@ const tabs = [
       <BaseInput v-model="name" :label="t('playground.name')" :placeholder="t('playground.namePlaceholder')" :hint="t('playground.nameHint')" required />
       <BaseInput v-model="email" type="email" :label="t('playground.email')" :error="t('playground.emailError')" />
       <BaseInput :label="t('playground.locked')" model-value="NV-0042" disabled />
+      <BaseTextarea :label="t('playground.note')" :hint="t('playground.nameHint')" />
     </section>
 
     <section class="flex flex-col gap-4">

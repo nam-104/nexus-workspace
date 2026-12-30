@@ -55,7 +55,7 @@ describe('status variants', () => {
   })
 
   it('cover every status the database allows', () => {
-    const allowed = ['ACTIVE', 'SUSPENDED', 'PENDING', 'EXPIRED', 'INACTIVE', 'BLOCKED', 'LEAVE', 'TERMINATED', 'INVITED']
+    const allowed = ['ACTIVE', 'SUSPENDED', 'PENDING', 'EXPIRED', 'INACTIVE', 'BLOCKED', 'LEAVE', 'TERMINATED', 'INVITED', 'PLANNED', 'ON_HOLD', 'COMPLETED', 'ARCHIVED']
     expect(allowed.filter((code) => !(code in STATUS_VARIANT))).toEqual([])
   })
 

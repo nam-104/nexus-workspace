@@ -39,19 +39,19 @@ const routes: RouteRecordRaw[] = [
     component: () => import('@/modules/teams/pages/TeamsPage.vue'),
     meta: { layout: 'app', permission: 'team.view', titleKey: 'teams.title', breadcrumb: [{ labelKey: 'menu.hr' }] },
   },
-  // The screens of P3-11 (steps 11.3 and 11.4) take the place of these stand-ins.
   {
     path: '/project-workspaces',
     name: 'project-workspaces',
-    component: placeholder,
+    component: () => import('@/modules/projects/pages/ProjectWorkspacesPage.vue'),
     meta: { layout: 'app', permission: 'project_workspace.view', titleKey: 'menu.projectWorkspaces', breadcrumb: [{ labelKey: 'menu.projectGroup' }] },
   },
   {
     path: '/project-workspaces/:id',
     name: 'project-workspace',
-    component: placeholder,
+    component: () => import('@/modules/projects/pages/ProjectWorkspacePage.vue'),
     meta: { layout: 'app', permission: 'project_workspace.view', titleKey: 'menu.projectWorkspaces' },
   },
+  // The screens of P3-11, step 11.4, take the place of these two stand-ins.
   {
     path: '/projects',
     name: 'projects',
