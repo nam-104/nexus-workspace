@@ -372,6 +372,8 @@ test.describe('a member and their employee', () => {
       // Not let back while the employee they are linked to has left.
       await page.getByRole('button', { name: `Kích hoạt lại ${accountant.name}` }).click()
       await toast(page, /Nhân viên mà thành viên này liên kết đã nghỉ việc/)
+      // On a phone the message lies over the buttons of the row, and stays while the pointer is on it: close it, as a person would.
+      await page.getByRole('button', { name: 'Đóng thông báo' }).click()
       await expect(row(page, accountant.email)).toContainText('Do nghỉ việc')
 
       // Unlinked, they are let back.
