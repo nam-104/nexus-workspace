@@ -578,7 +578,8 @@ it('keeps the request to link with the invitation: off unless it is asked, and k
     $list = inviteCall($w['token'], $w['tenant'], 'GET', INVITATIONS_URI)->assertOk();
 
     expect($again->json('data.link_employee_by_email'))->toBeTrue()
-        ->and(collect((array) $list->json('data'))->pluck('link_employee_by_email', 'email')->all())->toBe(['plain@example.test' => false, 'asked@example.test' => true]);
+        // By email: the list is newest first by the second, so the two may come in either order.
+        ->and(collect((array) $list->json('data'))->pluck('link_employee_by_email', 'email')->sortKeys()->all())->toBe(['asked@example.test' => true, 'plain@example.test' => false]);
 })->group('auth', 'tenant');
 
 it('needs member.update and employee.view to ask for the link, and refuses without them, creating nothing', function (array $grants) {
