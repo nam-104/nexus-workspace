@@ -288,14 +288,21 @@ it('lists the files of a project without those of its tasks, a page at a time an
     $uri = "projects/{$w['p']['P']}/attachments";
 
     $count = function () use ($w, $uri): int {
-        DB::flushQueryLog();
-        DB::enableQueryLog();
-        attGet($w, 'vie', $uri)->assertOk();
-        DB::disableQueryLog();
+        // Sanctum writes last_used_at once per second of the clock: with the clock frozen the first read does, not the one
+        // that counts. The first also fills the permission cache.
+        Carbon::setTestNow(Carbon::now());
+        try {
+            attGet($w, 'vie', $uri)->assertOk();
+            DB::flushQueryLog();
+            DB::enableQueryLog();
+            attGet($w, 'vie', $uri)->assertOk();
+            DB::disableQueryLog();
+        } finally {
+            Carbon::setTestNow();
+        }
 
         return count(DB::getQueryLog());
     };
-    $count(); // the first read fills the permission cache
     $before = $count();
 
     attUpload($w, 'mgr', "projects/{$w['p']['P']}", name: 'two.txt')->assertCreated();
