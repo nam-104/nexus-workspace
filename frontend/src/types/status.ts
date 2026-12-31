@@ -19,6 +19,11 @@ export const STATUS_VARIANT: Readonly<Record<string, StatusVariant>> = {
   ON_HOLD: 'warning',
   COMPLETED: 'info',
   ARCHIVED: 'neutral',
+  TODO: 'neutral',
+  IN_PROGRESS: 'info',
+  IN_REVIEW: 'warning',
+  DONE: 'success',
+  CANCELLED: 'neutral',
 }
 
 /** Variant for a status code; an unknown code is neutral rather than an error. */

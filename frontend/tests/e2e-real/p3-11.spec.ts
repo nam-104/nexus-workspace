@@ -246,7 +246,7 @@ test.describe('project workspaces and projects', () => {
     await expect(theirs.getByText('Bạn không xem được không gian này')).toBeVisible()
 
     // Not in the workspace: the project does not offer them.
-    await page.goto(`/projects/${project.id}`)
+    await page.goto(`/projects/${project.id}?tab=members`)
     await button(page, 'Thêm người').click()
     await dialog(page).getByRole('searchbox', { name: 'Tìm theo họ tên' }).fill(TEAM.member.name)
     await expect(dialog(page).getByText('Không tìm thấy ai trong không gian có tên này')).toBeVisible()
@@ -263,6 +263,8 @@ test.describe('project workspaces and projects', () => {
     await expect(row(theirs, hidden.name)).toHaveCount(0)
     await theirs.getByRole('link', { name: project.name }).click()
     await heading(theirs, project.name)
+    await theirs.getByRole('tab', { name: 'Thành viên' }).click()
+    await expect(row(theirs, TEAM.member.name)).toBeVisible()
     // A member of the project looks: nothing of the page changes it.
     for (const none of ['Đổi trạng thái', 'Sửa', 'Thao tác khác', 'Thêm người']) await expect(button(theirs, none)).toHaveCount(0)
     await theirs.context().close()

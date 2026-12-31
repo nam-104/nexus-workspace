@@ -4,6 +4,7 @@ import { useToast } from '@/composables/useToast'
 import ProjectPage from '@/modules/projects/pages/ProjectPage.vue'
 import { projectsApi } from '@/modules/projects/services/projectsApi'
 import { projectWorkspacesApi } from '@/modules/projects/services/projectWorkspacesApi'
+import { tasksApi } from '@/modules/projects/services/tasksApi'
 import type { ProjectStatus } from '@/modules/projects/types'
 import { ApiError } from '@/services/http'
 import type { DataScope } from '@/types/auth'
@@ -12,8 +13,9 @@ import { dialog, dialogButton, menuTexts, optionTexts, pick } from '../../suppor
 import { CAN, CAN_ARCHIVED, candidate, paged, project, projectMember, workspace } from '../../support/projects'
 
 vi.mock('@/modules/projects/services/projectsApi', () => ({
-  projectsApi: { get: vi.fn(), update: vi.fn(), changeStatus: vi.fn(), archive: vi.fn(), restore: vi.fn(), remove: vi.fn(), members: vi.fn(), candidates: vi.fn(), addMember: vi.fn(), changeRole: vi.fn(), removeMember: vi.fn() },
+  projectsApi: { get: vi.fn(), update: vi.fn(), changeStatus: vi.fn(), archive: vi.fn(), restore: vi.fn(), remove: vi.fn(), members: vi.fn(), candidates: vi.fn(), addMember: vi.fn(), changeRole: vi.fn(), removeMember: vi.fn(), columns: vi.fn(), sprints: vi.fn() },
 }))
+vi.mock('@/modules/projects/services/tasksApi', () => ({ tasksApi: { list: vi.fn() } }))
 vi.mock('@/modules/projects/services/projectWorkspacesApi', () => ({ projectWorkspacesApi: { list: vi.fn() } }))
 
 const api = vi.mocked(projectsApi)
@@ -29,8 +31,8 @@ const FULL: Record<string, DataScope> = { 'project.view': 'TENANT', 'project_wor
 const PARTICIPANT: Record<string, DataScope> = { 'project.view': 'PARTICIPANT', 'project.manage_members': 'PARTICIPANT' }
 const apiError = (status: number, code: string) => new ApiError({ status, code, message: code, fields: {} })
 
-async function open(permissions = FULL) {
-  const page = await mountPage(routes, '/projects/p-app', permissions)
+async function open(permissions = FULL, query = '?tab=members') {
+  const page = await mountPage(routes, `/projects/p-app${query}`, permissions)
   useAuth().user = { id: 'u-me', email: 'toi@acme.test', full_name: 'Nguyễn Văn Tôi', avatar_url: null, status: 'ACTIVE' }
   await settle()
   return page
@@ -62,6 +64,8 @@ beforeEach(() => {
   api.get.mockResolvedValue(project({ status: 'ACTIVE', description: 'Bản 2.0', abilities: CAN }))
   api.members.mockResolvedValue(paged([ME, projectMember()]))
   api.candidates.mockResolvedValue(paged([candidate('u-cuong', 'Lê Cường')]))
+  api.sprints.mockResolvedValue(paged([]))
+  vi.mocked(tasksApi).list.mockResolvedValue(paged([]))
   vi.mocked(projectWorkspacesApi).list.mockResolvedValue(paged([workspace()]))
 })
 afterEach(unmountAll)
@@ -150,6 +154,44 @@ describe('ProjectPage: the project', () => {
     const { wrapper } = await open()
     expect(wrapper.text()).toContain(words)
     expect(wrapper.get('a').attributes('href')).toBe('/projects')
+  })
+})
+
+describe('ProjectPage: tabs', () => {
+  const TASKS = { ...FULL, 'task.view': 'TENANT' } as Record<string, DataScope>
+  const tabs = () => [...document.querySelectorAll('[role="tab"]')].map((tab) => `${tab.getAttribute('aria-selected') === 'true' ? '*' : ''}${tab.textContent?.trim()}`)
+  const go = async (name: string) => {
+    const tab = [...document.querySelectorAll<HTMLElement>('[role="tab"]')].find((item) => item.textContent?.trim() === name)
+    tab!.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0 }))
+    await settle()
+  }
+
+  it.each(['', '?tab=nonsense'])('opens the list of the tasks first (%s)', async (query) => {
+    await open(TASKS, query)
+    expect(tabs()).toEqual(['*Danh sách', 'Bảng', 'Sprint', 'Thành viên'])
+    expect(api.members).not.toHaveBeenCalledWith('p-app', expect.objectContaining({ per_page: 20 }))
+  })
+
+  it('still opens the people from a link to them', async () => {
+    await open(TASKS, '?tab=members')
+    expect(tabs()).toContain('*Thành viên')
+  })
+
+  it('has no tasks for someone who may not see any, and opens the people', async () => {
+    await open(FULL, '?tab=list')
+    expect(tabs()).toEqual(['Sprint', '*Thành viên'])
+    expect(tasksApi.list).not.toHaveBeenCalled()
+  })
+
+  it('keeps the filters of the tasks from tab to tab, but not the page and the sort', async () => {
+    const { router } = await open(TASKS, '?filter[status]=DONE&page=2&sort=title')
+    await go('Thành viên')
+    expect(router.currentRoute.value.query).toEqual({ tab: 'members', 'filter[status]': 'DONE' })
+    await press([...document.querySelectorAll<HTMLElement>('th button')].find((item) => item.textContent?.trim() === 'Vai trò'))
+    expect(router.currentRoute.value.query).toEqual({ tab: 'members', sort: 'role', 'filter[status]': 'DONE' })
+    await go('Danh sách')
+    expect(router.currentRoute.value.query).toEqual({ 'filter[status]': 'DONE' })
+    expect(vi.mocked(tasksApi).list).toHaveBeenLastCalledWith({ page: 1, per_page: 20, sort: '-number', 'filter[status]': 'DONE', 'filter[project_id]': 'p-app' })
   })
 })
 

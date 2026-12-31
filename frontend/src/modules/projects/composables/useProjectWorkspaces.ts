@@ -3,7 +3,7 @@ import { computed, toValue, type MaybeRefOrGetter } from 'vue'
 import { usePermission } from '@/composables/usePermission'
 import { forgetPlace, PLACE_KEYS, refreshPlaces } from '@/modules/projects/composables/usePlaceMembers'
 import { projectWorkspacesApi, type WorkspaceInput } from '@/modules/projects/services/projectWorkspacesApi'
-import type { ProjectWorkspace } from '@/modules/projects/types'
+import { readAll } from '@/modules/projects/services/readAll'
 
 // What the screens read and change of project workspaces, kept by Vue Query under ['project-workspaces', ...]. Their people
 // are in usePlaceMembers.
@@ -17,9 +17,6 @@ export function useWorkspaceList(params: MaybeRefOrGetter<Record<string, string 
   })
 }
 
-const PAGE = 100
-const MOST_PAGES = 10
-
 // Every workspace the person sees, by name, to choose one from and to name the workspace of a project (which carries only
 // its id). Past the first thousand the rest is left out. Not asked for without project_workspace.view: the list is then empty.
 export function useWorkspaceOptions() {
@@ -27,15 +24,7 @@ export function useWorkspaceOptions() {
   const query = useQuery({
     queryKey: [WORKSPACES, 'options'],
     enabled: computed(() => permission.can('project_workspace.view')),
-    queryFn: async () => {
-      const all: ProjectWorkspace[] = []
-      for (let page = 1; page <= MOST_PAGES; page++) {
-        const { data, meta } = await projectWorkspacesApi.list({ page, per_page: PAGE, sort: 'name' })
-        all.push(...data)
-        if (page * PAGE >= meta.total) break
-      }
-      return all
-    },
+    queryFn: () => readAll((params) => projectWorkspacesApi.list(params), 'name'),
   })
   const workspaces = computed(() => query.data.value ?? [])
   const names = computed(() => new Map(workspaces.value.map((workspace) => [workspace.id, workspace.name])))

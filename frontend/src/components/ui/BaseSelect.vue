@@ -33,6 +33,9 @@ const hintId = `${id}-hint`
 const errorId = `${id}-error`
 const describedBy = computed(() => [props.error ? errorId : null, props.hint ? hintId : null].filter(Boolean).join(' ') || undefined)
 
+// Read from the options and not from the list Reka keeps, which holds on to the first label it saw for a value.
+const chosenLabel = computed(() => props.options.find((option) => option.value === props.modelValue)?.label)
+
 function onUpdate(value: unknown): void {
   if (typeof value === 'string') emit('update:modelValue', value)
 }
@@ -52,8 +55,8 @@ function onUpdate(value: unknown): void {
         class="focus-ring flex h-9 w-full items-center justify-between gap-2 rounded-md border bg-surface-raised px-3 text-base text-content data-[placeholder]:text-content-muted disabled:cursor-not-allowed disabled:bg-surface-muted disabled:text-content-muted"
         :class="error ? 'border-danger' : 'border-line-strong'"
       >
-        <SelectValue :placeholder="placeholder" />
-        <SelectIcon><ChevronDown class="size-4 text-content-muted" aria-hidden="true" /></SelectIcon>
+        <SelectValue class="min-w-0 truncate" :placeholder="placeholder">{{ chosenLabel ?? placeholder }}</SelectValue>
+        <SelectIcon class="shrink-0"><ChevronDown class="size-4 text-content-muted" aria-hidden="true" /></SelectIcon>
       </SelectTrigger>
       <SelectPortal>
         <SelectContent position="popper" :side-offset="4" class="z-50 min-w-[var(--reka-select-trigger-width)] overflow-hidden rounded-lg border border-line bg-surface-raised text-content shadow-md">

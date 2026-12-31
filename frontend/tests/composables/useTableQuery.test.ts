@@ -159,6 +159,14 @@ describe('useTableQuery: writing the URL', () => {
     expect(router.currentRoute.value.query).toEqual({ tab: 'members', sort: 'name' })
   })
 
+  it('leaves the filters outside its whitelist alone, also on reset: they are of another view of the page', async () => {
+    const { api, router } = await setup({ 'filter[status]': 'ACTIVE', 'filter[other]': 'x' }, { filterable: ['status'] })
+    await api.setSort('name')
+    expect(router.currentRoute.value.query).toEqual({ sort: 'name', 'filter[status]': 'ACTIVE', 'filter[other]': 'x' })
+    await api.reset()
+    expect(router.currentRoute.value.query).toEqual({ 'filter[other]': 'x' })
+  })
+
   it('reset clears page, size, sort, search and filters but not other keys', async () => {
     const { api, router } = await setup({ tab: 'members', page: '2', per_page: '50', sort: 'name', search: 'an', 'filter[status]': 'ACTIVE' })
     await api.reset()

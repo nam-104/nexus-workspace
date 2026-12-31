@@ -36,6 +36,13 @@ describe('BaseSelect', () => {
     expect(wrapper.get('label').attributes('for')).toBe(trigger.attributes('id'))
   })
 
+  it('follows a label that changes for the value it has', async () => {
+    const wrapper = select({ modelValue: 'hr' })
+    await wrapper.setProps({ options: [{ value: 'hr', label: 'Con người' }] })
+    await flush()
+    expect(wrapper.get('[role="combobox"]').text()).toBe('Con người')
+  })
+
   it('shows the placeholder until something is chosen', () => {
     expect(select().get('[role="combobox"]').text()).toContain('Chọn')
   })

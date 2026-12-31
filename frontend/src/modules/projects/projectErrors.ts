@@ -17,6 +17,11 @@ const KEYS: Record<string, string> = {
   project_status_invalid: 'projects.errorStatusInvalid',
   project_member_exists: 'projects.errorMemberExists',
   project_member_not_in_workspace: 'projects.errorMemberNotInWorkspace',
+  task_move_conflict: 'tasks.errorMoveConflict',
+  task_anchor_invalid: 'tasks.errorMoveConflict',
+  task_column_invalid: 'tasks.errorColumnGone',
+  task_sprint_invalid: 'tasks.errorSprintGone',
+  sprint_completed: 'tasks.errorSprintCompleted',
 }
 
 export function projectErrorMessage(error: unknown, t: Translate): string | null {

@@ -215,7 +215,7 @@ const SCREENS: Screen[] = [
   {
     name: 'project-detail',
     full: true,
-    open: asOwner(() => `/projects/${ids.project}`),
+    open: asOwner(() => `/projects/${ids.project}?tab=members`),
     ready: async (page) => {
       await heading('Ứng dụng khách hàng')(page)
       await expect(rowOf(page, TEAM.admin.name)).toContainText('Thành viên')
@@ -234,7 +234,7 @@ const SCREENS: Screen[] = [
   {
     name: 'project-role-dialog',
     open: async (page) => {
-      await asOwner(() => `/projects/${ids.project}`)(page)
+      await asOwner(() => `/projects/${ids.project}?tab=members`)(page)
       await button(page, `Đổi vai trò của ${TEAM.admin.name}`).click()
     },
     ready: async (page) => {
@@ -244,7 +244,7 @@ const SCREENS: Screen[] = [
   {
     name: 'project-archived',
     full: true,
-    open: asOwner(() => `/projects/${ids.archived}`),
+    open: asOwner(() => `/projects/${ids.archived}?tab=members`),
     ready: async (page) => {
       await expect(button(page, 'Khôi phục')).toBeVisible()
       await expect(rowOf(page, '(bạn)')).toBeVisible()

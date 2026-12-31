@@ -1,6 +1,6 @@
 import { http } from '@/services/http'
 import type { Paginated } from '@/types/api'
-import type { MemberCandidate, Project, ProjectMember, ProjectRole, ProjectStatus } from '@/modules/projects/types'
+import type { MemberCandidate, Project, ProjectColumn, ProjectMember, ProjectRole, ProjectStatus, Sprint } from '@/modules/projects/types'
 
 export interface ProjectInput {
   workspace_id: string
@@ -47,6 +47,14 @@ export const projectsApi = {
 
   async remove(id: string): Promise<void> {
     await http.delete<void>(`/projects/${id}`)
+  },
+
+  columns(id: string, params: Params): Promise<Paginated<ProjectColumn>> {
+    return http.get<Paginated<ProjectColumn>>(`/projects/${id}/columns`, { query: params })
+  },
+
+  sprints(id: string, params: Params): Promise<Paginated<Sprint>> {
+    return http.get<Paginated<Sprint>>(`/projects/${id}/sprints`, { query: params })
   },
 
   members(id: string, params: Params): Promise<Paginated<ProjectMember>> {

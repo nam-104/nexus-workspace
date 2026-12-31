@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { formatDate, formatDateTime } from '@/utils/formatDate'
+import { formatDate, formatDateTime, formatDay } from '@/utils/formatDate'
 
 describe('formatDate', () => {
   it('writes a date from the API the Vietnamese way', () => {
@@ -15,5 +15,10 @@ describe('formatDate', () => {
   it('shows a value it cannot read as it came, never "Invalid Date"', () => {
     expect(formatDate('not a date')).toBe('not a date')
     expect(formatDateTime('')).toBe('')
+  })
+
+  it('shows a day of the API as that day in every time zone', () => {
+    expect(formatDay('2027-01-04')).toBe('4 thg 1, 2027')
+    expect(formatDay('x')).toBe('x')
   })
 })

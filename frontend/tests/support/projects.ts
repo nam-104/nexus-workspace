@@ -1,4 +1,7 @@
-import type { MemberCandidate, Project, ProjectAbilities, ProjectMember, ProjectWorkspace, ProjectWorkspaceAbilities, ProjectWorkspaceMember } from '@/modules/projects/types'
+import type { MemberCandidate, Project, ProjectAbilities, ProjectColumn, ProjectMember, ProjectWorkspace, ProjectWorkspaceAbilities, ProjectWorkspaceMember, Sprint, Task } from '@/modules/projects/types'
+
+// The filters only take real ids, so the sprints have one.
+export const SPRINT_3 = '0198a1c2-0000-7000-8000-0000000000b3'
 
 const NONE: ProjectWorkspaceAbilities = { update: false, delete: false, manage_members: false, create_project: false }
 export const ALL: ProjectWorkspaceAbilities = { update: true, delete: true, manage_members: true, create_project: true }
@@ -25,8 +28,8 @@ export const workspaceMember = (overrides: Partial<ProjectWorkspaceMember> = {})
   ...overrides,
 })
 
-export const CAN: ProjectAbilities = { update: true, restore: false, manage_members: true, delete: true }
-export const CAN_ARCHIVED: ProjectAbilities = { update: false, restore: true, manage_members: false, delete: true }
+export const CAN: ProjectAbilities = { update: true, restore: false, manage_members: true, delete: true, create_task: true }
+export const CAN_ARCHIVED: ProjectAbilities = { update: false, restore: true, manage_members: false, delete: true, create_task: false }
 
 export const projectMember = (overrides: Partial<ProjectMember> = {}): ProjectMember => ({
   project_id: 'p-app',
@@ -49,7 +52,7 @@ export const project = (overrides: Partial<Project> = {}): Project => ({
   created_by: 'u-me',
   created_at: '2026-12-03T01:00:00+00:00',
   updated_at: '2026-12-03T01:00:00+00:00',
-  abilities: { update: false, restore: false, manage_members: false, delete: false },
+  abilities: { update: false, restore: false, manage_members: false, delete: false, create_task: false },
   ...overrides,
 })
 
@@ -59,3 +62,45 @@ export const paged = <T>(data: T[], meta: Partial<{ current_page: number; per_pa
   data,
   meta: { current_page: 1, per_page: 20, total: data.length, ...meta },
 })
+
+export const task = (overrides: Partial<Task> = {}): Task => ({
+  id: 't-7',
+  project_id: 'p-app',
+  parent_task_id: null,
+  number: 7,
+  code: 'APP-7',
+  title: 'Thanh toán khi nhận hàng',
+  description: null,
+  status: 'IN_REVIEW',
+  sprint_id: SPRINT_3,
+  column_id: 'c-review',
+  position: 1024,
+  board_version: 4,
+  priority: 'HIGH',
+  due_date: '2027-01-04',
+  assignee_id: 'u-binh',
+  assignee_name: 'Trần Thị Bình',
+  labels: [],
+  created_by: 'u-me',
+  created_at: '2026-12-05T01:00:00+00:00',
+  updated_at: '2026-12-05T01:00:00+00:00',
+  abilities: { update: true, delete: true },
+  ...overrides,
+})
+
+export const sprint = (overrides: Partial<Sprint> = {}): Sprint => ({
+  id: SPRINT_3,
+  project_id: 'p-app',
+  name: 'Sprint 3',
+  goal: null,
+  start_date: '2026-12-28',
+  end_date: '2027-01-10',
+  status: 'ACTIVE',
+  started_at: '2026-12-28T01:00:00+00:00',
+  completed_at: null,
+  created_at: '2026-12-20T01:00:00+00:00',
+  updated_at: '2026-12-28T01:00:00+00:00',
+  ...overrides,
+})
+
+export const column = (id: string, name: string, status: ProjectColumn['status'], position: number): ProjectColumn => ({ id, project_id: 'p-app', name, status, position, created_at: '2026-12-03T01:00:00+00:00', updated_at: '2026-12-03T01:00:00+00:00' })

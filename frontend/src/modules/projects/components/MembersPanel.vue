@@ -27,7 +27,7 @@ import { formatDate } from '@/utils/formatDate'
 // Who is in a project workspace or a project, and with which role. Page, size and sort live in the URL. `left` says the
 // person took themselves out and can no longer count on seeing the place; `gone` that the place is no more. The slot
 // add-hint goes into the dialog that adds people.
-const props = defineProps<{ place: MemberPlace; heading?: string }>()
+const props = defineProps<{ place: MemberPlace }>()
 const emit = defineEmits<{ left: []; gone: [] }>()
 
 const { t, te } = useI18n()
@@ -104,9 +104,8 @@ async function askRemove(member: PlaceMember): Promise<void> {
 
 <template>
   <div class="flex flex-col gap-4">
-    <div v-if="canManage || heading" class="flex flex-wrap items-center justify-between gap-3">
-      <h2 v-if="heading" class="text-lg font-semibold text-content">{{ heading }}</h2>
-      <BaseButton v-if="canManage" class="ml-auto" @click="adding = true">
+    <div v-if="canManage" class="flex justify-end">
+      <BaseButton @click="adding = true">
         <UserPlus class="size-4" aria-hidden="true" />
         {{ say('addPeople') }}
       </BaseButton>

@@ -3,6 +3,8 @@
 const DATE = new Intl.DateTimeFormat('vi-VN', { dateStyle: 'medium' })
 const DATE_TIME = new Intl.DateTimeFormat('vi-VN', { dateStyle: 'medium', timeStyle: 'short' })
 
+const DAY = new Intl.DateTimeFormat('vi-VN', { dateStyle: 'medium', timeZone: 'UTC' })
+
 function parse(iso: string): Date | null {
   const date = new Date(iso)
   return Number.isNaN(date.getTime()) ? null : date
@@ -17,4 +19,10 @@ export function formatDate(iso: string): string {
 export function formatDateTime(iso: string): string {
   const date = parse(iso)
   return date === null ? iso : DATE_TIME.format(date)
+}
+
+// A day of the API (YYYY-MM-DD) is the same day everywhere, whatever the time zone of the person.
+export function formatDay(day: string): string {
+  const date = parse(day)
+  return date === null ? day : DAY.format(date)
 }

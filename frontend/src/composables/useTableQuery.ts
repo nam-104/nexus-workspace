@@ -71,11 +71,17 @@ export function useTableQuery(options: TableQueryOptions = {}) {
     return params
   })
 
+  // A filter outside the whitelist belongs to another view of the page (the tasks of a project next to its members).
+  const isOwnFilter = (key: string): boolean => {
+    const name = FILTER_KEY.exec(key)?.[1]
+    return name !== undefined && (options.filterable === undefined || options.filterable.includes(name))
+  }
+
   // Writes the next state to the URL. Defaults are left out, to keep links short, and keys the table does not own stay.
   function write(next: { page: number; perPage: number; sort: string; search: string; filters: Record<string, string> }) {
     const query: LocationQuery = {}
     for (const [key, value] of Object.entries(route.query)) {
-      if (key !== 'page' && key !== 'per_page' && key !== 'sort' && key !== 'search' && !FILTER_KEY.test(key)) query[key] = value
+      if (key !== 'page' && key !== 'per_page' && key !== 'sort' && key !== 'search' && !isOwnFilter(key)) query[key] = value
     }
     if (next.page !== 1) query.page = String(next.page)
     if (next.perPage !== defaultPerPage) query.per_page = String(next.perPage)
