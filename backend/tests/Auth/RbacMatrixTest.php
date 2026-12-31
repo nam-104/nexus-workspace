@@ -359,10 +359,10 @@ it('lets each kind of person through the routes of the projects by the permissio
 
 /**
  * The seven real routes of the tasks, the four of the labels (P3-03), the five of the columns (P3-04) and the eight of the sprints of a
- * project (P3-05), on a project the caller is the MANAGER of: below TENANT only the permission decides. The labels, the
+ * project (P3-05) and the board (P3-12), on a project the caller is the MANAGER of: below TENANT only the permission decides. The labels, the
  * columns and the sprints ask for project.view and project.update, not task.*. What each answer is, by hand, in the order:
  * list, create, show, change, status, delete; labels, add, change, delete; columns, add, order, change, delete; move a
- * task; sprints, add, show, change, start, delete, complete, burndown.
+ * task; sprints, add, show, change, start, delete, complete, burndown; the board, which asks for project.view and task.view.
  */
 it('lets each kind of person through the routes of the tasks, the labels, the columns and the sprints by the permission each asks for', function (string $who, array $expected) {
     $tenant = matrixWorkspace();
@@ -375,6 +375,7 @@ it('lets each kind of person through the routes of the tasks, the labels, the co
         'task.update only' => matrixPerson($tenant, grants: ['task.update' => 'PARTICIPANT']),
         'task.delete only' => matrixPerson($tenant, grants: ['task.delete' => 'PARTICIPANT']),
         'project.update only' => matrixPerson($tenant, grants: ['project.update' => 'PARTICIPANT']),
+        'project.view only' => matrixPerson($tenant, grants: ['project.view' => 'PARTICIPANT']),
         default => matrixPerson($tenant), // no role
     };
     $self = (string) Fx::db()->table('tenant_users')->where('tenant_id', $tenant)->where('user_id', $user->id)->value('id');
@@ -414,19 +415,21 @@ it('lets each kind of person through the routes of the tasks, the labels, the co
         ['DELETE', "{$sprints}/{$spare}"],
         ['POST', "{$sprints}/{$sprint}/complete", ['target_sprint_id' => null]],
         ['GET', "{$sprints}/{$sprint}/burndown"],
+        ['GET', "/api/v1/projects/{$project}/board"],
     ]);
 
     expect($answers)->toBe($expected);
 })->with([
-    'owner' => ['owner', [200, 201, 200, 200, 200, 204, 200, 201, 200, 204, 200, 201, 200, 200, 204, 200, 200, 201, 200, 200, 200, 204, 200, 200]],
-    'admin' => ['admin', [200, 201, 200, 200, 200, 204, 200, 201, 200, 204, 200, 201, 200, 200, 204, 200, 200, 201, 200, 200, 200, 204, 200, 200]],
-    'member' => ['member', [200, 201, 200, 200, 200, 204, 200, 201, 200, 204, 200, 201, 200, 200, 204, 200, 200, 201, 200, 200, 200, 204, 200, 200]],
-    'task.view only' => ['task.view only', [200, 403, 200, 403, 403, 403, 403, 403, 403, 403, 403, 403, 403, 403, 403, 403, 403, 403, 403, 403, 403, 403, 403, 403]],
-    'task.create only' => ['task.create only', [403, 201, 403, 403, 403, 403, 403, 403, 403, 403, 403, 403, 403, 403, 403, 403, 403, 403, 403, 403, 403, 403, 403, 403]],
-    'task.update only' => ['task.update only', [403, 403, 403, 200, 200, 403, 403, 403, 403, 403, 403, 403, 403, 403, 403, 200, 403, 403, 403, 403, 403, 403, 403, 403]],
-    'task.delete only' => ['task.delete only', [403, 403, 403, 403, 403, 204, 403, 403, 403, 403, 403, 403, 403, 403, 403, 403, 403, 403, 403, 403, 403, 403, 403, 403]],
-    'project.update only' => ['project.update only', [403, 403, 403, 403, 403, 403, 403, 201, 200, 204, 403, 201, 200, 200, 204, 403, 403, 201, 403, 200, 200, 204, 200, 403]],
-    'no role' => ['no role', [403, 403, 403, 403, 403, 403, 403, 403, 403, 403, 403, 403, 403, 403, 403, 403, 403, 403, 403, 403, 403, 403, 403, 403]],
+    'owner' => ['owner', [200, 201, 200, 200, 200, 204, 200, 201, 200, 204, 200, 201, 200, 200, 204, 200, 200, 201, 200, 200, 200, 204, 200, 200, 200]],
+    'admin' => ['admin', [200, 201, 200, 200, 200, 204, 200, 201, 200, 204, 200, 201, 200, 200, 204, 200, 200, 201, 200, 200, 200, 204, 200, 200, 200]],
+    'member' => ['member', [200, 201, 200, 200, 200, 204, 200, 201, 200, 204, 200, 201, 200, 200, 204, 200, 200, 201, 200, 200, 200, 204, 200, 200, 200]],
+    'task.view only' => ['task.view only', [200, 403, 200, 403, 403, 403, 403, 403, 403, 403, 403, 403, 403, 403, 403, 403, 403, 403, 403, 403, 403, 403, 403, 403, 403]],
+    'task.create only' => ['task.create only', [403, 201, 403, 403, 403, 403, 403, 403, 403, 403, 403, 403, 403, 403, 403, 403, 403, 403, 403, 403, 403, 403, 403, 403, 403]],
+    'task.update only' => ['task.update only', [403, 403, 403, 200, 200, 403, 403, 403, 403, 403, 403, 403, 403, 403, 403, 200, 403, 403, 403, 403, 403, 403, 403, 403, 403]],
+    'task.delete only' => ['task.delete only', [403, 403, 403, 403, 403, 204, 403, 403, 403, 403, 403, 403, 403, 403, 403, 403, 403, 403, 403, 403, 403, 403, 403, 403, 403]],
+    'project.update only' => ['project.update only', [403, 403, 403, 403, 403, 403, 403, 201, 200, 204, 403, 201, 200, 200, 204, 403, 403, 201, 403, 200, 200, 204, 200, 403, 403]],
+    'project.view only' => ['project.view only', [403, 403, 403, 403, 403, 403, 200, 403, 403, 403, 200, 403, 403, 403, 403, 403, 200, 403, 200, 403, 403, 403, 403, 200, 403]],
+    'no role' => ['no role', [403, 403, 403, 403, 403, 403, 403, 403, 403, 403, 403, 403, 403, 403, 403, 403, 403, 403, 403, 403, 403, 403, 403, 403, 403]],
 ])->group('auth', 'rbac', 'sec');
 
 /** The two routes of the activities (P3-07): of a task and of a project the caller is a MEMBER of. */

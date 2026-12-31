@@ -41,7 +41,7 @@ use Illuminate\Validation\Rule;
  * but `ARCHIVED` can be archived, and an archived project is read-only until it is restored to the status it left.
  *
  * `abilities` says what the person who asks may do with the project as it is now: `update` (its fields, status, archiving,
- * board, labels and sprints), `restore`, `manage_members` and `delete`.
+ * board, labels and sprints), `restore`, `manage_members`, `delete` and `create_task`.
  */
 class ProjectController
 {
@@ -63,7 +63,7 @@ class ProjectController
      * @queryParam page integer Page number. Example: 1
      * @queryParam per_page integer Projects per page, at most 100. Example: 20
      *
-     * @response 200 {"data": [{"id": "0198a1c2-0000-7000-8000-000000000070", "workspace_id": "0198a1c2-0000-7000-8000-000000000060", "code": "MOB", "name": "Mobile app 2.0", "description": null, "status": "ACTIVE", "status_before_archive": null, "created_by": "0198a1c2-0000-7000-8000-000000000010", "created_at": "2026-12-22T00:00:00+00:00", "updated_at": "2026-12-22T00:00:00+00:00", "abilities": {"update": true, "restore": false, "manage_members": true, "delete": true}}], "meta": {"current_page": 1, "per_page": 20, "total": 1}}
+     * @response 200 {"data": [{"id": "0198a1c2-0000-7000-8000-000000000070", "workspace_id": "0198a1c2-0000-7000-8000-000000000060", "code": "MOB", "name": "Mobile app 2.0", "description": null, "status": "ACTIVE", "status_before_archive": null, "created_by": "0198a1c2-0000-7000-8000-000000000010", "created_at": "2026-12-22T00:00:00+00:00", "updated_at": "2026-12-22T00:00:00+00:00", "abilities": {"update": true, "restore": false, "manage_members": true, "delete": true, "create_task": true}}], "meta": {"current_page": 1, "per_page": 20, "total": 1}}
      * @response 401 {"error": {"code": "unauthenticated", "message": "Authentication is required."}}
      * @response 403 {"error": {"code": "forbidden", "message": "This action is not permitted."}}
      * @response 422 {"error": {"code": "validation_failed", "message": "The given data was invalid.", "details": {"fields": {"filter.status": ["The selected filter.status is invalid."]}}}}
@@ -107,7 +107,7 @@ class ProjectController
      * the person must be an active `OWNER` or `MEMBER` of the workspace (not a `VIEWER`). The person becomes the project's
      * `MANAGER` when they are an active member of the workspace; with `TENANT` scope alone they are not put in it.
      *
-     * @response 201 {"data": {"id": "0198a1c2-0000-7000-8000-000000000070", "workspace_id": "0198a1c2-0000-7000-8000-000000000060", "code": "MOB", "name": "Mobile app 2.0", "description": null, "status": "PLANNED", "status_before_archive": null, "created_by": "0198a1c2-0000-7000-8000-000000000010", "created_at": "2026-12-22T00:00:00+00:00", "updated_at": "2026-12-22T00:00:00+00:00", "abilities": {"update": true, "restore": false, "manage_members": true, "delete": true}}}
+     * @response 201 {"data": {"id": "0198a1c2-0000-7000-8000-000000000070", "workspace_id": "0198a1c2-0000-7000-8000-000000000060", "code": "MOB", "name": "Mobile app 2.0", "description": null, "status": "PLANNED", "status_before_archive": null, "created_by": "0198a1c2-0000-7000-8000-000000000010", "created_at": "2026-12-22T00:00:00+00:00", "updated_at": "2026-12-22T00:00:00+00:00", "abilities": {"update": true, "restore": false, "manage_members": true, "delete": true, "create_task": true}}}
      * @response 401 {"error": {"code": "unauthenticated", "message": "Authentication is required."}}
      * @response 403 {"error": {"code": "forbidden", "message": "This action is not permitted."}}
      * @response 409 {"error": {"code": "project_code_taken", "message": "Another project is already called [MOB]."}}
@@ -136,7 +136,7 @@ class ProjectController
      *
      * @urlParam project string required The project id. Example: 0198a1c2-0000-7000-8000-000000000070
      *
-     * @response 200 {"data": {"id": "0198a1c2-0000-7000-8000-000000000070", "workspace_id": "0198a1c2-0000-7000-8000-000000000060", "code": "MOB", "name": "Mobile app 2.0", "description": null, "status": "ARCHIVED", "status_before_archive": "COMPLETED", "created_by": "0198a1c2-0000-7000-8000-000000000010", "created_at": "2026-12-22T00:00:00+00:00", "updated_at": "2026-12-22T00:00:00+00:00", "abilities": {"update": false, "restore": true, "manage_members": false, "delete": true}}}
+     * @response 200 {"data": {"id": "0198a1c2-0000-7000-8000-000000000070", "workspace_id": "0198a1c2-0000-7000-8000-000000000060", "code": "MOB", "name": "Mobile app 2.0", "description": null, "status": "ARCHIVED", "status_before_archive": "COMPLETED", "created_by": "0198a1c2-0000-7000-8000-000000000010", "created_at": "2026-12-22T00:00:00+00:00", "updated_at": "2026-12-22T00:00:00+00:00", "abilities": {"update": false, "restore": true, "manage_members": false, "delete": true, "create_task": false}}}
      * @response 401 {"error": {"code": "unauthenticated", "message": "Authentication is required."}}
      * @response 403 {"error": {"code": "forbidden", "message": "This action is not permitted."}}
      * @response 404 {"error": {"code": "not_found", "message": "The resource was not found."}}
@@ -157,7 +157,7 @@ class ProjectController
      *
      * @urlParam project string required The project id. Example: 0198a1c2-0000-7000-8000-000000000070
      *
-     * @response 200 {"data": {"id": "0198a1c2-0000-7000-8000-000000000070", "workspace_id": "0198a1c2-0000-7000-8000-000000000060", "code": "MOB", "name": "Mobile app 2.1", "description": null, "status": "ACTIVE", "status_before_archive": null, "created_by": "0198a1c2-0000-7000-8000-000000000010", "created_at": "2026-12-22T00:00:00+00:00", "updated_at": "2026-12-22T00:00:00+00:00", "abilities": {"update": true, "restore": false, "manage_members": true, "delete": true}}}
+     * @response 200 {"data": {"id": "0198a1c2-0000-7000-8000-000000000070", "workspace_id": "0198a1c2-0000-7000-8000-000000000060", "code": "MOB", "name": "Mobile app 2.1", "description": null, "status": "ACTIVE", "status_before_archive": null, "created_by": "0198a1c2-0000-7000-8000-000000000010", "created_at": "2026-12-22T00:00:00+00:00", "updated_at": "2026-12-22T00:00:00+00:00", "abilities": {"update": true, "restore": false, "manage_members": true, "delete": true, "create_task": true}}}
      * @response 401 {"error": {"code": "unauthenticated", "message": "Authentication is required."}}
      * @response 403 {"error": {"code": "forbidden", "message": "This action is not permitted."}}
      * @response 404 {"error": {"code": "not_found", "message": "The resource was not found."}}
@@ -180,7 +180,7 @@ class ProjectController
      *
      * @urlParam project string required The project id. Example: 0198a1c2-0000-7000-8000-000000000070
      *
-     * @response 200 {"data": {"id": "0198a1c2-0000-7000-8000-000000000070", "workspace_id": "0198a1c2-0000-7000-8000-000000000060", "code": "MOB", "name": "Mobile app 2.0", "description": null, "status": "ACTIVE", "status_before_archive": null, "created_by": "0198a1c2-0000-7000-8000-000000000010", "created_at": "2026-12-22T00:00:00+00:00", "updated_at": "2026-12-22T00:00:00+00:00", "abilities": {"update": true, "restore": false, "manage_members": true, "delete": true}}}
+     * @response 200 {"data": {"id": "0198a1c2-0000-7000-8000-000000000070", "workspace_id": "0198a1c2-0000-7000-8000-000000000060", "code": "MOB", "name": "Mobile app 2.0", "description": null, "status": "ACTIVE", "status_before_archive": null, "created_by": "0198a1c2-0000-7000-8000-000000000010", "created_at": "2026-12-22T00:00:00+00:00", "updated_at": "2026-12-22T00:00:00+00:00", "abilities": {"update": true, "restore": false, "manage_members": true, "delete": true, "create_task": true}}}
      * @response 401 {"error": {"code": "unauthenticated", "message": "Authentication is required."}}
      * @response 403 {"error": {"code": "forbidden", "message": "This action is not permitted."}}
      * @response 404 {"error": {"code": "not_found", "message": "The resource was not found."}}
@@ -203,7 +203,7 @@ class ProjectController
      *
      * @urlParam project string required The project id. Example: 0198a1c2-0000-7000-8000-000000000070
      *
-     * @response 200 {"data": {"id": "0198a1c2-0000-7000-8000-000000000070", "workspace_id": "0198a1c2-0000-7000-8000-000000000060", "code": "MOB", "name": "Mobile app 2.0", "description": null, "status": "ARCHIVED", "status_before_archive": "COMPLETED", "created_by": "0198a1c2-0000-7000-8000-000000000010", "created_at": "2026-12-22T00:00:00+00:00", "updated_at": "2026-12-22T00:00:00+00:00", "abilities": {"update": false, "restore": true, "manage_members": false, "delete": true}}}
+     * @response 200 {"data": {"id": "0198a1c2-0000-7000-8000-000000000070", "workspace_id": "0198a1c2-0000-7000-8000-000000000060", "code": "MOB", "name": "Mobile app 2.0", "description": null, "status": "ARCHIVED", "status_before_archive": "COMPLETED", "created_by": "0198a1c2-0000-7000-8000-000000000010", "created_at": "2026-12-22T00:00:00+00:00", "updated_at": "2026-12-22T00:00:00+00:00", "abilities": {"update": false, "restore": true, "manage_members": false, "delete": true, "create_task": false}}}
      * @response 401 {"error": {"code": "unauthenticated", "message": "Authentication is required."}}
      * @response 403 {"error": {"code": "forbidden", "message": "This action is not permitted."}}
      * @response 404 {"error": {"code": "not_found", "message": "The resource was not found."}}
@@ -223,7 +223,7 @@ class ProjectController
      *
      * @urlParam project string required The project id. Example: 0198a1c2-0000-7000-8000-000000000070
      *
-     * @response 200 {"data": {"id": "0198a1c2-0000-7000-8000-000000000070", "workspace_id": "0198a1c2-0000-7000-8000-000000000060", "code": "MOB", "name": "Mobile app 2.0", "description": null, "status": "COMPLETED", "status_before_archive": null, "created_by": "0198a1c2-0000-7000-8000-000000000010", "created_at": "2026-12-22T00:00:00+00:00", "updated_at": "2026-12-22T00:00:00+00:00", "abilities": {"update": true, "restore": false, "manage_members": true, "delete": true}}}
+     * @response 200 {"data": {"id": "0198a1c2-0000-7000-8000-000000000070", "workspace_id": "0198a1c2-0000-7000-8000-000000000060", "code": "MOB", "name": "Mobile app 2.0", "description": null, "status": "COMPLETED", "status_before_archive": null, "created_by": "0198a1c2-0000-7000-8000-000000000010", "created_at": "2026-12-22T00:00:00+00:00", "updated_at": "2026-12-22T00:00:00+00:00", "abilities": {"update": true, "restore": false, "manage_members": true, "delete": true, "create_task": true}}}
      * @response 401 {"error": {"code": "unauthenticated", "message": "Authentication is required."}}
      * @response 403 {"error": {"code": "forbidden", "message": "This action is not permitted."}}
      * @response 404 {"error": {"code": "not_found", "message": "The resource was not found."}}

@@ -129,7 +129,7 @@ it('creates a TODO task with the next number and code of its project, the creato
     ])->assertCreated();
     $id = (string) $response->json('data.id');
 
-    expect(array_keys($response->json('data')))->toBe(['id', 'project_id', 'parent_task_id', 'number', 'code', 'title', 'description', 'status', 'sprint_id', 'column_id', 'position', 'board_version', 'priority', 'due_date', 'assignee_id', 'labels', 'created_by', 'created_at', 'updated_at'])
+    expect(array_keys($response->json('data')))->toBe(['id', 'project_id', 'parent_task_id', 'number', 'code', 'title', 'description', 'status', 'sprint_id', 'column_id', 'position', 'board_version', 'priority', 'due_date', 'assignee_id', 'assignee_name', 'labels', 'created_by', 'created_at', 'updated_at', 'abilities'])
         ->and($response->json('data.number'))->toBe(5)
         ->and($response->json('data.code'))->toBe('P-5')
         ->and($response->json('data.status'))->toBe('TODO')
@@ -772,7 +772,7 @@ it('reads the task list with a constant number of queries', function (string $sc
     $project = Fx::project($tenant, $ws, 'P', 'ACTIVE');
     Fx::projectMember($tenant, $project, $caller['tu'], 'MEMBER');
     $label = Fx::projectLabel($tenant, $project);
-    Fx::taskLabel($tenant, $project, Fx::task($tenant, $project, ['created_by' => $caller['user']]), $label);
+    Fx::taskLabel($tenant, $project, Fx::task($tenant, $project, ['created_by' => $caller['user'], 'assignee_tenant_user_id' => $caller['tu']]), $label);
     $log = [];
     DB::listen(function (QueryExecuted $query) use (&$log) {
         // PARTICIPANT and OWN narrow by the list of the caller's projects: one placeholder each, still one statement.

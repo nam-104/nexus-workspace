@@ -5,6 +5,7 @@ namespace App\Modules\Project\Presentation\Http\Controllers;
 use App\Modules\Project\Application\Tasks\ManageTasks;
 use App\Modules\Project\Application\Tasks\MoveTask;
 use App\Modules\Project\Application\Tasks\TaskAccess;
+use App\Modules\Project\Application\Tasks\TaskDetails;
 use App\Modules\Project\Application\Tasks\TaskSearch;
 use App\Modules\Project\Infrastructure\Persistence\Models\Task;
 use App\Modules\Project\Infrastructure\Services\TaskReader;
@@ -31,9 +32,14 @@ use Illuminate\Http\Response;
  * well: a project's `VIEWER` only looks; a `MEMBER` creates tasks and changes any task of the project but deletes only
  * the ones they made; the `MANAGER` and an `OWNER` of the workspace may do everything. The tasks of an archived project
  * are read-only; those of a deleted project are gone.
+ *
+ * `abilities` says what the person who asks may do with the task as it is now: `update` (its fields, status, place on the
+ * board, sprint, assignee and labels) and `delete`.
  */
 class TaskController
 {
+    public function __construct(private readonly TaskDetails $details) {}
+
     /**
      * List the tasks
      *
@@ -60,7 +66,7 @@ class TaskController
      * @queryParam page integer Page number. Example: 1
      * @queryParam per_page integer Tasks per page, at most 100. Example: 20
      *
-     * @response 200 {"data": [{"id": "0198a1c2-0000-7000-8000-000000000080", "project_id": "0198a1c2-0000-7000-8000-000000000070", "parent_task_id": null, "number": 12, "code": "MOB-12", "title": "Sign in with a passkey", "description": null, "status": "IN_PROGRESS", "sprint_id": null, "column_id": "0198a1c2-0000-7000-8000-0000000000a0", "position": 1024, "board_version": 1, "priority": "HIGH", "due_date": "2027-01-15", "assignee_id": "0198a1c2-0000-7000-8000-000000000011", "labels": [{"id": "0198a1c2-0000-7000-8000-000000000090", "name": "bug", "color": "#D93F0B"}], "created_by": "0198a1c2-0000-7000-8000-000000000010", "created_at": "2026-12-23T00:00:00+00:00", "updated_at": "2026-12-23T00:00:00+00:00"}], "meta": {"current_page": 1, "per_page": 20, "total": 1}}
+     * @response 200 {"data": [{"id": "0198a1c2-0000-7000-8000-000000000080", "project_id": "0198a1c2-0000-7000-8000-000000000070", "parent_task_id": null, "number": 12, "code": "MOB-12", "title": "Sign in with a passkey", "description": null, "status": "IN_PROGRESS", "sprint_id": null, "column_id": "0198a1c2-0000-7000-8000-0000000000a0", "position": 1024, "board_version": 1, "priority": "HIGH", "due_date": "2027-01-15", "assignee_id": "0198a1c2-0000-7000-8000-000000000011", "assignee_name": "Lan Tran", "labels": [{"id": "0198a1c2-0000-7000-8000-000000000090", "name": "bug", "color": "#D93F0B"}], "created_by": "0198a1c2-0000-7000-8000-000000000010", "created_at": "2026-12-23T00:00:00+00:00", "updated_at": "2026-12-23T00:00:00+00:00", "abilities": {"update": true, "delete": true}}], "meta": {"current_page": 1, "per_page": 20, "total": 1}}
      * @response 401 {"error": {"code": "unauthenticated", "message": "Authentication is required."}}
      * @response 403 {"error": {"code": "forbidden", "message": "This action is not permitted."}}
      * @response 422 {"error": {"code": "validation_failed", "message": "The given data was invalid.", "details": {"fields": {"filter.status": ["The selected filter.status is invalid."]}}}}
@@ -71,7 +77,12 @@ class TaskController
         $input = $search->apply($query, $request);
         $scope->apply($query, $request, 'task.view', ScopeColumns::tasks());
 
-        return response()->json(ListResponse::of(TaskSearch::listing()->paginate($query, $input), TaskResource::class));
+        $page = TaskSearch::listing()->paginate($query, $input);
+        /** @var list<Task> $tasks */
+        $tasks = $page->items();
+        $this->details->tell($request, $tasks);
+
+        return response()->json(ListResponse::of($page, TaskResource::class));
     }
 
     /**
@@ -82,7 +93,7 @@ class TaskController
      * a subtask, for good: the parent must be a task of the same project that the person sees and that is no subtask
      * itself. The labels must be labels of the project, and the sprint one of the project that is not completed.
      *
-     * @response 201 {"data": {"id": "0198a1c2-0000-7000-8000-000000000080", "project_id": "0198a1c2-0000-7000-8000-000000000070", "parent_task_id": null, "number": 12, "code": "MOB-12", "title": "Sign in with a passkey", "description": null, "status": "TODO", "sprint_id": null, "column_id": "0198a1c2-0000-7000-8000-0000000000a0", "position": 1024, "board_version": 1, "priority": "MEDIUM", "due_date": null, "assignee_id": null, "labels": [{"id": "0198a1c2-0000-7000-8000-000000000090", "name": "bug", "color": "#D93F0B"}], "created_by": "0198a1c2-0000-7000-8000-000000000010", "created_at": "2026-12-23T00:00:00+00:00", "updated_at": "2026-12-23T00:00:00+00:00"}}
+     * @response 201 {"data": {"id": "0198a1c2-0000-7000-8000-000000000080", "project_id": "0198a1c2-0000-7000-8000-000000000070", "parent_task_id": null, "number": 12, "code": "MOB-12", "title": "Sign in with a passkey", "description": null, "status": "TODO", "sprint_id": null, "column_id": "0198a1c2-0000-7000-8000-0000000000a0", "position": 1024, "board_version": 1, "priority": "MEDIUM", "due_date": null, "assignee_id": null, "assignee_name": null, "labels": [{"id": "0198a1c2-0000-7000-8000-000000000090", "name": "bug", "color": "#D93F0B"}], "created_by": "0198a1c2-0000-7000-8000-000000000010", "created_at": "2026-12-23T00:00:00+00:00", "updated_at": "2026-12-23T00:00:00+00:00", "abilities": {"update": true, "delete": true}}}
      * @response 401 {"error": {"code": "unauthenticated", "message": "Authentication is required."}}
      * @response 403 {"error": {"code": "forbidden", "message": "This action is not permitted."}}
      * @response 409 {"error": {"code": "project_archived", "message": "This project is archived. Restore it first."}}
@@ -106,7 +117,7 @@ class TaskController
         $assignee = $request->validated('assignee_id');
         $task = $tasks->create($project, $request->fields(), is_string($assignee) ? $assignee : null, (string) $request->user()?->getAuthIdentifier(), $parent, $request->labelIds(), $request->sprintId());
 
-        return (new TaskResource($task))->response()->setStatusCode(201);
+        return $this->answer($request, $task)->setStatusCode(201);
     }
 
     /**
@@ -116,7 +127,7 @@ class TaskController
      *
      * @urlParam task string required The task id. Example: 0198a1c2-0000-7000-8000-000000000080
      *
-     * @response 200 {"data": {"id": "0198a1c2-0000-7000-8000-000000000080", "project_id": "0198a1c2-0000-7000-8000-000000000070", "parent_task_id": null, "number": 12, "code": "MOB-12", "title": "Sign in with a passkey", "description": null, "status": "TODO", "sprint_id": null, "column_id": "0198a1c2-0000-7000-8000-0000000000a0", "position": 1024, "board_version": 1, "priority": "MEDIUM", "due_date": null, "assignee_id": null, "labels": [{"id": "0198a1c2-0000-7000-8000-000000000090", "name": "bug", "color": "#D93F0B"}], "created_by": "0198a1c2-0000-7000-8000-000000000010", "created_at": "2026-12-23T00:00:00+00:00", "updated_at": "2026-12-23T00:00:00+00:00"}}
+     * @response 200 {"data": {"id": "0198a1c2-0000-7000-8000-000000000080", "project_id": "0198a1c2-0000-7000-8000-000000000070", "parent_task_id": null, "number": 12, "code": "MOB-12", "title": "Sign in with a passkey", "description": null, "status": "TODO", "sprint_id": null, "column_id": "0198a1c2-0000-7000-8000-0000000000a0", "position": 1024, "board_version": 1, "priority": "MEDIUM", "due_date": null, "assignee_id": null, "assignee_name": null, "labels": [{"id": "0198a1c2-0000-7000-8000-000000000090", "name": "bug", "color": "#D93F0B"}], "created_by": "0198a1c2-0000-7000-8000-000000000010", "created_at": "2026-12-23T00:00:00+00:00", "updated_at": "2026-12-23T00:00:00+00:00", "abilities": {"update": true, "delete": true}}}
      * @response 401 {"error": {"code": "unauthenticated", "message": "Authentication is required."}}
      * @response 403 {"error": {"code": "forbidden", "message": "This action is not permitted."}}
      * @response 404 {"error": {"code": "not_found", "message": "The resource was not found."}}
@@ -126,7 +137,7 @@ class TaskController
         $found = $this->find($reader, $task);
         $access->forView($request, $found);
 
-        return (new TaskResource($found))->response();
+        return $this->answer($request, $found);
     }
 
     /**
@@ -140,7 +151,7 @@ class TaskController
      *
      * @urlParam task string required The task id. Example: 0198a1c2-0000-7000-8000-000000000080
      *
-     * @response 200 {"data": {"id": "0198a1c2-0000-7000-8000-000000000080", "project_id": "0198a1c2-0000-7000-8000-000000000070", "parent_task_id": null, "number": 12, "code": "MOB-12", "title": "Sign in with a passkey", "description": null, "status": "TODO", "sprint_id": null, "column_id": "0198a1c2-0000-7000-8000-0000000000a0", "position": 1024, "board_version": 1, "priority": "URGENT", "due_date": "2027-01-20", "assignee_id": "0198a1c2-0000-7000-8000-000000000011", "labels": [{"id": "0198a1c2-0000-7000-8000-000000000090", "name": "bug", "color": "#D93F0B"}], "created_by": "0198a1c2-0000-7000-8000-000000000010", "created_at": "2026-12-23T00:00:00+00:00", "updated_at": "2026-12-23T00:00:00+00:00"}}
+     * @response 200 {"data": {"id": "0198a1c2-0000-7000-8000-000000000080", "project_id": "0198a1c2-0000-7000-8000-000000000070", "parent_task_id": null, "number": 12, "code": "MOB-12", "title": "Sign in with a passkey", "description": null, "status": "TODO", "sprint_id": null, "column_id": "0198a1c2-0000-7000-8000-0000000000a0", "position": 1024, "board_version": 1, "priority": "URGENT", "due_date": "2027-01-20", "assignee_id": "0198a1c2-0000-7000-8000-000000000011", "assignee_name": "Lan Tran", "labels": [{"id": "0198a1c2-0000-7000-8000-000000000090", "name": "bug", "color": "#D93F0B"}], "created_by": "0198a1c2-0000-7000-8000-000000000010", "created_at": "2026-12-23T00:00:00+00:00", "updated_at": "2026-12-23T00:00:00+00:00", "abilities": {"update": true, "delete": true}}}
      * @response 401 {"error": {"code": "unauthenticated", "message": "Authentication is required."}}
      * @response 403 {"error": {"code": "forbidden", "message": "This action is not permitted."}}
      * @response 404 {"error": {"code": "not_found", "message": "The resource was not found."}}
@@ -156,7 +167,7 @@ class TaskController
         $found = $this->find($reader, $task);
         $access->forUpdate($request, $found);
 
-        return (new TaskResource($tasks->update($found, $request->changes())))->response();
+        return $this->answer($request, $tasks->update($found, $request->changes()));
     }
 
     /**
@@ -168,7 +179,7 @@ class TaskController
      *
      * @urlParam task string required The task id. Example: 0198a1c2-0000-7000-8000-000000000080
      *
-     * @response 200 {"data": {"id": "0198a1c2-0000-7000-8000-000000000080", "project_id": "0198a1c2-0000-7000-8000-000000000070", "parent_task_id": null, "number": 12, "code": "MOB-12", "title": "Sign in with a passkey", "description": null, "status": "IN_PROGRESS", "sprint_id": null, "column_id": "0198a1c2-0000-7000-8000-0000000000a0", "position": 1024, "board_version": 1, "priority": "MEDIUM", "due_date": null, "assignee_id": null, "labels": [{"id": "0198a1c2-0000-7000-8000-000000000090", "name": "bug", "color": "#D93F0B"}], "created_by": "0198a1c2-0000-7000-8000-000000000010", "created_at": "2026-12-23T00:00:00+00:00", "updated_at": "2026-12-23T00:00:00+00:00"}}
+     * @response 200 {"data": {"id": "0198a1c2-0000-7000-8000-000000000080", "project_id": "0198a1c2-0000-7000-8000-000000000070", "parent_task_id": null, "number": 12, "code": "MOB-12", "title": "Sign in with a passkey", "description": null, "status": "IN_PROGRESS", "sprint_id": null, "column_id": "0198a1c2-0000-7000-8000-0000000000a0", "position": 1024, "board_version": 1, "priority": "MEDIUM", "due_date": null, "assignee_id": null, "assignee_name": null, "labels": [{"id": "0198a1c2-0000-7000-8000-000000000090", "name": "bug", "color": "#D93F0B"}], "created_by": "0198a1c2-0000-7000-8000-000000000010", "created_at": "2026-12-23T00:00:00+00:00", "updated_at": "2026-12-23T00:00:00+00:00", "abilities": {"update": true, "delete": true}}}
      * @response 401 {"error": {"code": "unauthenticated", "message": "Authentication is required."}}
      * @response 403 {"error": {"code": "forbidden", "message": "This action is not permitted."}}
      * @response 404 {"error": {"code": "not_found", "message": "The resource was not found."}}
@@ -180,7 +191,7 @@ class TaskController
         $found = $this->find($reader, $task);
         $access->forUpdate($request, $found);
 
-        return (new TaskResource($tasks->changeStatus($found, (string) $request->validated('status'))))->response();
+        return $this->answer($request, $tasks->changeStatus($found, (string) $request->validated('status')));
     }
 
     /**
@@ -194,7 +205,7 @@ class TaskController
      *
      * @urlParam task string required The task id. Example: 0198a1c2-0000-7000-8000-000000000080
      *
-     * @response 200 {"data": {"id": "0198a1c2-0000-7000-8000-000000000080", "project_id": "0198a1c2-0000-7000-8000-000000000070", "parent_task_id": null, "number": 12, "code": "MOB-12", "title": "Sign in with a passkey", "description": null, "status": "IN_PROGRESS", "sprint_id": null, "column_id": "0198a1c2-0000-7000-8000-0000000000a0", "position": 1024, "board_version": 2, "priority": "MEDIUM", "due_date": null, "assignee_id": null, "labels": [{"id": "0198a1c2-0000-7000-8000-000000000090", "name": "bug", "color": "#D93F0B"}], "created_by": "0198a1c2-0000-7000-8000-000000000010", "created_at": "2026-12-23T00:00:00+00:00", "updated_at": "2026-12-23T00:00:00+00:00"}}
+     * @response 200 {"data": {"id": "0198a1c2-0000-7000-8000-000000000080", "project_id": "0198a1c2-0000-7000-8000-000000000070", "parent_task_id": null, "number": 12, "code": "MOB-12", "title": "Sign in with a passkey", "description": null, "status": "IN_PROGRESS", "sprint_id": null, "column_id": "0198a1c2-0000-7000-8000-0000000000a0", "position": 1024, "board_version": 2, "priority": "MEDIUM", "due_date": null, "assignee_id": null, "assignee_name": null, "labels": [{"id": "0198a1c2-0000-7000-8000-000000000090", "name": "bug", "color": "#D93F0B"}], "created_by": "0198a1c2-0000-7000-8000-000000000010", "created_at": "2026-12-23T00:00:00+00:00", "updated_at": "2026-12-23T00:00:00+00:00", "abilities": {"update": true, "delete": true}}}
      * @response 401 {"error": {"code": "unauthenticated", "message": "Authentication is required."}}
      * @response 403 {"error": {"code": "forbidden", "message": "This action is not permitted."}}
      * @response 404 {"error": {"code": "not_found", "message": "The resource was not found."}}
@@ -214,7 +225,7 @@ class TaskController
             $access->forAnchor($request, $after);
         }
 
-        return (new TaskResource($move->move($found, (string) $request->validated('column_id'), $after, $request->integer('board_version'))))->response();
+        return $this->answer($request, $move->move($found, (string) $request->validated('column_id'), $after, $request->integer('board_version')));
     }
 
     /**
@@ -239,6 +250,13 @@ class TaskController
         $tasks->delete($found);
 
         return response()->noContent();
+    }
+
+    private function answer(Request $request, Task $task): JsonResponse
+    {
+        $this->details->tell($request, [$task]);
+
+        return (new TaskResource($task))->response();
     }
 
     private function find(TaskReader $reader, string $id): Task

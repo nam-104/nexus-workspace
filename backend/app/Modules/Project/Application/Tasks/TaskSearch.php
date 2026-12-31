@@ -34,6 +34,16 @@ final class TaskSearch
         );
     }
 
+    /** The filters the board takes besides those of apply(): it has its own order and no pages. */
+    public static function board(): ListQuery
+    {
+        return new ListQuery(
+            sortable: [],
+            filterable: ['status' => 'tasks.status', 'priority' => 'tasks.priority', 'assignee_id' => 'tenant_users.user_id', 'created_by' => 'tasks.created_by'],
+            tieBreaker: 'tasks.id',
+        );
+    }
+
     /**
      * Checks the filters, narrows the query by filter[q], filter[label_id] and filter[sprint_id] and returns the query string without them, for ListQuery.
      *

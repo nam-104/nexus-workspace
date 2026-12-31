@@ -136,13 +136,15 @@ it('says of a project exactly what its endpoints then allow, archived or not', f
     // Allowed is a success: an archived project answers 409 to what it does not take.
     $call = fn (string $method, string $uri, array $body = []) => psCall($caller['token'], $tenant, $method, $uri, $body)->isSuccessful();
 
-    expect($told)->toBe(array_combine(['update', 'restore', 'manage_members', 'delete'], $expected))
+    // Nobody here holds task.create: what create_task says is held against POST /tasks in TaskScreensApiTest.
+    expect($told)->toBe([...array_combine(['update', 'restore', 'manage_members', 'delete'], $expected), 'create_task' => false])
         ->and($rows[$project])->toBe($told)
         ->and([
             'manage_members' => $call('POST', PS_PRJ."/{$project}/members", ['user_id' => $newcomer['user'], 'role' => 'MEMBER']),
             'update' => $call('PATCH', PS_PRJ.'/'.$project, ['name' => 'Renamed']),
             'restore' => $call('POST', PS_PRJ."/{$project}/restore"),
             'delete' => $call('DELETE', PS_PRJ.'/'.$project),
+            'create_task' => false,
         ])->toEqual($told);
 })->with([
     ['admin', false, [true, false, true, true]],
@@ -166,8 +168,8 @@ it('tells the abilities in the answer of every change too, as they are after it'
     // Made by someone who reaches nothing yet: the workspace and the project are theirs from this answer on.
     $ws = $call('POST', PS_WS, ['code' => 'MOBILE', 'name' => 'Mobile']);
     $all = ['update' => true, 'delete' => true, 'manage_members' => true, 'create_project' => true];
-    $live = ['update' => true, 'restore' => false, 'manage_members' => true, 'delete' => true];
-    $archived = ['update' => false, 'restore' => true, 'manage_members' => false, 'delete' => true];
+    $live = ['update' => true, 'restore' => false, 'manage_members' => true, 'delete' => true, 'create_task' => false];
+    $archived = ['update' => false, 'restore' => true, 'manage_members' => false, 'delete' => true, 'create_task' => false];
     expect($ws['abilities'])->toBe($all)
         ->and($call('PATCH', PS_WS.'/'.$ws['id'], ['name' => 'Apps'])['abilities'])->toBe($all);
 

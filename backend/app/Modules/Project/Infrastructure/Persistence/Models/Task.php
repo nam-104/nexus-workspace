@@ -58,6 +58,12 @@ class Task extends Model implements ScopedRecord
 
     protected $table = 'tasks';
 
+    /** The name of the assignee: set by TaskDetails::tell(), not a column. */
+    public ?string $assigneeName = null;
+
+    /** @var array<string, bool>|null what the caller may do with it: set by TaskDetails::tell(), not a column */
+    public ?array $abilities = null;
+
     /** The number, the code, the place on the board, the sprint, the assignee and the creator are set by the use cases, never from input. */
     protected $fillable = ['project_id', 'parent_task_id', 'title', 'description', 'status', 'priority', 'due_date'];
 

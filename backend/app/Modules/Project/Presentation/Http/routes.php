@@ -1,5 +1,6 @@
 <?php
 
+use App\Modules\Project\Presentation\Http\Controllers\ProjectBoardController;
 use App\Modules\Project\Presentation\Http\Controllers\ProjectColumnController;
 use App\Modules\Project\Presentation\Http\Controllers\ProjectController;
 use App\Modules\Project\Presentation\Http\Controllers\ProjectLabelController;
@@ -46,6 +47,8 @@ Route::middleware(['auth:sanctum', 'human', 'tenant'])->prefix('projects')->grou
     Route::post('{project}/labels', [ProjectLabelController::class, 'store'])->middleware('permission:project.update')->whereUuid('project');
     Route::patch('{project}/labels/{label}', [ProjectLabelController::class, 'update'])->middleware('permission:project.update')->whereUuid(['project', 'label']);
     Route::delete('{project}/labels/{label}', [ProjectLabelController::class, 'destroy'])->middleware('permission:project.update')->whereUuid(['project', 'label']);
+    // The board shows the project's columns and its tasks: both permissions, and the scope of each.
+    Route::get('{project}/board', [ProjectBoardController::class, 'show'])->middleware(['permission:project.view', 'permission:task.view'])->whereUuid('project');
     Route::get('{project}/columns', [ProjectColumnController::class, 'index'])->middleware('permission:project.view')->whereUuid('project');
     Route::post('{project}/columns', [ProjectColumnController::class, 'store'])->middleware('permission:project.update')->whereUuid('project');
     Route::put('{project}/columns/order', [ProjectColumnController::class, 'reorder'])->middleware('permission:project.update')->whereUuid('project');

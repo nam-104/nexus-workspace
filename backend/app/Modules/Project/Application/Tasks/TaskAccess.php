@@ -2,6 +2,7 @@
 
 namespace App\Modules\Project\Application\Tasks;
 
+use App\Modules\Project\Domain\ProjectStatus;
 use App\Modules\Project\Infrastructure\Persistence\Models\Project;
 use App\Modules\Project\Infrastructure\Persistence\Models\ProjectMember;
 use App\Modules\Project\Infrastructure\Persistence\Models\Task;
@@ -11,6 +12,7 @@ use App\Modules\Project\Infrastructure\Services\TaskReader;
 use App\Modules\Project\Infrastructure\Services\WorkspaceRoster;
 use App\Shared\Contracts\DataScopeFilter;
 use App\Shared\Exceptions\BusinessException;
+use Closure;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Http\Request;
 
@@ -44,15 +46,22 @@ final class TaskAccess
         $project = Project::query()->find($projectId)
             ?? throw new BusinessException('project_not_found', 'The project does not exist.', 422);
 
-        if ($this->scope->coversTenant($request, 'task.create')) {
-            return $project;
-        }
         $caller = $this->callerId($request);
-        $probe = new Task(['project_id' => $project->id]);
-        $probe->created_by = $caller;
-        $this->require($this->scope->covers($request, 'task.create', $probe) && $this->mayChange($project, $caller));
+        $this->require($this->mayCreateIn($request, $project, fn () => $this->worksOn($project, $caller)));
 
         return $project;
+    }
+
+    /** @param  Closure(): bool  $works  is the caller a MANAGER or MEMBER of the project or an OWNER of its workspace, asked only when it decides */
+    public function mayCreateIn(Request $request, Project $project, Closure $works): bool
+    {
+        if ($this->scope->coversTenant($request, 'task.create')) {
+            return true;
+        }
+        $probe = new Task(['project_id' => $project->id]);
+        $probe->created_by = $this->callerId($request);
+
+        return $this->scope->covers($request, 'task.create', $probe) && $works();
     }
 
     /**
@@ -88,38 +97,82 @@ final class TaskAccess
     /** May the caller change this task: its fields, its status, its place on the board or who it is given to (task.update)? */
     public function forUpdate(Request $request, Task $task): void
     {
-        $this->require($this->scope->covers($request, 'task.update', $task));
-        if ($this->scope->coversTenant($request, 'task.update')) {
-            return;
-        }
-        $this->require($this->mayChange($this->projectOf($task), $this->callerId($request)));
+        $this->require($this->mayUpdate($request, $task, fn () => $this->worksOn($this->projectOf($task), $this->callerId($request))));
     }
 
     /** May the caller delete this task (task.delete)? A MEMBER only one they made. */
     public function forDelete(Request $request, Task $task): void
     {
-        $this->require($this->scope->covers($request, 'task.delete', $task));
-        if ($this->scope->coversTenant($request, 'task.delete')) {
+        $caller = $this->callerId($request);
+        $this->require($this->mayDelete($request, $task, function () use ($task, $caller): array {
+            $project = $this->projectOf($task);
+
+            return [$this->projects->activeRoleOf($project->id, $caller), $this->workspaces->activeRoleOf($project->workspace_id, $caller)];
+        }));
+    }
+
+    /**
+     * Puts on each task what the caller may do with it (Task::$abilities), by the very rules of forUpdate and forDelete,
+     * and as its project allows: the tasks of an archived project do not change. `update` stands for everything that asks
+     * task.update: the fields, the status, the place on the board, the sprint, the assignee and the labels. The projects
+     * and the roles of the caller are read once for all the tasks.
+     *
+     * @param  array<array-key, Task>  $tasks
+     */
+    public function tell(Request $request, array $tasks): void
+    {
+        if ($tasks === []) {
             return;
         }
         $caller = $this->callerId($request);
-        $project = $this->projectOf($task);
-        $role = $this->projects->activeRoleOf($project->id, $caller);
-        $this->require($role === ProjectMember::MANAGER
-            || ($role === ProjectMember::MEMBER && $task->created_by === $caller)
-            || $this->ownsWorkspace($project, $caller));
+        $ids = array_values(array_unique(array_map(fn (Task $task) => $task->project_id, $tasks)));
+        $projects = Project::query()->whereIn('id', $ids)->get()->keyBy('id');
+        $inProject = $this->projects->activeRolesOf($ids, $caller);
+        $inWorkspace = $this->workspaces->activeRolesOf(array_values(array_unique($projects->map(fn (Project $project) => $project->workspace_id)->all())), $caller);
+
+        foreach ($tasks as $task) {
+            $project = $projects->get($task->project_id);
+            $live = $project !== null && $project->status !== ProjectStatus::ARCHIVED;
+            $roles = [$inProject[$task->project_id] ?? null, $project === null ? null : $inWorkspace[$project->workspace_id] ?? null];
+            $task->abilities = [
+                'update' => $live && $this->mayUpdate($request, $task, fn () => self::works(...$roles)),
+                'delete' => $live && $this->mayDelete($request, $task, fn () => $roles),
+            ];
+        }
     }
 
-    /** A MANAGER or MEMBER of the project, or an OWNER of its workspace. */
-    private function mayChange(Project $project, string $caller): bool
+    /** Does work in the project: a MANAGER or MEMBER of it, or an OWNER of its workspace. */
+    public static function works(?string $inProject, ?string $inWorkspace): bool
     {
-        return in_array($this->projects->activeRoleOf($project->id, $caller), [ProjectMember::MANAGER, ProjectMember::MEMBER], true)
-            || $this->ownsWorkspace($project, $caller);
+        return in_array($inProject, [ProjectMember::MANAGER, ProjectMember::MEMBER], true) || $inWorkspace === WorkspaceMember::OWNER;
     }
 
-    private function ownsWorkspace(Project $project, string $caller): bool
+    /** @param  Closure(): bool  $works  asked only when it decides */
+    private function mayUpdate(Request $request, Task $task, Closure $works): bool
     {
-        return $this->workspaces->activeRoleOf($project->workspace_id, $caller) === WorkspaceMember::OWNER;
+        return $this->scope->coversTenant($request, 'task.update')
+            || ($this->scope->covers($request, 'task.update', $task) && $works());
+    }
+
+    /** @param  Closure(): array{string|null, string|null}  $roles  the caller's in the project and in its workspace, asked only when they decide */
+    private function mayDelete(Request $request, Task $task, Closure $roles): bool
+    {
+        if ($this->scope->coversTenant($request, 'task.delete')) {
+            return true;
+        }
+        if (! $this->scope->covers($request, 'task.delete', $task)) {
+            return false;
+        }
+        [$inProject, $inWorkspace] = $roles();
+
+        return $inProject === ProjectMember::MANAGER
+            || ($inProject === ProjectMember::MEMBER && $task->created_by === $this->callerId($request))
+            || $inWorkspace === WorkspaceMember::OWNER;
+    }
+
+    private function worksOn(Project $project, string $caller): bool
+    {
+        return self::works($this->projects->activeRoleOf($project->id, $caller), $this->workspaces->activeRoleOf($project->workspace_id, $caller));
     }
 
     /** The task was read by TaskReader, so its project is live; gone in between is a 404 like any other. */

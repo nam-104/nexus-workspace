@@ -17,7 +17,7 @@ Mục tiêu: workspace, project, task, Kanban, sprint, thảo luận, activity l
 | P3-09 | Realtime (WebSocket) theo tenant | P3-04, P3-06 | Xong | [bằng chứng](../evidence/P3-09/index.md) (vào `main` 30/12/2026, CI run 52673034782 xanh) |
 | P3-10 | Thông báo | P3-06, P3-09 | Xong | [bằng chứng](../evidence/P3-10/index.md) (vào `main` 30/12/2026, CI run 52701859451 xanh) |
 | P3-11 | Giao diện workspace và project | P3-01, P3-02 | Xong | [bằng chứng](../evidence/P3-11/index.md) (vào `main` 30/12/2026, CI run 52723190723 xanh) |
-| P3-12 | Giao diện danh sách công việc, Kanban và Sprint | P3-04, P3-05 | Chưa làm | |
+| P3-12 | Giao diện danh sách công việc, Kanban và Sprint | P3-04, P3-05 | Đang làm | |
 | P3-16 | Nhập công việc từ Excel (làm ngay sau P3-12) | P3-12 | Chưa làm | |
 | P3-13 | Giao diện chi tiết task, thảo luận, activity, file | P3-06, P3-07, P3-08 | Chưa làm | |
 | P3-14 | Giao diện realtime và thông báo | P3-09, P3-10 | Chưa làm | |
@@ -113,7 +113,7 @@ Mục tiêu: workspace, project, task, Kanban, sprint, thảo luận, activity l
 - **Xong khi:** `docs/evidence/P3-11/`.
 - **Tình trạng (30/12/2026):** 11.1 xong (backend cho giao diện: `abilities` trên không gian dự án và dự án theo đúng luật của endpoint; `full_name` của thành viên, không có email; `filter[q]` theo mã và tên; `filter[archived]`; `GET /project-workspaces/{id}/member-candidates` chỉ trả id và họ tên, tìm theo tên, dùng quyền `project_workspace.manage_members`). 11.2 xong (`?tenant=` xử lý một chỗ ở router guard: chuyển workspace trước khi tải dữ liệu, giữ qua đăng nhập, xoá khỏi URL; không vào được thì trang 403 có lời giải thích riêng; route và nhóm menu "Dự án", trang tạm; link task chuyển về trang dự án tới P3-13). 11.3 xong (màn không gian dự án: danh sách, tạo, sửa, xoá, trang chi tiết với tab dự án và thành viên; thêm người, đổi vai trò, đưa ra, tự rời; tìm, sắp xếp, trang và tab trên URL; lời giải thích cho từng mã lỗi). 11.4 xong (`GET /projects/{id}/member-candidates`; màn dự án: danh sách có lọc theo không gian và trạng thái, tạo, sửa, đổi trạng thái, lưu trữ, khôi phục, xoá, thành viên; component thành viên dùng chung với không gian). 11.5 xong (E2E với backend thật gồm bốn ca `?tenant=`, axe, ảnh 375/768/1280/1920). CI `main` xanh (Pest 3710 ở run 52719104313; phần còn lại, gồm e2e với backend thật 187, ở run 52723190723). Kết quả và giới hạn ở [bằng chứng](../evidence/P3-11/index.md).
 
-### P3-12 · Giao diện danh sách công việc, Kanban và Sprint — `Chưa làm`
+### P3-12 · Giao diện danh sách công việc, Kanban và Sprint — `Đang làm`
 - **Phụ thuộc:** P3-04, P3-05.
 - **Việc làm:** trang dự án có bốn tab **Danh sách, Bảng, Sprint, Thành viên**, mở dự án thì vào **Danh sách**; danh sách công việc dạng bảng (tìm, lọc, sắp xếp, phân trang); bảng Kanban kéo thả (chuột, cảm ứng, bàn phím), cột tuỳ chỉnh, thẻ task gọn; lập, chạy, đóng sprint và burndown.
 - **Luật giao diện:**

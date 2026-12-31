@@ -1273,6 +1273,17 @@ it('answers the task endpoints as documented', function () {
     expectDocumented('GET', $base, Http::send('GET', $base, $stranger));
     expectDocumented('GET', $base, Http::send('GET', $base, $anonymous));
 
+    // GET /projects/{project}/board (the viewer may look at tasks, not at projects)
+    $board = '/api/v1/projects/{project_id}/board';
+    $looker = $headers(ScopeFixtures::person($tenant, null, ['project.view' => 'TENANT', 'task.view' => 'TENANT']));
+    $boarded = Http::send('GET', "/api/v1/projects/{$project}/board", $looker);
+    expectDocumented('GET', $board, $boarded);
+    expect($boarded->json('data.columns.0.tasks.0.id'))->toBe($id);
+    foreach (["{$project}/board?filter[status]=OPEN" => $looker, "{$missing}/board" => $looker, "{$project}/board" => $viewer] as $uri => $who) {
+        expectDocumented('GET', $board, Http::send('GET', "/api/v1/projects/{$uri}", $who));
+    }
+    expectDocumented('GET', $board, Http::send('GET', "/api/v1/projects/{$project}/board", $anonymous));
+
     // GET /tasks/{task}
     $shown = Http::send('GET', "{$base}/{$id}", $viewer);
     expectDocumented('GET', $one, $shown);

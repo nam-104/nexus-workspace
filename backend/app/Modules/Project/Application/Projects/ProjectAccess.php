@@ -2,6 +2,7 @@
 
 namespace App\Modules\Project\Application\Projects;
 
+use App\Modules\Project\Application\Tasks\TaskAccess;
 use App\Modules\Project\Domain\ProjectStatus;
 use App\Modules\Project\Infrastructure\Persistence\Models\Project;
 use App\Modules\Project\Infrastructure\Persistence\Models\ProjectMember;
@@ -33,6 +34,7 @@ final class ProjectAccess
         private readonly DataScopeFilter $scope,
         private readonly ProjectRoster $projects,
         private readonly WorkspaceRoster $workspaces,
+        private readonly TaskAccess $tasks,
     ) {}
 
     /**
@@ -77,7 +79,7 @@ final class ProjectAccess
      * Puts on each project what the caller may do with it (Project::$abilities), by the very rules of forChange, and as
      * its status allows: an archived project is only restored or deleted, and only an archived one is restored. `update`
      * stands for everything that asks project.update on a live project: its fields, status, archiving, board, labels and
-     * sprints. The roles of the caller are read once for all the projects.
+     * sprints. `create_task` is the rule of TaskAccess. The roles of the caller are read once for all the projects.
      *
      * @param  array<array-key, Project>  $projects
      */
@@ -90,6 +92,7 @@ final class ProjectAccess
         foreach ($projects as $project) {
             $leads = fn (): bool => ($inProject[$project->id] ?? null) === ProjectMember::MANAGER
                 || ($inWorkspace[$project->workspace_id] ?? null) === WorkspaceMember::OWNER;
+            $works = fn (): bool => TaskAccess::works($inProject[$project->id] ?? null, $inWorkspace[$project->workspace_id] ?? null);
             $archived = $project->status === ProjectStatus::ARCHIVED;
             $update = $this->mayChange($request, 'project.update', $project, $leads);
             $project->abilities = [
@@ -97,6 +100,7 @@ final class ProjectAccess
                 'restore' => $update && $archived,
                 'manage_members' => ! $archived && $this->mayChange($request, 'project.manage_members', $project, $leads),
                 'delete' => $this->mayChange($request, 'project.delete', $project, $leads),
+                'create_task' => ! $archived && $this->tasks->mayCreateIn($request, $project, $works),
             ];
         }
     }
