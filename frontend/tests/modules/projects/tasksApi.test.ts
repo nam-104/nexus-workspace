@@ -42,6 +42,6 @@ describe('tasksApi', () => {
     expect(post.mock.calls).toEqual([['/projects/p1/columns', { name: 'A', status: 'DONE' }]])
     expect(patch.mock.calls).toEqual([['/projects/p1/columns/c1', { name: 'B' }]])
     expect(put.mock.calls).toEqual([['/projects/p1/columns/order', { column_ids: ['c2', 'c1'] }]])
-    expect(remove.mock.calls).toEqual([['/projects/p1/columns/c1', { body: { target_column_id: 'c2' } }]])
+    expect(remove.mock.calls).toEqual([['/projects/p1/columns/c1', { query: { target_column_id: 'c2' } }]])
   })
 })

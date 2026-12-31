@@ -73,9 +73,10 @@ export const projectsApi = {
     await http.put<unknown>(`/projects/${id}/columns/order`, { column_ids: columnIds })
   },
 
-  // The tasks of the column go to `targetId`, another column of the same status.
+  // The tasks of the column go to `targetId`, another column of the same status, named in the address: the API does not read
+  // the body of a DELETE.
   async removeColumn(id: string, columnId: string, targetId: string): Promise<void> {
-    await http.delete<void>(`/projects/${id}/columns/${columnId}`, { body: { target_column_id: targetId } })
+    await http.delete<void>(`/projects/${id}/columns/${columnId}`, { query: { target_column_id: targetId } })
   },
 
   async board(id: string, params: Params): Promise<Board> {

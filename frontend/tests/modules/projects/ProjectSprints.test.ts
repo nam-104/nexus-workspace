@@ -114,6 +114,17 @@ describe('ProjectSprints: what it shows', () => {
     expect(row(S2).querySelector('[data-plot]')).toBeNull()
   })
 
+  it('reads the burndown on show again once its sprint has new days', async () => {
+    api.updateSprint.mockResolvedValue(running)
+    await open()
+    await act(SPRINT_3, 'Sửa')
+    await day('Ngày kết thúc', '2027-01-09')
+    api.burndown.mockClear()
+    await press(dialogButton('Lưu thay đổi'))
+    expect(api.updateSprint).toHaveBeenCalledOnce()
+    expect(api.burndown).toHaveBeenCalledOnce()
+  })
+
   it('leaves a day without numbers empty, in the chart and in the table', async () => {
     await open()
     expect(row(SPRINT_3).querySelector('[data-line="remaining"]')!.getAttribute('d')!.split('L')).toHaveLength(2)

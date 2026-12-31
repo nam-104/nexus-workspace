@@ -137,6 +137,7 @@ Mục tiêu: workspace, project, task, Kanban, sprint, thảo luận, activity l
 - **Kiểm tra task:** danh sách lọc, sắp xếp, đổi trang đúng và giữ sau khi tải lại trang; E2E kéo thả giữa cột và trong cột, **chụp ảnh từng bước** (trước, đang kéo, sau); cảm ứng ở 375px; kéo bằng bàn phím; thất bại khi mạng lỗi thì thẻ quay về chỗ cũ và có thông báo; nhiều task (200+) vẫn mượt; ảnh ở 4 khung.
 - **Kiểm tra chéo:** thứ tự sau kéo khớp dữ liệu API (P3-04); đổi trạng thái ở một tab thì tab kia đúng theo; hai trình duyệt cùng kéo (P3-09) không làm lệch thứ tự; quyền chỉ xem và dự án đã lưu trữ thì không kéo, không sửa được; link có sẵn tới tab Thành viên vẫn mở đúng.
 - **Xong khi:** `docs/evidence/P3-12/` kèm ảnh các bước kéo thả.
+- **Tình trạng (31/12/2026):** 12.1 đến 12.5 làm xong và đạt trên máy local (Vitest 1722, luồng P3-12 và hồi quy P3-11 với backend thật xanh, bảng 240 thẻ kéo mượt). Chưa push nên CI chưa chạy, đóng `Xong` khi CI xanh. Quyết định, số đo, giới hạn và điều P3-13, P3-14 cần biết ở [bằng chứng](../evidence/P3-12/index.md).
 
 ### P3-16 · Nhập công việc từ Excel — `Chưa làm`
 Làm ngay sau P3-12, trước P3-13; đánh số 16 để không đổi số các task đã được nhắc tới. User duyệt phạm vi và bố cục ngày 30/12/2026.
