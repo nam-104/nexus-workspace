@@ -91,7 +91,7 @@ async function pick(person: MemberCandidate): Promise<void> {
       <p v-if="formError" class="rounded-md border border-danger bg-danger-soft px-3 py-2 text-sm text-danger-ink" role="alert">{{ formError }}</p>
       <p class="sr-only" role="status">{{ said }}</p>
 
-      <div v-if="list.isPending.value" class="flex flex-col gap-2" aria-busy="true" :aria-label="t('table.loading')">
+      <div v-if="list.isPending.value" class="flex flex-col gap-2" role="status" aria-busy="true" :aria-label="t('table.loading')">
         <BaseSkeleton v-for="n in 4" :key="n" shape="block" height="2.5rem" />
       </div>
       <p v-else-if="list.isError.value" class="flex flex-wrap items-center gap-2 text-sm text-danger-ink" role="alert">

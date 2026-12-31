@@ -5,7 +5,7 @@ import { useI18n } from 'vue-i18n'
 import BasePagination from '@/components/data-display/BasePagination.vue'
 import BaseStatus from '@/components/data-display/BaseStatus.vue'
 import BaseTable from '@/components/data-display/BaseTable.vue'
-import BaseBadge, { type BadgeVariant } from '@/components/ui/BaseBadge.vue'
+import BaseBadge from '@/components/ui/BaseBadge.vue'
 import BaseDropdown from '@/components/ui/BaseDropdown.vue'
 import BaseIconButton from '@/components/ui/BaseIconButton.vue'
 import BaseSkeleton from '@/components/ui/BaseSkeleton.vue'
@@ -15,7 +15,8 @@ import TaskPlaceDialog from '@/modules/projects/components/TaskPlaceDialog.vue'
 import { usePeopleOptions, useSprintOptions } from '@/modules/projects/composables/useProjectParts'
 import { TASK_SORT, useTaskFilters } from '@/modules/projects/composables/useTaskFilters'
 import { useTaskList } from '@/modules/projects/composables/useTasks'
-import type { Project, Task, TaskPriority } from '@/modules/projects/types'
+import { PRIORITY_VARIANT } from '@/modules/projects/taskLook'
+import type { Project, Task } from '@/modules/projects/types'
 import { statusVariant } from '@/types/status'
 import type { TableColumn } from '@/types/table'
 import { formatDay } from '@/utils/formatDate'
@@ -27,7 +28,6 @@ const props = defineProps<{ project: Project }>()
 const { t } = useI18n()
 const permission = usePermission()
 const dash = '—'
-const PRIORITY: Record<TaskPriority, BadgeVariant> = { URGENT: 'danger', HIGH: 'warning', MEDIUM: 'info', LOW: 'neutral' }
 
 const filters = useTaskFilters()
 const { query, filtered } = filters
@@ -88,7 +88,7 @@ function startPlacing(task: Task, action: string): void {
       <template #cell-number="{ row }"><span class="whitespace-nowrap text-content-muted">{{ row.code }}</span></template>
       <template #cell-title="{ row }"><div class="min-w-32 break-words sm:min-w-48">{{ row.title }}</div></template>
       <template #cell-status="{ row }"><BaseStatus :variant="statusVariant(row.status)" :label="t(`status.${row.status}`)" /></template>
-      <template #cell-priority="{ row }"><BaseBadge :variant="PRIORITY[row.priority]">{{ t(`tasks.priority.${row.priority}`) }}</BaseBadge></template>
+      <template #cell-priority="{ row }"><BaseBadge :variant="PRIORITY_VARIANT[row.priority]">{{ t(`tasks.priority.${row.priority}`) }}</BaseBadge></template>
       <template #cell-assignee_id="{ row }">
         <div class="min-w-28 break-words" :class="row.assignee_id === null ? 'text-content-muted' : ''">{{ row.assignee_id === null ? t('tasks.unassigned') : (row.assignee_name ?? t('projects.unknownPerson')) }}</div>
       </template>

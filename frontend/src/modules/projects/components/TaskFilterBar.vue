@@ -28,12 +28,12 @@ const priorityOptions = computed(() => [{ value: ANY, label: t('tasks.all') }, .
 const nameOf = ({ user_id, full_name }: ProjectMember): string => `${full_name ?? t('projects.unknownPerson')}${user_id === auth.user?.id ? ` ${t('projects.you')}` : ''}`
 const peopleOptions = computed(() => withUnknown([{ value: ANY, label: t('tasks.all') }, ...(props.people ?? []).map((person) => ({ value: person.user_id, label: nameOf(person) }))], chosen.value.assignee_id, props.people !== undefined))
 
-const set = (name: string, value: string) => props.filters.query.setFilter(name, value === ANY ? null : value)
+const set = (name: string, value: string) => props.filters.set(name, value === ANY ? null : value)
 </script>
 
 <template>
   <div class="grid grid-cols-2 items-end gap-3 sm:flex sm:flex-wrap">
-    <div class="col-span-2 sm:w-56">
+    <div class="col-span-2 sm:w-48">
       <BaseInput :model-value="filters.text.value" type="search" maxlength="100" :label="t('tasks.search')" :placeholder="t('tasks.searchPlaceholder')" autocomplete="off" @update:model-value="filters.setText" />
     </div>
     <BaseSelect class="min-w-0 sm:w-36" :label="t('tasks.colSprint')" :options="sprintOptions" :placeholder="dash" :model-value="chosen.sprint_id ?? ANY" @update:model-value="set('sprint_id', $event)" />

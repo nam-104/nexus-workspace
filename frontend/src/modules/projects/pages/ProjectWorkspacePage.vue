@@ -113,7 +113,7 @@ async function leave(): Promise<void> {
     <template #action><BaseButton variant="secondary" @click="query.refetch()">{{ t('table.retry') }}</BaseButton></template>
   </EmptyState>
 
-  <div v-else class="flex flex-col gap-4" aria-busy="true" :aria-label="t('table.loading')">
+  <div v-else class="flex flex-col gap-4" role="status" aria-busy="true" :aria-label="t('table.loading')">
     <BaseSkeleton width="16rem" height="2rem" />
     <BaseSkeleton width="24rem" height="1rem" />
     <BaseSkeleton shape="block" height="14rem" />

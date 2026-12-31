@@ -132,6 +132,8 @@ export interface Task {
   abilities: TaskAbilities
 }
 
+export const MAX_COLUMNS = 20
+
 // A column of the board: a task put in it takes its status, and several columns may share one.
 export interface ProjectColumn {
   id: string
@@ -141,6 +143,20 @@ export interface ProjectColumn {
   position: number
   created_at: string
   updated_at: string
+}
+
+// A card of the board is a task without its description. `total` counts the cards of the column that match the filters and
+// that the person may see; `tasks` holds the first of them.
+export type BoardTask = Omit<Task, 'description'>
+
+export interface BoardColumn extends ProjectColumn {
+  total: number
+  tasks: BoardTask[]
+}
+
+export interface Board {
+  cards_per_column: number
+  columns: BoardColumn[]
 }
 
 export type SprintStatus = 'PLANNED' | 'ACTIVE' | 'COMPLETED'

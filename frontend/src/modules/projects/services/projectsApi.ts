@@ -1,6 +1,6 @@
 import { http } from '@/services/http'
 import type { Paginated } from '@/types/api'
-import type { MemberCandidate, Project, ProjectColumn, ProjectMember, ProjectRole, ProjectStatus, Sprint } from '@/modules/projects/types'
+import type { Board, MemberCandidate, Project, ProjectColumn, ProjectMember, ProjectRole, ProjectStatus, Sprint, TaskStatus } from '@/modules/projects/types'
 
 export interface ProjectInput {
   workspace_id: string
@@ -51,6 +51,28 @@ export const projectsApi = {
 
   columns(id: string, params: Params): Promise<Paginated<ProjectColumn>> {
     return http.get<Paginated<ProjectColumn>>(`/projects/${id}/columns`, { query: params })
+  },
+
+  async createColumn(id: string, input: { name: string; status: TaskStatus }): Promise<ProjectColumn> {
+    return (await http.post<{ data: ProjectColumn }>(`/projects/${id}/columns`, input)).data
+  },
+
+  async renameColumn(id: string, columnId: string, name: string): Promise<ProjectColumn> {
+    return (await http.patch<{ data: ProjectColumn }>(`/projects/${id}/columns/${columnId}`, { name })).data
+  },
+
+  // Every column of the project, in the new order.
+  async orderColumns(id: string, columnIds: readonly string[]): Promise<void> {
+    await http.put<unknown>(`/projects/${id}/columns/order`, { column_ids: columnIds })
+  },
+
+  // The tasks of the column go to `targetId`, another column of the same status.
+  async removeColumn(id: string, columnId: string, targetId: string): Promise<void> {
+    await http.delete<void>(`/projects/${id}/columns/${columnId}`, { body: { target_column_id: targetId } })
+  },
+
+  async board(id: string, params: Params): Promise<Board> {
+    return (await http.get<{ data: Board }>(`/projects/${id}/board`, { query: params })).data
   },
 
   sprints(id: string, params: Params): Promise<Paginated<Sprint>> {

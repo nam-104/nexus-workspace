@@ -13,6 +13,7 @@ import BaseSkeleton from '@/components/ui/BaseSkeleton.vue'
 import BaseTabs from '@/components/ui/BaseTabs.vue'
 import { usePermission } from '@/composables/usePermission'
 import { useToast } from '@/composables/useToast'
+import ProjectBoard from '@/modules/projects/components/board/ProjectBoard.vue'
 import MembersPanel from '@/modules/projects/components/MembersPanel.vue'
 import ProjectFormDialog from '@/modules/projects/components/ProjectFormDialog.vue'
 import TaskCreateButton from '@/modules/projects/components/TaskCreateButton.vue'
@@ -122,7 +123,7 @@ function gone(current: Project): void {
         <BaseDropdown v-if="more.length > 0" :items="more" @select="choose(project, $event)">
           <BaseIconButton :icon="Ellipsis" :disabled="busy" :aria-label="t('projects.more')" />
         </BaseDropdown>
-        <TaskCreateButton v-if="project.abilities.create_task && (tab === 'list' || tab === 'board')" :key="project.id" :project="project" />
+        <TaskCreateButton v-if="project.abilities.create_task && (tab === 'list' || tab === 'board')" :key="project.id" :project="project" :board="tab === 'board'" />
       </template>
     </PageHeader>
 
@@ -161,7 +162,7 @@ function gone(current: Project): void {
 
     <BaseTabs :items="tabs" :model-value="tab" :label="t('projects.tabs')" @update:model-value="setTab">
       <template #list><TaskList :key="project.id" :project="project" /></template>
-      <template #board><p class="text-base text-content-muted">{{ t('shell.comingSoon') }}</p></template>
+      <template #board><ProjectBoard :key="project.id" :project="project" /></template>
       <template #sprints><p class="text-base text-content-muted">{{ t('shell.comingSoon') }}</p></template>
       <template #members>
         <MembersPanel :key="project.id" :place="place" @left="leave" @gone="gone(project)">
@@ -182,7 +183,7 @@ function gone(current: Project): void {
     <template #action><BaseButton variant="secondary" @click="query.refetch()">{{ t('table.retry') }}</BaseButton></template>
   </EmptyState>
 
-  <div v-else class="flex flex-col gap-4" aria-busy="true" :aria-label="t('table.loading')">
+  <div v-else class="flex flex-col gap-4" role="status" aria-busy="true" :aria-label="t('table.loading')">
     <BaseSkeleton width="16rem" height="2rem" />
     <BaseSkeleton width="24rem" height="1rem" />
     <BaseSkeleton shape="block" height="14rem" />

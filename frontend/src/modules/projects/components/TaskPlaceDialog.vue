@@ -8,15 +8,15 @@ import BaseSkeleton from '@/components/ui/BaseSkeleton.vue'
 import { useToast } from '@/composables/useToast'
 import { useColumnOptions, useSprintOptions } from '@/modules/projects/composables/useProjectParts'
 import { useTaskMutations } from '@/modules/projects/composables/useTasks'
-import { projectErrorMessage } from '@/modules/projects/projectErrors'
-import type { Task } from '@/modules/projects/types'
+import { taskErrorMessage } from '@/modules/projects/projectErrors'
+import type { BoardTask } from '@/modules/projects/types'
 import { isApiError } from '@/services/http'
 import { statusVariant } from '@/types/status'
 
 // Puts a task in another column of the board or in another sprint, with one press on where it goes: also the way that needs
 // no dragging. The page mounts it anew each time it opens.
 const open = defineModel<boolean>('open', { required: true })
-const props = defineProps<{ task: Task; kind: 'column' | 'sprint' }>()
+const props = defineProps<{ task: BoardTask; kind: 'column' | 'sprint' }>()
 
 const { t } = useI18n()
 const toast = useToast()
@@ -54,7 +54,7 @@ async function choose(place: Place): Promise<void> {
     open.value = false
   } catch (error) {
     if (!isApiError(error)) throw error
-    const message = error.status === 404 ? t('tasks.gone', { code: task.code }) : (projectErrorMessage(error, t) ?? (error.status === 409 || error.status === 422 ? t('projects.errorGeneric') : null))
+    const message = taskErrorMessage(error, task.code, t)
     // 401, a plain 403, 429, server trouble and a lost network were already announced by the shared hooks.
     if (message === null) return
     // What was chosen from is behind: say why, and show the list as it is now.
@@ -70,7 +70,7 @@ async function choose(place: Place): Promise<void> {
 
 <template>
   <BaseDialog v-model:open="open" :title="byColumn ? t('tasks.moveTitle', { code: task.code }) : t('tasks.sprintTitle', { code: task.code })" :description="task.title" :close-label="t('common.close')">
-    <div v-if="source.isPending.value" class="flex flex-col gap-2" aria-busy="true" :aria-label="t('table.loading')">
+    <div v-if="source.isPending.value" class="flex flex-col gap-2" role="status" aria-busy="true" :aria-label="t('table.loading')">
       <BaseSkeleton v-for="n in 4" :key="n" shape="block" height="2.75rem" />
     </div>
     <p v-else-if="source.isError.value" class="flex flex-wrap items-center gap-2 text-sm text-danger-ink" role="alert">
