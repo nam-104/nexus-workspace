@@ -16,6 +16,7 @@ import { useToast } from '@/composables/useToast'
 import ProjectBoard from '@/modules/projects/components/board/ProjectBoard.vue'
 import MembersPanel from '@/modules/projects/components/MembersPanel.vue'
 import ProjectFormDialog from '@/modules/projects/components/ProjectFormDialog.vue'
+import SprintsPanel from '@/modules/projects/components/sprints/SprintsPanel.vue'
 import TaskCreateButton from '@/modules/projects/components/TaskCreateButton.vue'
 import TaskList from '@/modules/projects/components/TaskList.vue'
 import { useProjectActions } from '@/modules/projects/composables/useProjectActions'
@@ -163,7 +164,7 @@ function gone(current: Project): void {
     <BaseTabs :items="tabs" :model-value="tab" :label="t('projects.tabs')" @update:model-value="setTab">
       <template #list><TaskList :key="project.id" :project="project" /></template>
       <template #board><ProjectBoard :key="project.id" :project="project" /></template>
-      <template #sprints><p class="text-base text-content-muted">{{ t('shell.comingSoon') }}</p></template>
+      <template #sprints><SprintsPanel :key="project.id" :project="project" /></template>
       <template #members>
         <MembersPanel :key="project.id" :place="place" @left="leave" @gone="gone(project)">
           <template #add-hint>

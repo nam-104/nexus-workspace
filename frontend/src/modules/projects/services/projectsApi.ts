@@ -1,6 +1,6 @@
 import { http } from '@/services/http'
 import type { Paginated } from '@/types/api'
-import type { Board, MemberCandidate, Project, ProjectColumn, ProjectMember, ProjectRole, ProjectStatus, Sprint, TaskStatus } from '@/modules/projects/types'
+import type { Board, Burndown, MemberCandidate, Project, ProjectColumn, ProjectMember, ProjectRole, ProjectStatus, Sprint, TaskStatus } from '@/modules/projects/types'
 
 export interface ProjectInput {
   workspace_id: string
@@ -11,6 +11,13 @@ export interface ProjectInput {
 
 // The code and the workspace of a project never change, and the status has its own endpoints.
 export type ProjectChanges = Partial<Pick<ProjectInput, 'name' | 'description'>>
+
+export interface SprintInput {
+  name: string
+  goal: string | null
+  start_date: string
+  end_date: string
+}
 
 type Params = Record<string, string | number>
 
@@ -77,6 +84,32 @@ export const projectsApi = {
 
   sprints(id: string, params: Params): Promise<Paginated<Sprint>> {
     return http.get<Paginated<Sprint>>(`/projects/${id}/sprints`, { query: params })
+  },
+
+  async createSprint(id: string, input: SprintInput): Promise<Sprint> {
+    return (await http.post<{ data: Sprint }>(`/projects/${id}/sprints`, input)).data
+  },
+
+  // Only the fields sent change.
+  async updateSprint(id: string, sprintId: string, changes: Partial<SprintInput>): Promise<Sprint> {
+    return (await http.patch<{ data: Sprint }>(`/projects/${id}/sprints/${sprintId}`, changes)).data
+  },
+
+  async startSprint(id: string, sprintId: string): Promise<Sprint> {
+    return (await http.post<{ data: Sprint }>(`/projects/${id}/sprints/${sprintId}/start`)).data
+  },
+
+  // The tasks still to do go to `targetId`, a planned sprint, or to the backlog (null).
+  async completeSprint(id: string, sprintId: string, targetId: string | null): Promise<Sprint> {
+    return (await http.post<{ data: Sprint }>(`/projects/${id}/sprints/${sprintId}/complete`, { target_sprint_id: targetId })).data
+  },
+
+  async removeSprint(id: string, sprintId: string): Promise<void> {
+    await http.delete<void>(`/projects/${id}/sprints/${sprintId}`)
+  },
+
+  async burndown(id: string, sprintId: string, timezone: string): Promise<Burndown> {
+    return (await http.get<{ data: Burndown }>(`/projects/${id}/sprints/${sprintId}/burndown`, { query: { timezone } })).data
   },
 
   members(id: string, params: Params): Promise<Paginated<ProjectMember>> {

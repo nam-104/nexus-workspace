@@ -174,3 +174,24 @@ export interface Sprint {
   created_at: string
   updated_at: string
 }
+
+// A sprint has at most this many days, its first and last included.
+export const MAX_SPRINT_DAYS = 90
+
+// The end of one day of a sprint. A day without numbers (before the start, after the end, still to come) has null, not 0.
+export interface BurndownDay {
+  date: string
+  total: number | null
+  remaining: number | null
+  ideal: number | null
+}
+
+// Counts every task of the sprint, also those the person may not see. `total` and `remaining` are the numbers of now, or of
+// when the sprint was completed.
+export interface Burndown {
+  sprint_id: string
+  timezone: string
+  total: number | null
+  remaining: number | null
+  days: BurndownDay[]
+}
