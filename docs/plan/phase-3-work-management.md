@@ -17,7 +17,7 @@ Mục tiêu: workspace, project, task, Kanban, sprint, thảo luận, activity l
 | P3-09 | Realtime (WebSocket) theo tenant | P3-04, P3-06 | Xong | [bằng chứng](../evidence/P3-09/index.md) (vào `main` 30/12/2026, CI run 52673034782 xanh) |
 | P3-10 | Thông báo | P3-06, P3-09 | Xong | [bằng chứng](../evidence/P3-10/index.md) (vào `main` 30/12/2026, CI run 52701859451 xanh) |
 | P3-11 | Giao diện workspace và project | P3-01, P3-02 | Xong | [bằng chứng](../evidence/P3-11/index.md) (vào `main` 30/12/2026, CI run 52723190723 xanh) |
-| P3-12 | Giao diện danh sách công việc, Kanban và Sprint | P3-04, P3-05 | Đang làm | |
+| P3-12 | Giao diện danh sách công việc, Kanban và Sprint | P3-04, P3-05 | Xong | [bằng chứng](../evidence/P3-12/index.md) (vào `main` 31/12/2026, CI run 52924190224 xanh) |
 | P3-16 | Nhập công việc từ Excel (làm ngay sau P3-12) | P3-12 | Chưa làm | |
 | P3-13 | Giao diện chi tiết task, thảo luận, activity, file | P3-06, P3-07, P3-08 | Chưa làm | |
 | P3-14 | Giao diện realtime và thông báo | P3-09, P3-10 | Chưa làm | |
@@ -113,7 +113,7 @@ Mục tiêu: workspace, project, task, Kanban, sprint, thảo luận, activity l
 - **Xong khi:** `docs/evidence/P3-11/`.
 - **Tình trạng (30/12/2026):** 11.1 xong (backend cho giao diện: `abilities` trên không gian dự án và dự án theo đúng luật của endpoint; `full_name` của thành viên, không có email; `filter[q]` theo mã và tên; `filter[archived]`; `GET /project-workspaces/{id}/member-candidates` chỉ trả id và họ tên, tìm theo tên, dùng quyền `project_workspace.manage_members`). 11.2 xong (`?tenant=` xử lý một chỗ ở router guard: chuyển workspace trước khi tải dữ liệu, giữ qua đăng nhập, xoá khỏi URL; không vào được thì trang 403 có lời giải thích riêng; route và nhóm menu "Dự án", trang tạm; link task chuyển về trang dự án tới P3-13). 11.3 xong (màn không gian dự án: danh sách, tạo, sửa, xoá, trang chi tiết với tab dự án và thành viên; thêm người, đổi vai trò, đưa ra, tự rời; tìm, sắp xếp, trang và tab trên URL; lời giải thích cho từng mã lỗi). 11.4 xong (`GET /projects/{id}/member-candidates`; màn dự án: danh sách có lọc theo không gian và trạng thái, tạo, sửa, đổi trạng thái, lưu trữ, khôi phục, xoá, thành viên; component thành viên dùng chung với không gian). 11.5 xong (E2E với backend thật gồm bốn ca `?tenant=`, axe, ảnh 375/768/1280/1920). CI `main` xanh (Pest 3710 ở run 52719104313; phần còn lại, gồm e2e với backend thật 187, ở run 52723190723). Kết quả và giới hạn ở [bằng chứng](../evidence/P3-11/index.md).
 
-### P3-12 · Giao diện danh sách công việc, Kanban và Sprint — `Đang làm`
+### P3-12 · Giao diện danh sách công việc, Kanban và Sprint — `Xong`
 - **Phụ thuộc:** P3-04, P3-05.
 - **Việc làm:** trang dự án có bốn tab **Danh sách, Bảng, Sprint, Thành viên**, mở dự án thì vào **Danh sách**; danh sách công việc dạng bảng (tìm, lọc, sắp xếp, phân trang); bảng Kanban kéo thả (chuột, cảm ứng, bàn phím), cột tuỳ chỉnh, thẻ task gọn; lập, chạy, đóng sprint và burndown.
 - **Luật giao diện:**
@@ -137,7 +137,7 @@ Mục tiêu: workspace, project, task, Kanban, sprint, thảo luận, activity l
 - **Kiểm tra task:** danh sách lọc, sắp xếp, đổi trang đúng và giữ sau khi tải lại trang; E2E kéo thả giữa cột và trong cột, **chụp ảnh từng bước** (trước, đang kéo, sau); cảm ứng ở 375px; kéo bằng bàn phím; thất bại khi mạng lỗi thì thẻ quay về chỗ cũ và có thông báo; nhiều task (200+) vẫn mượt; ảnh ở 4 khung.
 - **Kiểm tra chéo:** thứ tự sau kéo khớp dữ liệu API (P3-04); đổi trạng thái ở một tab thì tab kia đúng theo; hai trình duyệt cùng kéo (P3-09) không làm lệch thứ tự; quyền chỉ xem và dự án đã lưu trữ thì không kéo, không sửa được; link có sẵn tới tab Thành viên vẫn mở đúng.
 - **Xong khi:** `docs/evidence/P3-12/` kèm ảnh các bước kéo thả.
-- **Tình trạng (31/12/2026):** 12.1 đến 12.5 làm xong và đạt trên máy local (Vitest 1722, luồng P3-12 và hồi quy P3-11 với backend thật xanh, bảng 240 thẻ kéo mượt). Chưa push nên CI chưa chạy, đóng `Xong` khi CI xanh. Quyết định, số đo, giới hạn và điều P3-13, P3-14 cần biết ở [bằng chứng](../evidence/P3-12/index.md).
+- **Tình trạng (31/12/2026):** 12.1 đến 12.5 làm xong và đạt trên máy local (Vitest 1722, luồng P3-12 và hồi quy P3-11 với backend thật xanh, bảng 240 thẻ kéo mượt). CI `main` (run 52924190224) xanh. Quyết định, số đo, giới hạn và điều P3-13, P3-14 cần biết ở [bằng chứng](../evidence/P3-12/index.md).
 
 ### P3-16 · Nhập công việc từ Excel — `Chưa làm`
 Làm ngay sau P3-12, trước P3-13; đánh số 16 để không đổi số các task đã được nhắc tới. User duyệt phạm vi và bố cục ngày 30/12/2026.

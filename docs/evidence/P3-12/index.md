@@ -1,6 +1,6 @@
 # Bằng chứng P3-12 · Danh sách công việc, Kanban và Sprint
 
-Trạng thái: **Đạt trên máy local, chưa chạy CI.** Nhánh `feature/p3-12-task-views`. Mỗi bước một commit: 12.1 `68ca2e5` (API bảng, `abilities`), 12.2 `bb9d050` (tab, bộ lọc, Danh sách), 12.3 `94b1867` (Bảng, kéo thả), 12.4 `bf59d35` (Sprint, burndown), 12.5 (e2e thật, số đo, axe, ảnh, bằng chứng).
+Trạng thái: **Xong.** Đạt trên máy local và CI `main`. Nhánh `feature/p3-12-task-views` (đã xoá). Mỗi bước một commit: 12.1 `68ca2e5` (API bảng, `abilities`), 12.2 `bb9d050` (tab, bộ lọc, Danh sách), 12.3 `94b1867` (Bảng, kéo thả), 12.4 `bf59d35` (Sprint, burndown), 12.5 (e2e thật, số đo, axe, ảnh, bằng chứng).
 
 ## Làm gì
 
@@ -87,7 +87,7 @@ Phá 10 chỗ trong code giao diện, từng chỗ một, rồi khôi phục:
   - [x] Đủ trạng thái đang tải, trống, lỗi; sáng và tối; 4 khung; icon Lucide.
   - [x] Ẩn hiện theo `abilities`.
   - [x] Kéo thả làm được bằng bàn phím; menu "Chuyển tới cột" là cách thay thế.
-  - [ ] Bộ Playwright giả lập và e2e thật của các task khác chưa chạy lại (trừ P3-11): để CI.
+  - [x] Bộ Playwright giả lập và e2e thật của các task khác: xanh trên CI (mục CI ở cuối).
 
 ## Giới hạn đã biết
 
@@ -111,4 +111,8 @@ Không chạy ảnh P3-11 cùng lúc với P3-12: P3-12 thêm người vào khô
 
 ## CI
 
-Chưa chạy: nhánh chưa push.
+**CI `main` (31/12/2026):** [run 52924190224](https://github.com/nam-104/nexus-workspace/actions/runs/52924190224) trên `d59645b`: xanh ngay lượt đầu.
+
+- Backend: Pest 3759, 41.857 assertion.
+- Frontend: Vitest 1722; Playwright giả lập 842, Firefox 90, WebKit 89.
+- E2e với backend thật: 204 (luồng, 3 ca bỏ qua), 631 (màn hình 1280 và 375), 205 (màn hình 768 và 1920).
